@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Network
+import UIKit
 
 /// Petit serveur sur l'iPhone, réservé au Chromecast : il va chercher la vidéo chez le fournisseur et la lui repasse
 /// avec les autorisations attendues. Il n'accepte que les adresses portant un jeton tiré au hasard à chaque diffusion.
