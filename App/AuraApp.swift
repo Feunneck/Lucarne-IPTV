@@ -75,7 +75,7 @@ struct AuraApp: App {
                 diffusion.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
                 diffusion.diagnostiquer = { await magasin.occupation() }
-                telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture || diffusion.connecte && diffusion.media != nil }
+                telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture }
                 telechargements.diagnostiquer = { await magasin.occupation() }
                 diffusion.langue = { (magasin.langue, magasin.sousTitres) }
                 diffusion.programmes = { await magasin.programmes($0) }

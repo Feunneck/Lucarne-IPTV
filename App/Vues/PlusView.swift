@@ -36,8 +36,9 @@ struct BoutonTelecharger: View {
         .buttonStyle(Enfonce()).foregroundStyle(.white.opacity(0.9)).accessibilityLabel(texte(t)).accessibilityIdentifier("telecharger")
         .confirmationDialog("Déjà sur ton iPhone", isPresented: $demander, titleVisibility: .visible) { Button("Supprimer le téléchargement", role: .destructive) { telechargements.retirer(id) } }
     }
+    private var attente: String { telechargements.bloque ? "Après ta lecture" : telechargements.suspendu ? "En pause" : "En attente" }
     private func texte(_ t: Telecharge?) -> String {
-        switch t?.etat { case nil: "Télécharger"; case .attente: "En attente"; case .encours: telechargements.attendWifi ? "Attend le Wi-Fi" : "\(Int((t?.avancement ?? 0) * 100)) %"; case .pause: "En pause"; case .fini: "Téléchargé"; case .erreur: "Réessayer" }
+        switch t?.etat { case nil: "Télécharger"; case .attente: attente; case .encours: telechargements.attendWifi ? "Attend le Wi-Fi" : "\(Int((t?.avancement ?? 0) * 100)) %"; case .pause: "En pause"; case .fini: "Téléchargé"; case .erreur: "Réessayer" }
     }
 }
 
@@ -56,7 +57,7 @@ struct TelechargementsView: View {
             if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
-            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore ou l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
+            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).navigationTitle("Téléchargements").barrePleine()
     }
@@ -80,14 +81,16 @@ struct TelechargementsView: View {
     }
     private func etat(_ x: Telecharge) -> String {
         switch x.etat {
-        case .fini: Self.taille(x.total); case .encours: enCours(x); case .attente: "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
+        case .fini: Self.taille(x.total); case .encours: enCours(x); case .attente: telechargements.bloque ? "Reprendra après ta lecture" : telechargements.suspendu ? "En pause" : "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
         }
     }
     private func enCours(_ x: Telecharge) -> String {
         if telechargements.attendWifi { return "Attend le Wi-Fi" }
         if !Reseau.partage.enLigne { return "En attente du réseau" }
         let t = x.total > 0 ? "\(Self.taille(x.octets)) sur \(Self.taille(x.total))" : Self.taille(x.octets)
-        return telechargements.vitesse.map { "\(t) · \(Self.taille(Int64($0)))/s" } ?? (x.octets > 0 ? "\(t) · en attente du serveur" : "Connexion au serveur…")
+        guard let v = telechargements.vitesse else { return x.octets > 0 ? "\(t) · connexion…" : "Connexion au serveur…" }
+        let reste = ActiviteTelechargement.ContentState(titre: "", octets: x.octets, total: x.total, vitesse: v).reste
+        return "\(t) · " + (reste.map { "reste \($0)" } ?? "\(Self.taille(Int64(v)))/s")
     }
     private func lire(_ x: Telecharge) {
         let j = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)

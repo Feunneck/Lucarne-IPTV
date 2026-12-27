@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import Foundation
 import Observation
 import UIKit
@@ -46,6 +47,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     var attendWifi: Bool { wifiSeul && Reseau.partage.cellulaire }
     /// Une lecture par internet est en cours : la file attend.
     private(set) var bloque = false
+    /// Mise en pause depuis l'îlot : toute la file s'arrête, pas seulement le titre en cours.
+    private(set) var suspendu = false
     /// Octets par seconde ; nil quand rien n'arrive.
     private(set) var vitesse: Double?
     @ObservationIgnored var adresse: (Telecharge) -> URL? = { _ in nil }
@@ -67,12 +70,14 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private(set) var actif = true
     /// Écran éteint, l'appli reste éveillée le temps de finir : ses propres téléchargements vont bien plus vite que ceux qu'on confie à iOS.
     @ObservationIgnored private var eveille = false
+    @ObservationIgnored private var veille: Task<Void, Never>?
     @ObservationIgnored private let veilleuse = Veilleuse()
     /// Une lecture en cours tient déjà l'appli éveillée.
     @ObservationIgnored var autreSon: () -> Bool = { false }
     @ObservationIgnored private var activite: Activity<ActiviteTelechargement>?
     @ObservationIgnored private var montre: (etat: ActiviteTelechargement.ContentState, quand: Double)?
     @ObservationIgnored private var suivi: String?
+    @ObservationIgnored private var affichage: Task<Void, Never>?
     @ObservationIgnored static var finFond: (() -> Void)?
     static let nomSession = "io.aura.lecteur.telechargements"
     static let morceau: Int64 = 48_000_000
@@ -92,14 +97,20 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         for i in liste.indices where liste[i].etat != .fini { liste[i].octets = surDisque(liste[i]) }
         // Resté affiché après une fermeture de l'appli : on le reprend au lieu d'en ouvrir un autre.
         if session == Self.nomSession, configuration == nil {
-            activite = Activity<ActiviteTelechargement>.activities.first { $0.activityState == .active }
+            activite = Activity<ActiviteTelechargement>.activities.first { $0.activityState == .active || $0.activityState == .stale }
             suivi = activite == nil ? nil : (liste.first { [.encours, .pause, .attente].contains($0.etat) })?.id
+            NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+                let fini = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
+                MainActor.assumeIsolated { self?.interrompre(fini) }
+            }
             CommandeTelechargement.agir = { [weak self] in
                 guard let self, let id = self.courant ?? self.suivi, let x = self.trouver(id) else { return }
                 // Relancé depuis l'îlot : on tente de rester éveillé, sinon iOS s'en charge.
                 if !self.actif, x.etat == .pause, self.veilleuse.tenir() { self.eveille = true }
-                self.basculer(id)
+                let pause = x.etat == .encours
+                self.basculer(id, file: pause)
                 if !self.actif, self.courant == nil || !self.veiller() { self.dormir() }
+                await self.affichage?.value
             }
         }
         let entetes = ["User-Agent": "Aura/0.9 (iPhone)", "Accept-Encoding": "identity"]
@@ -149,7 +160,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         case .episode(let s, let e, _): t.serie = s; t.episode = e
         default: return
         }
-        effacer(t)
+        effacer(t); suspendu = false
         liste.append(t); enregistrer(); avancer()
     }
     func retirer(_ id: String) {
@@ -158,8 +169,9 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         effacer(t); try? FileManager.default.removeItem(at: fichier(t))
         liste.removeAll { $0.id == id }; enregistrer(); avancer(); montrer()
     }
-    func basculer(_ id: String) {
+    func basculer(_ id: String, file: Bool = false) {
         guard let t = trouver(id) else { return }
+        suspendu = file
         switch t.etat {
         case .encours: arreter(); changer(id) { $0.etat = .pause }
         case .attente: changer(id) { $0.etat = .pause }
@@ -195,11 +207,12 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func veiller() -> Bool {
         guard sursis > 0, courant != nil, attendus.isEmpty, !bloque, !attendWifi, autreSon() || veilleuse.tenir() else { return false }
         eveille = true; montrer(true)
-        Task {
+        veille?.cancel()
+        veille = Task {
             var vus: Int64 = -1, calme = 0
             while eveille {
                 try? await Task.sleep(for: .seconds(5))
-                guard eveille else { return }
+                guard !Task.isCancelled, eveille else { return }
                 guard let id = courant, !bloque else { montrer(true); dormir(); return }
                 let n = trouver(id)?.octets ?? 0
                 calme = n == vus ? calme + 1 : 0; vus = n
@@ -209,7 +222,18 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         }
         return true
     }
-    private func dormir() { eveille = false; veilleuse.eteindre() }
+    private func dormir() { eveille = false; veille?.cancel(); veille = nil; veilleuse.eteindre() }
+    /// Un appel ou Siri coupe le silence qui nous tient éveillés : iOS prend la suite sur-le-champ, puis on la lui reprend.
+    private func interrompre(_ fini: Bool) {
+        guard !actif, !bloque, courant != nil else { return }
+        if fini { if !eveille, veilleuse.tenir() { eveille = true; recommencer(); if !veiller() { dormir(); recommencer() } }; return }
+        guard eveille else { return }
+        let app = UIApplication.shared
+        var garde = UIBackgroundTaskIdentifier.invalid
+        garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
+        dormir(); recommencer(); montrer(true)
+        Task { try? await Task.sleep(for: .seconds(3)); if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid } }
+    }
     private func patienter() {
         let app = UIApplication.shared
         var garde = UIBackgroundTaskIdentifier.invalid
@@ -234,7 +258,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         courant = nil
     }
     private func avancer() {
-        guard pret, !bloque, courant == nil, let x = liste.first(where: { $0.etat == .attente && $0.id == prefere }) ?? liste.first(where: { $0.etat == .attente }), let u = adresse(x) else { return }
+        guard pret, !bloque, !suspendu, courant == nil, let x = liste.first(where: { $0.etat == .attente && $0.id == prefere }) ?? liste.first(where: { $0.etat == .attente }), let u = adresse(x) else { return }
         prefere = nil
         guard libre > max(500_000_000, x.total - x.octets + 300_000_000) else { changer(x.id) { $0.etat = .erreur; $0.motif = "Plus assez de place sur l'iPhone" }; avancer(); return }
         courant = x.id
@@ -258,7 +282,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private var libre: Int64 { (try? URL(filePath: dossier.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
     /// Une panne passagère n'a pas à être relancée épisode par épisode.
     private func reprendreInterrompus() { for x in liste where x.etat == .erreur && x.motif == Self.interrompu { changer(x.id) { $0.etat = .attente; $0.motif = nil } } }
-    func toutRelancer() { for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
+    func toutRelancer() { suspendu = false; for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
 
     // MARK: le disque
 
@@ -455,19 +479,24 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         // Appli à l'écran, l'îlot ne se voit pas ; écran éteint, une mise à jour toutes les trois secondes suffit.
         guard change || toutDeSuite || h - (montre?.quand ?? 0) >= (actif ? 10 : 3) else { return }
         montre = (e, h)
-        let c = ActivityContent(state: e, staleDate: nil)
+        let c = ActivityContent(state: e, staleDate: etape == .encours ? .now.addingTimeInterval(600) : nil)
         if etape == .fini || etape == .erreur {
             suivi = nil; montre = nil
             guard let a = activite else { return }
             activite = nil
             let dehors = !actif
-            Task {
-                // Le résultat s'ouvre un instant dans l'îlot, puis reste un quart d'heure sur l'écran verrouillé.
-                if dehors { await a.update(c, alertConfiguration: .init(title: "\(e.titre)", body: etape == .fini ? "Téléchargement terminé" : "Téléchargement interrompu", sound: .default)); try? await Task.sleep(for: .seconds(4)) }
+            let avant = affichage
+            affichage = Task {
+                await avant?.value
+                // iOS ouvre un instant l'îlot sur le résultat, qui reste un quart d'heure sur l'écran verrouillé.
+                if dehors { await a.update(c, alertConfiguration: .init(title: "\(e.titre)", body: etape == .fini ? "Téléchargement terminé" : "Téléchargement interrompu", sound: .default)) }
                 await a.end(c, dismissalPolicy: dehors ? .after(.now.addingTimeInterval(900)) : .immediate)
             }
-        } else if let a = activite, a.activityState == .active || a.activityState == .stale { Task { await a.update(c) } }
-        else if etape == .encours, actif, ActivityAuthorizationInfo().areActivitiesEnabled { activite = try? Activity.request(attributes: ActiviteTelechargement(), content: c) }
+        } else if let a = activite, a.activityState == .active || a.activityState == .stale { let avant = affichage; affichage = Task { await avant?.value; await a.update(c) } }
+        else if etape == .encours, actif, ActivityAuthorizationInfo().areActivitiesEnabled {
+            for a in Activity<ActiviteTelechargement>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            activite = try? Activity.request(attributes: ActiviteTelechargement(), content: c)
+        }
     }
 
     // MARK: compte

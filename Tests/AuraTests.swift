@@ -393,6 +393,11 @@ final class AuraTests: XCTestCase {
         let plan = EnvoiTele.plan(Media(id: "film-1", titre: "", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u)))
         XCTAssertEqual(plan.map(\.decoupe), [true, false])
     }
+    @MainActor func testBoutonsVolume() {
+        XCTAssertTrue(BoutonsVolume.pourLaTele(actif: true, verrouille: false, autreSon: true), "Aura à l'écran")
+        XCTAssertFalse(BoutonsVolume.pourLaTele(actif: false, verrouille: false, autreSon: false), "une autre appli garde ses boutons")
+        XCTAssertTrue(BoutonsVolume.pourLaTele(actif: false, verrouille: true, autreSon: false)); XCTAssertFalse(BoutonsVolume.pourLaTele(actif: false, verrouille: true, autreSon: true))
+    }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
         XCTAssertEqual(Ecrivain.plage("bytes 0-9/*")?.1, 0); XCTAssertNil(Ecrivain.plage(nil)); XCTAssertNil(Ecrivain.plage("n'importe quoi"))

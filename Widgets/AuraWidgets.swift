@@ -104,13 +104,13 @@ struct WidgetTele: Widget {
 struct WidgetTelechargement: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ActiviteTelechargement.self) { c in
-            EcranActivite { VueActiviteTelechargement(etat: c.state) } montre: { VueMontreTelechargement(etat: c.state) }.widgetURL(URL(string: "aura://telechargements"))
+            EcranActivite { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)) } montre: { VueMontreTelechargement(etat: c.state.vue(ancien: c.isStale)) }.widgetURL(URL(string: "aura://telechargements"))
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state).padding(.top, 4) }
-            } compactLeading: { AnneauTelechargement(etat: c.state) }
+                DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)).padding(.top, 4) }
+            } compactLeading: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
             compactTrailing: { Text(c.state.etape == .fini ? "Prêt" : c.state.etape == .erreur ? "!" : c.state.pourcent).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
-            minimal: { AnneauTelechargement(etat: c.state) }
+            minimal: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
             .keylineTint(.ilotTurquoise).widgetURL(URL(string: "aura://telechargements"))
         }.supplementalActivityFamilies([.small])
     }

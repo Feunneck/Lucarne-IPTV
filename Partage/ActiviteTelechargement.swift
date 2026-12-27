@@ -19,9 +19,11 @@ struct ActiviteTelechargement: ActivityAttributes {
         var suite = 0
         var motif: String?
 
+        /// Sans nouvelles depuis dix minutes : on ne montre pas une vitesse qui n'est plus vraie.
+        func vue(ancien: Bool) -> Self { guard ancien, etape == .encours else { return self }; var x = self; x.etape = .attente; x.motif = "Ouvre Aura pour voir où il en est"; return x }
         var pourcent: String { "\(Int((avancement * 100).rounded(.down))) %" }
         private static func taille(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
-        private var reste: String? {
+        var reste: String? {
             guard let v = vitesse, v > 20_000, total > octets else { return nil }
             let s = Double(total - octets) / v
             return s < 60 ? "moins d'une minute" : s < 5400 ? "\(Int((s / 60).rounded())) min" : "\(Int(s / 3600)) h \(String(format: "%02d", Int(s / 60) % 60))"
@@ -45,9 +47,9 @@ struct CommandeTelechargement: LiveActivityIntent {
     static let title: LocalizedStringResource = "Pause ou reprise du téléchargement"
     static let isDiscoverable = false
     /// Posé par l'appli, qui tient la file.
-    @MainActor static var agir: (() -> Void)?
+    @MainActor static var agir: (@MainActor () async -> Void)?
     init() {}
-    @MainActor func perform() async throws -> some IntentResult { Self.agir?(); return .result() }
+    @MainActor func perform() async throws -> some IntentResult { await Self.agir?(); return .result() }
 }
 
 extension Color {

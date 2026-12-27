@@ -5,6 +5,9 @@ struct BarreTele: View {
     @Environment(Diffusion.self) private var diffusion
     @Environment(Lecteur.self) private var lecteur
     @Environment(Navigation.self) private var navigation
+    private var etat: String {
+        switch diffusion.etat { case .erreur(let e): e; case .chargement: "Chargement sur \(diffusion.appareil)"; case .pause: "En pause sur \(diffusion.appareil)"; default: "Sur \(diffusion.appareil)" }
+    }
     var body: some View {
         // Place gardée pour le mini-lecteur, qui flotte au-dessus de tous les onglets.
         if lecteur.mini { Color.clear.frame(height: MiniLecteur.hauteur + 8).allowsHitTesting(false).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { if $0 > 0, !navigation.clavier, abs($0 - navigation.basMini) > 0.5 { navigation.basMini = $0 } } }
@@ -13,7 +16,7 @@ struct BarreTele: View {
                 Button { diffusion.telecommande = true } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "tv.and.mediabox").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.turquoise)
-                        VStack(alignment: .leading, spacing: 1) { Text(m.titre).font(.subheadline.weight(.bold)).lineLimit(1); Text("Sur \(diffusion.appareil)").font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1) }
+                        VStack(alignment: .leading, spacing: 1) { Text(m.titre).font(.subheadline.weight(.bold)).lineLimit(1); Text(etat).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1) }
                         Spacer(minLength: 0)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
@@ -92,12 +95,12 @@ struct TelecommandeView: View {
             }
             TempsTele()
             HStack(spacing: 40) {
-                touche("gobackward.10", "Reculer", 30) { diffusion.sauter(-10) }.opacity(diffusion.duree == nil ? 0 : 1)
+                touche("gobackward.10", "Reculer", 30) { diffusion.sauter(-10) }.opacity(diffusion.duree == nil ? 0 : 1).disabled(diffusion.duree == nil)
                 Button { diffusion.pauseOuLecture() } label: {
                     Group { if diffusion.etat == .chargement { ProgressView().tint(.black) } else { Image(systemName: diffusion.icone).font(.system(size: 30, weight: .bold)) } }
                         .foregroundStyle(.black).frame(width: 78, height: 78).background(.white, in: Circle())
                 }.buttonStyle(Enfonce()).accessibilityLabel(diffusion.geste)
-                touche("goforward.10", "Avancer", 30) { diffusion.sauter(10) }.opacity(diffusion.duree == nil ? 0 : 1)
+                touche("goforward.10", "Avancer", 30) { diffusion.sauter(10) }.opacity(diffusion.duree == nil ? 0 : 1).disabled(diffusion.duree == nil)
             }
             HStack(spacing: 12) {
                 Image(systemName: "speaker.fill").foregroundStyle(.white.opacity(0.6))
@@ -108,7 +111,7 @@ struct TelecommandeView: View {
                 if diffusion.pistes.count > 1 || !diffusion.textes.isEmpty {
                     Menu {
                         if diffusion.pistes.count > 1 { Section("Langue") { ForEach(diffusion.pistes) { choix($0, diffusion.pistes) } } }
-                        if !diffusion.textes.isEmpty { Section("Sous-titres") { Button("Aucun") { diffusion.activer(nil, parmi: diffusion.textes) }; ForEach(diffusion.textes) { choix($0, diffusion.textes) } } }
+                        if !diffusion.textes.isEmpty { Section("Sous-titres") { Button { diffusion.activer(nil, parmi: diffusion.textes) } label: { if diffusion.actives.isDisjoint(with: diffusion.textes.map(\.id)) { Label("Aucun", systemImage: "checkmark") } else { Text("Aucun") } }; ForEach(diffusion.textes) { choix($0, diffusion.textes) } } }
                     } label: { Label("Langues", systemImage: "captions.bubble").frame(minHeight: 44) }
                 }
                 if m.suivant != nil { Button { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m) } label: { Label("Épisode suivant", systemImage: "forward.end.fill").frame(minHeight: 44) } }

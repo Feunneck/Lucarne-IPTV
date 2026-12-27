@@ -36,7 +36,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     func lacher() -> Bool {
         guard enSursis else { return false }
         sursis?.cancel(); sursis = nil; enSursis = false; perdu = nil
-        relais.arreter(); veilleuse.eteindre()
+        relais.arreter(); veilleuse.eteindre(); montrer()
         return true
     }
 
@@ -51,6 +51,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     @ObservationIgnored private var langueReglee = false
     @ObservationIgnored private var sousTitre = false
     @ObservationIgnored private var activite: Activity<ActiviteTele>?
+    @ObservationIgnored private var affichage: Task<Void, Never>?
+    @ObservationIgnored private var attendu = (pause: false, jusque: Date.distantPast)
+    @ObservationIgnored private var saut = Date.distantPast
     @ObservationIgnored private var depart6 = Date.now
     /// Programmes de la chaîne envoyée : l'écran verrouillé suit l'émission.
     @ObservationIgnored var programmes: (Poste) async -> [Programme] = { _ in [] }
@@ -65,6 +68,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     @ObservationIgnored var noter: ((Media, Double, Double) -> Void)?
     @ObservationIgnored private let relais = Relais()
     @ObservationIgnored private let veilleuse = Veilleuse()
+    @ObservationIgnored private let boutons = BoutonsVolume()
     @ObservationIgnored private var appareilId = ""
     @ObservationIgnored private var plan: [EnvoiTele] = []
     @ObservationIgnored private var rang = 0
@@ -78,7 +82,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
 
     static func preparer() {
         let o = GCKCastOptions(discoveryCriteria: GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID))
-        o.physicalVolumeButtonsWillControlDeviceVolume = true
+        // Voir BoutonsVolume : le module les prendrait aussi dans les autres applis.
+        o.physicalVolumeButtonsWillControlDeviceVolume = false
         o.disableAnalyticsLogging = true
         // Par défaut, Google coupe la liaison dès qu'on quitte l'appli. Aura reste éveillée pendant une diffusion : la liaison aussi.
         o.suspendSessionsWhenBackgrounded = false
@@ -94,7 +99,11 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         GesteTele.agir = { [weak self] g in
             guard let self, self.media != nil else { return }
             switch g { case .pause: self.pauseOuLecture(); case .reculer: self.sauter(-10); case .avancer: self.sauter(10); case .annuler: self.annulerSuite() }
+            // iOS redessine la télécommande quand le geste est fini : elle doit déjà être à jour.
+            self.montrer()
+            await self.affichage?.value
         }
+        boutons.appui = { [weak self] s in if let self { self.regler(min(1, max(0, self.volume + s * 0.05))) } }
         GCKCastContext.sharedInstance().sessionManager.add(self)
         // Un appel coupe le silence qui garde le relais éveillé : on le relance aussitôt après.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
@@ -135,6 +144,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             parIPhone = e?.parIPhone == true; fichier = e?.url.isFileURL == true
             veilleuse.allumer(); suivre()
         }
+        montrer()
         Task { [weak self] in
             for tour in 0..<3 {
                 try? await Task.sleep(for: .seconds(2))
@@ -213,7 +223,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         guard let media, let client else { return }
         guard plan.indices.contains(rang) else {
             etat = .erreur(parIPhone && Relais.adresseWifi() == nil ? "Ton iPhone n'est pas sur un Wi-Fi : connecte-le au même réseau que la télé." : media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
-            relais.arreter(); veilleuse.eteindre()
+            relais.arreter(); veilleuse.eteindre(); montrer()
             // Le fournisseur sait peut-être pourquoi : un abonnement expiré n'a rien à voir avec la télé.
             if !fichier { let id = media.id; Task {
                 guard var d = await diagnostiquer() else { return }
@@ -306,8 +316,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             aLu = true; suivre()
         }
         switch s.playerState {
-        case .playing: garde?.cancel(); aLu = true; etat = .lecture
-        case .paused: garde?.cancel(); etat = .pause
+        // Juste après un appui, la télé raconte encore l'état d'avant : le bouton ne doit pas revenir en arrière.
+        case .playing: garde?.cancel(); aLu = true; if !(attendu.pause && Date.now < attendu.jusque) { etat = .lecture }
+        case .paused: garde?.cancel(); if attendu.pause || Date.now >= attendu.jusque { etat = .pause }
         case .buffering, .loading: etat = .chargement
         case .idle:
             if s.idleReason == .finished, aLu { terminer() }
@@ -364,17 +375,31 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     // MARK: écran verrouillé
 
     private func montrer() {
+        boutons.tenir(connecte && media != nil)
         guard connecte, let m = media, enchainement != nil || etat != .fini, etat != .repos, !{ if case .erreur = etat { true } else { false } }() else {
-            if let a = activite { activite = nil; montre = nil; Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            // Micro-coupure du Wi-Fi : la télé continue, et iOS ne laisserait pas rouvrir la télécommande écran éteint. On la garde.
+            if perdu != nil, let a = activite, var e = montre {
+                guard e.avis == nil else { return }
+                e.avis = "Reconnexion à la télé…"; e.charge = true; e.position = position; montre = e
+                let c = ActivityContent(state: e, staleDate: nil), avant = affichage
+                affichage = Task { await avant?.value; await a.update(c) }; return
+            }
+            if case .erreur = etat, let a = activite, var e = montre {
+                e.avis = "Lecture impossible, ouvre Aura"; activite = nil; montre = nil
+                let c = ActivityContent(state: e, staleDate: nil), avant = affichage
+                affichage = Task { await avant?.value; await a.end(c, dismissalPolicy: .after(.now.addingTimeInterval(300))) }; return
+            }
+            if let a = activite { activite = nil; montre = nil; let avant = affichage; affichage = Task { await avant?.value; await a.end(nil, dismissalPolicy: .immediate) } }
             return
         }
         let e = ActiviteTele.ContentState(titre: m.titre, detail: m.sousTitre, enPause: etat == .pause, charge: etat == .chargement || etat == .fini, position: position, duree: m.enDirect ? nil : duree,
             suite: enchainement != nil && etat == .fini ? depart6 : nil, emission: m.enDirect ? emission.map { $0.debut...max($0.debut, $0.fin) } : nil)
         // iOS fait avancer la barre : on ne le dérange que pour un vrai changement.
-        if let v = montre, v.titre == e.titre, v.detail == e.detail, v.enPause == e.enPause, v.charge == e.charge, v.duree == e.duree, v.suite == e.suite, v.emission == e.emission, m.enDirect || abs((v.enPause || v.charge ? v.position : e.releve.timeIntervalSince(v.debut)) - e.position) < 4 { return }
+        if let v = montre, v.titre == e.titre, v.detail == e.detail, v.avis == nil, v.enPause == e.enPause, v.charge == e.charge, v.duree == e.duree, v.suite == e.suite, v.emission == e.emission, m.enDirect || abs((v.enPause || v.charge ? v.position : e.releve.timeIntervalSince(v.debut)) - e.position) < 4 { return }
         montre = e
         let c = ActivityContent(state: e, staleDate: nil)
-        if let a = activite { Task { await a.update(c) } }
+        // L'un après l'autre : deux mises à jour qui se doublent laisseraient l'ancienne à l'écran.
+        if let a = activite { let avant = affichage; affichage = Task { await avant?.value; await a.update(c) } }
         else if ActivityAuthorizationInfo().areActivitiesEnabled, UIApplication.shared.applicationState != .background { activite = try? Activity.request(attributes: ActiviteTele(appareil: appareil), content: c) }
     }
     private func suivre() {
@@ -392,7 +417,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 if d != self.debit { self.debit = d }
                 guard self.etat == .lecture, let c = self.client else { continue }
                 let p = c.approximateStreamPosition()
-                if p.isFinite { self.position = p }
+                // Après une avance, la télé annonce encore l'ancien endroit : la barre ne revient pas en arrière.
+                if p.isFinite, abs(p - self.position) < 6 || Date.now >= self.saut { self.position = p }
                 if let t = self.emission?.titre, let m = self.media, m.enDirect, m.sousTitre != t { self.media?.sousTitre = t }
                 self.montrer()
                 if abs(self.position - self.derniereNote) > 60 { self.noterPosition() }
@@ -408,22 +434,34 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
 
     func pauseOuLecture() {
         if etat == .fini { revoir(); return }
-        guard etat == .pause else { client?.pause(); return }
+        if case .erreur = etat { reessayer(); return }
+        guard etat == .pause else {
+            client?.pause()
+            if etat == .lecture { if let p = client?.approximateStreamPosition(), p.isFinite { position = p }; etat = .pause; attendu = (true, .now.addingTimeInterval(2.5)); confirmer() }
+            return
+        }
         // La télé a tout oublié pendant une coupure : lecture veut dire recommencer là où l'on était.
-        if let m = media, !m.flux.isEmpty, client?.mediaStatus.map({ $0.playerState == .idle || $0.playerState == .unknown }) ?? true { relancer() } else { client?.play() }
+        if let m = media, !m.flux.isEmpty, client?.mediaStatus.map({ $0.playerState == .idle || $0.playerState == .unknown }) ?? true { relancer() } else { client?.play(); etat = .lecture; attendu = (false, .now.addingTimeInterval(2.5)); confirmer() }
     }
-    var icone: String { switch etat { case .pause: "play.fill"; case .fini: "arrow.counterclockwise"; default: "pause.fill" } }
-    var geste: String { switch etat { case .pause: "Lecture"; case .fini: "Revoir"; default: "Pause" } }
+    /// Le bouton change dès l'appui, puis se recale sur ce que dit vraiment la télé.
+    private func confirmer() {
+        montrer()
+        Task { [weak self] in try? await Task.sleep(for: .seconds(3)); if let self, let s = self.client?.mediaStatus { self.montre = nil; self.changer(s) } }
+    }
+    var icone: String { switch etat { case .erreur: "arrow.clockwise"; case .pause: "play.fill"; case .fini: "arrow.counterclockwise"; default: "pause.fill" } }
+    var geste: String { switch etat { case .erreur: "Réessayer"; case .pause: "Lecture"; case .fini: "Revoir"; default: "Pause" } }
     func revoir() { guard let m = media, !m.flux.isEmpty else { return }; annulerSuite(); depart = 0; position = 0; rang = 0; essayer() }
     func allerA(_ s: Double) {
         let o = GCKMediaSeekOptions(); o.interval = max(0, s)
         position = o.interval; client?.seek(with: o)
+        saut = .now.addingTimeInterval(4)
     }
     func sauter(_ s: Double) { allerA(min(position + s, (duree ?? .infinity) - 2)) }
     func regler(_ v: Float) { volume = v; session?.setDeviceVolume(v) }
     func activer(_ p: Piste?, parmi l: [Piste]) {
         var a = actives.subtracting(l.map(\.id))
         if let p { a.insert(p.id) }
+        actives = a
         client?.setActiveTrackIDs(a.map { NSNumber(value: $0) })
     }
 }
