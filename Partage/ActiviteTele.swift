@@ -71,6 +71,32 @@ struct BoutonsTele: View {
         Button(intent: CommandeTele(g)) { Image(systemName: i).font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38) }.buttonStyle(.plain).accessibilityLabel(n)
     }
 }
+/// Le temps restant, qu'iOS décompte tout seul dans l'îlot.
+struct ResteTele: View {
+    let etat: ActiviteTele.ContentState
+    var body: some View {
+        if etat.enPause { Image(systemName: "pause.fill").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
+        else if etat.charge { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
+        else if let d = etat.duree, d > etat.position {
+            // Sans largeur fixe, un compte à rebours étirerait l'îlot sur tout l'écran.
+            Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: true, showsHours: true).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ilotTurquoise).multilineTextAlignment(.trailing).frame(width: d - etat.position >= 3600 ? 50 : 38)
+        } else { Image(systemName: "dot.radiowaves.left.and.right").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
+    }
+}
+struct VueMontreTele: View {
+    let appareil: String
+    let etat: ActiviteTele.ContentState
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(etat.titre).font(.headline).lineLimit(1)
+                Text("Sur \(appareil)").font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button(intent: CommandeTele(.pause)) { Image(systemName: etat.enPause ? "play.fill" : "pause.fill").font(.title3).frame(width: 40, height: 40) }.buttonStyle(.plain).accessibilityLabel(etat.enPause ? "Lecture" : "Pause")
+        }.foregroundStyle(.white)
+    }
+}
 struct BarreActivite: View {
     let etat: ActiviteTele.ContentState
     var body: some View {

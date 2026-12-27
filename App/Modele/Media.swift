@@ -26,7 +26,7 @@ struct EnvoiTele: Hashable, Sendable {
     let type: String
     let format: Flux.Format
     let parIPhone: Bool
-    /// MKV téléchargé, présenté à la télé en petits morceaux, son converti si besoin.
+    /// MKV présenté à la télé en petits morceaux, son converti si besoin.
     var decoupe = false
 
     /// Un MKV au son courant part tel quel. Avec du Dolby, plusieurs langues ou des sous-titres, la télé a besoin d'aide.
@@ -41,7 +41,7 @@ struct EnvoiTele: Hashable, Sendable {
     /// que le Chromecast exige et que beaucoup de serveurs oublient.
     /// Sauf réglage contraire, tout passe par l'iPhone : l'adresse directe donnerait les identifiants à la télé et au réseau.
     static func plan(_ m: Media, direct: Bool = false) -> [EnvoiTele] {
-        var directs: [EnvoiTele] = [], relais: [EnvoiTele] = [], secours: [EnvoiTele] = [], vus = Set<URL>()
+        var directs: [EnvoiTele] = [], relais: [EnvoiTele] = [], secours: [EnvoiTele] = [], aides: [EnvoiTele] = [], vus = Set<URL>()
         // Un fichier téléchargé passe devant : l'iPhone l'envoie par le Wi-Fi, sans toucher à internet.
         let locaux = m.flux.first { $0.url.isFileURL && ($0.format == .mp4 || $0.format == .mkv) }.map { local($0) } ?? []
         for f in m.flux where !f.url.isFileURL && vus.insert(f.url).inserted {
@@ -54,13 +54,15 @@ struct EnvoiTele: Hashable, Sendable {
             case .mkv, .autre:
                 directs.append(EnvoiTele(url: f.url, type: f.format == .mkv ? "video/x-matroska" : "video/mp4", format: f.format, parIPhone: false))
                 relais.append(EnvoiTele(url: f.url, type: f.format == .mkv ? "video/x-matroska" : "video/mp4", format: f.format, parIPhone: true))
+                // L'iPhone convertit au fil de l'eau le son que la télé ne lirait pas, et garde quelques minutes d'avance.
+                if f.format == .mkv { aides.append(EnvoiTele(url: f.url, type: "application/x-mpegURL", format: .hls, parIPhone: true, decoupe: true)) }
                 // Beaucoup de serveurs savent aussi redécouper leurs fichiers en HLS.
                 let hls = f.url.deletingPathExtension().appendingPathExtension("m3u8")
                 secours.append(EnvoiTele(url: hls, type: "application/x-mpegURL", format: .hls, parIPhone: true))
             }
         }
-        guard direct else { return Array(locaux + secours.prefix(1) + relais.prefix(2)) }
+        guard direct else { return Array(locaux + aides.prefix(1) + secours.prefix(1) + relais.prefix(2)) }
         // Une seule qualité par essai direct, sinon l'attente devient trop longue sur la télé.
-        return Array(locaux + directs.prefix(1) + relais.prefix(1) + secours.prefix(1) + directs.dropFirst().prefix(1) + relais.dropFirst().prefix(1))
+        return Array(locaux + directs.prefix(1) + aides.prefix(1) + relais.prefix(1) + secours.prefix(1) + directs.dropFirst().prefix(1) + relais.dropFirst().prefix(1))
     }
 }

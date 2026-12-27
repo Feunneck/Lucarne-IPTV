@@ -16,10 +16,15 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var session: URLSession!
     private var decoupage: Decoupage?
     private var sousTitres: Data?
+    /// Film MP4 lu avec quelques minutes d'avance.
+    private var flot: (url: URL, flot: Flot)?
+    private weak var lien: NWConnection?
+    private let reglages: URLSessionConfiguration
     /// Lire et convertir un morceau prend un instant : jamais sur la file du réseau.
     private let atelier = DispatchQueue(label: "io.aura.lecteur.atelier", qos: .userInitiated)
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
+        reglages = configuration.copy() as! URLSessionConfiguration
         super.init()
         configuration.timeoutIntervalForRequest = 30
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -35,12 +40,27 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let c = file.sync { Manifeste.chemin(jeton, guichet.numero(url), url) }
         return URL(string: "http://\(hote):\(port)" + c)
     }
-    /// Un MKV téléchargé, présenté en morceaux ; nil si ce fichier ne s'y prête pas.
+    /// Un MP4 chez le fournisseur, avec plus d'avance que n'en tiendrait la mémoire ; nil si le serveur ne le permet pas.
+    func devancer(_ url: URL, hote: String) async -> URL? {
+        guard let port = await demarrer() else { return nil }
+        let limite = Date().addingTimeInterval(15), reglages = reglages
+        let f = await withCheckedContinuation { (s: CheckedContinuation<Flot?, Never>) in
+            atelier.async { s.resume(returning: Flot(url, configuration: reglages) { Date() < limite }) }
+        }
+        guard let f else { return nil }
+        guard !Task.isCancelled else { f.fermer(); return nil }
+        f.debit(1_200_000)
+        let c = file.sync { flot?.flot.fermer(); flot = (url, f); return Manifeste.chemin(jeton, guichet.numero(url), url) }
+        return URL(string: "http://\(hote):\(port)" + c)
+    }
+    /// Un MKV, téléchargé ou non, présenté en morceaux ; nil si ce fichier ne s'y prête pas.
     func decouper(_ url: URL, francais: Bool, ajout: String?, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
+        let limite = Date().addingTimeInterval(30), reglages = reglages
         let d = await withCheckedContinuation { (s: CheckedContinuation<Decoupage?, Never>) in
             atelier.async {
-                let d = Matroska(url).flatMap { Decoupage($0, francais: francais, conversion: SonTele.conversion) }
+                let m: Matroska? = url.isFileURL ? Matroska(url) : Flot(url, configuration: reglages) { Date() < limite }.flatMap { f in Matroska(f) ?? { f.fermer(); return nil }() }
+                let d = m.flatMap { Decoupage($0, francais: francais, conversion: SonTele.conversion) }
                 d?.ajout = ajout
                 // Le premier morceau de chaque son est essayé tout de suite : mieux vaut changer de méthode ici que devant une télé muette.
                 // Et si la télé ne pouvait pas avancer dans ces morceaux, le fichier tel quel reste préférable quand son son est courant.
@@ -48,7 +68,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             }
         }
         guard let d else { return nil }
-        let j = file.sync { decoupage = d; return jeton }
+        guard !Task.isCancelled else { d.fermer(); return nil }
+        let j = file.sync { decoupage?.fermer(); decoupage = d; return jeton }
         return URL(string: "http://\(hote):\(port)/\(j)/d/film.m3u8")
     }
     /// Des sous-titres ajoutés dans Aura, à côté d'un film.
@@ -85,7 +106,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     func arreter() {
         file.async {
-            self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet(); self.decoupage = nil; self.sousTitres = nil
+            self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet(); self.sousTitres = nil
             self.toutLacher()
             for c in self.fichiers.values { c.cancel() }
             self.fichiers = [:]
@@ -125,6 +146,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if ["GET", "HEAD"].contains(mots[0]), p.count == 3, !jeton.isEmpty, p[0] == jeton, p[1] == "d" || p[1] == "s" { servirMorceau(c, p[1] == "d", p[2], tete: mots[0] == "HEAD"); return }
         guard ["GET", "HEAD"].contains(mots[0]), p.count >= 2, !jeton.isEmpty, p[0] == jeton, let url = guichet.adresse(p[1]) else { repondre(c, 404, ["Content-Length": "0"]); return }
         if url.isFileURL { servirFichier(c, url, tete: mots[0] == "HEAD", bornes: lignes.first { $0.lowercased().hasPrefix("range:") }); return }
+        if let f = flot, f.url == url { servirFlot(c, f.flot, url, tete: mots[0] == "HEAD", bornes: lignes.first { $0.lowercased().hasPrefix("range:") }); return }
         var r = URLRequest(url: url)
         r.httpMethod = mots[0]
         for l in lignes.dropFirst() where l.lowercased().hasPrefix("range:") { r.setValue(l.dropFirst(6).trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "Range") }
@@ -147,6 +169,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if k.lien.state != .cancelled { k.lien.cancel() }
     }
     private func toutLacher() {
+        decoupage?.fermer(); decoupage = nil; flot?.flot.fermer(); flot = nil
         for k in Array(clients.values) + Array(enPause.values) { lacher(k) }
         clients = [:]; enPause = [:]
         for c in fichiers.values { c.cancel() }
@@ -165,9 +188,9 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private static func passager(_ code: Int) -> Bool { [401, 403, 429, 458].contains(code) || (500..<600).contains(code) }
     private var recus = 0
     /// Octets arrivés du fournisseur depuis le début de la diffusion.
-    var avance: Int { file.sync { recus } }
+    var avance: Int { file.sync { recus + (decoupage?.flot?.recus ?? 0) + (flot?.flot.recus ?? 0) } }
     /// Vrai si l'iPhone a de l'avance que la télé n'a pas encore prise : c'est alors le Wi-Fi entre les deux qui traîne.
-    var enAvance: Bool { file.sync { !fichiers.isEmpty || clients.values.contains { $0.enAttente > 2_000_000 } } }
+    var enAvance: Bool { file.sync { if let f = decoupage?.flot ?? flot?.flot { return !f.aSec }; return !fichiers.isEmpty || clients.values.contains { $0.enAttente > 2_000_000 } } }
     /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
     func couper() { file.async { self.toutLacher() } }
     private func servirMorceau(_ c: NWConnection, _ film: Bool, _ nom: String, tete seule: Bool) {
@@ -177,13 +200,38 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         atelier.async { [weak self] in
             // Après une avance rapide, la télé a déjà raccroché sur les morceaux d'avant.
             guard let self, self.file.sync(execute: { self.fichiers[n] != nil }) else { return }
-            let r = film ? d?.reponse(nom) : s.map { ("text/vtt", $0) }
+            let r = film ? d?.reponse(nom) { [weak self] in self?.file.sync { self?.fichiers[n] != nil } ?? false } : s.map { ("text/vtt", $0) }
             self.file.async {
                 guard self.fichiers[n] != nil else { c.cancel(); return }
                 guard let r else { self.repondre(c, 404, ["Content-Length": "0"]); return }
                 self.recus += r.1.count
                 self.repondre(c, 200, ["Content-Type": r.0, "Cache-Control": "no-store", "Content-Length": "\(r.1.count)"], seule ? Data() : r.1)
             }
+        }
+    }
+    private func servirFlot(_ c: NWConnection, _ f: Flot, _ u: URL, tete seule: Bool, bornes ligne: String?) {
+        let total = f.taille, b = ligne.flatMap { ServeurLocal.bornes($0, total) }
+        if ligne != nil, b == nil { repondre(c, 416, ["Content-Length": "0", "Content-Range": "bytes */\(total)"]); return }
+        let zone = b ?? 0..<total
+        var e = ["Content-Type": Self.type(nil, u), "Content-Length": "\(zone.count)", "Accept-Ranges": "bytes"]
+        if b != nil { e["Content-Range"] = "bytes \(zone.lowerBound)-\(zone.upperBound - 1)/\(total)" }
+        let t = tete(b == nil ? 200 : 206, e)
+        guard !seule else { c.send(content: t, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }); return }
+        // La télé lit ailleurs : l'ancienne demande cède la place, le film ne se lit qu'à un endroit à la fois.
+        lien?.cancel(); lien = c
+        let n = ObjectIdentifier(c)
+        fichiers[n] = c
+        c.stateUpdateHandler = { [weak self] s in switch s { case .failed, .cancelled: self?.fichiers[n] = nil; default: break } }
+        c.send(content: t, completion: .contentProcessed { [weak self] x in if x == nil { self?.suite(c, n, f, zone) } else { c.cancel() } })
+    }
+    private func suite(_ c: NWConnection, _ n: ObjectIdentifier, _ f: Flot, _ zone: Range<Int>) {
+        guard !zone.isEmpty else { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }); return }
+        let z = zone.lowerBound..<min(zone.upperBound, zone.lowerBound + 512_000)
+        atelier.async { [weak self] in
+            f.recommencer(); f.voulu = { [weak self] in self?.file.sync { self?.fichiers[n] != nil } ?? false }
+            if !f.continu, f.exiger(z.lowerBound..<(z.lowerBound + 1)) { f.continu = true }
+            guard f.voulu(), f.exiger(z) else { c.cancel(); return }
+            c.send(content: Data(bytes: f.base + z.lowerBound, count: z.count), completion: .contentProcessed { x in if x == nil { self?.suite(c, n, f, z.upperBound..<zone.upperBound) } else { c.cancel() } })
         }
     }
     /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
@@ -307,6 +355,8 @@ extension NWConnection {
     func eteindre() { player?.stop(); player = nil }
     /// Une autre appli ou iOS a pu couper le silence : sans lui, tout s'endort dès qu'on quitte Aura.
     func verifier() { if let p = player, !p.isPlaying { eteindre(); allumer() } }
+    /// Vrai si iOS nous laisse éveillés écran éteint.
+    func tenir() -> Bool { verifier(); allumer(); return player?.isPlaying == true }
     /// Une seconde de silence au format WAV, 8 kHz mono.
     static let silence: Data = {
         var d = Data()

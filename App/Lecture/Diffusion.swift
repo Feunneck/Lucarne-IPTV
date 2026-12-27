@@ -225,7 +225,11 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             self.sousTitre = ajout != nil
             if e.parIPhone {
                 guard let h = Relais.adresseWifi() else { self.suivant(essai); return }
-                let u = e.decoupe ? await self.relais.decouper(e.url, francais: self.langue().audio == "vf", ajout: ajout, hote: h) : await self.relais.servir(e.url, hote: h)
+                var u: URL?
+                if e.decoupe { u = await self.relais.decouper(e.url, francais: self.langue().audio == "vf", ajout: ajout, hote: h) } else {
+                    if !e.url.isFileURL, e.format != .hls, !media.enDirect { u = await self.relais.devancer(e.url, hote: h) }
+                    if u == nil, !Task.isCancelled { u = await self.relais.servir(e.url, hote: h) }
+                }
                 guard let u, !Task.isCancelled else { if !Task.isCancelled { self.suivant(essai) }; return }
                 url = u
                 // À côté d'un fichier, les sous-titres forment une piste à part ; dans les morceaux, ils y sont déjà.

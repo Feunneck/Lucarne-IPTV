@@ -363,21 +363,33 @@ final class AuraTests: XCTestCase {
     }
     /// Le même film, servi comme à la télé et lu par le lecteur d'Apple : image, deux langues, sous-titres, avance rapide.
     @MainActor func testMkvEnMorceaux() async throws {
-        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), r = Relais(); defer { r.arreter() }
-        let servi = await r.decouper(u, francais: true, ajout: Srt.vtt([Replique(debut: 1, fin: 2, texte: "Ajouté")], decalage: 0.5), hote: "127.0.0.1"), a = try XCTUnwrap(servi)
-        let (liste, _) = try await URLSession.shared.data(from: a); let texte = String(decoding: liste, as: UTF8.self)
-        XCTAssertTrue(texte.contains("Ajoutés dans Aura")); XCTAssertFalse(a.absoluteString.contains("dolby"))
-        let (v, _) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "sous.vtt")); XCTAssertTrue(String(decoding: v, as: UTF8.self).contains("00:00:01.500 --> 00:00:02.500"))
-        let (_, non) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "a9-0.m4s")); XCTAssertEqual((non as? HTTPURLResponse)?.statusCode, 404)
-        let p = AVPlayer(url: a), w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)), c = AVPlayerLayer(player: p); c.frame = w.bounds; w.layer.addSublayer(c); w.isHidden = false
-        p.isMuted = true; p.play()
-        for _ in 0..<150 where p.currentTime().seconds < 2 { try await Task.sleep(for: .milliseconds(100)) }
-        let i = try XCTUnwrap(p.currentItem), sons = try await i.asset.loadMediaSelectionGroup(for: .audible), duree = try await i.asset.load(.duration).seconds
-        print("MORCEAUX : \(i.status.rawValue) \(String(describing: i.error)), position \(p.currentTime().seconds), durée \(duree), sons \(sons?.options.map(\.displayName) ?? []), image \(c.isReadyForDisplay)")
-        XCTAssertGreaterThan(p.currentTime().seconds, 1.9); XCTAssertEqual(duree, 14, accuracy: 0.3); XCTAssertEqual(sons?.options.count, 3); XCTAssertTrue(c.isReadyForDisplay)
-        await p.seek(to: CMTime(seconds: 9, preferredTimescale: 600))
-        for _ in 0..<80 where p.currentTime().seconds < 10 { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertGreaterThan(p.currentTime().seconds, 9.9); p.pause()
+        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv"))
+        let f = ServeurLocal { l in l.contains("absent") ? .init(code: 404) : .init(type: "video/x-matroska", fichier: u) }
+        let ouvert = await f.demarrer(), port = try XCTUnwrap(ouvert); defer { f.arreter() }
+        for x in [u, URL(string: "http://127.0.0.1:\(port)/film.mkv")!] {
+            let r = Relais(); defer { r.arreter() }
+            let servi = await r.decouper(x, francais: true, ajout: Srt.vtt([Replique(debut: 1, fin: 2, texte: "Ajouté")], decalage: 0.5), hote: "127.0.0.1"), a = try XCTUnwrap(servi)
+            let (liste, _) = try await URLSession.shared.data(from: a); let texte = String(decoding: liste, as: UTF8.self)
+            XCTAssertTrue(texte.contains("Ajoutés dans Aura")); XCTAssertFalse(a.absoluteString.contains("dolby"))
+            let (v, _) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "sous.vtt")); XCTAssertTrue(String(decoding: v, as: UTF8.self).contains("00:00:01.500 --> 00:00:02.500"))
+            let (_, non) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "a9-0.m4s")); XCTAssertEqual((non as? HTTPURLResponse)?.statusCode, 404)
+            let p = AVPlayer(url: a), w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)), c = AVPlayerLayer(player: p); c.frame = w.bounds; w.layer.addSublayer(c); w.isHidden = false
+            p.isMuted = true; p.play()
+            for _ in 0..<150 where p.currentTime().seconds < 2 { try await Task.sleep(for: .milliseconds(100)) }
+            let i = try XCTUnwrap(p.currentItem), sons = try await i.asset.loadMediaSelectionGroup(for: .audible), duree = try await i.asset.load(.duration).seconds
+            print("MORCEAUX \(x.isFileURL ? "téléchargé" : "à distance") : \(i.status.rawValue) \(String(describing: i.error)), position \(p.currentTime().seconds), durée \(duree), sons \(sons?.options.map(\.displayName) ?? []), image \(c.isReadyForDisplay)")
+            XCTAssertGreaterThan(p.currentTime().seconds, 1.9); XCTAssertEqual(duree, 14, accuracy: 0.3); XCTAssertEqual(sons?.options.count, 3); XCTAssertTrue(c.isReadyForDisplay)
+            await p.seek(to: CMTime(seconds: 9, preferredTimescale: 600))
+            for _ in 0..<80 where p.currentTime().seconds < 10 { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertGreaterThan(p.currentTime().seconds, 9.9); p.pause()
+        }
+        // Le même serveur, en fichier entier : la télé en demande un bout au milieu.
+        let r = Relais(); defer { r.arreter() }
+        let servi = await r.devancer(URL(string: "http://127.0.0.1:\(port)/film.mkv")!, hote: "127.0.0.1"), absent = await r.devancer(URL(string: "http://127.0.0.1:\(port)/absent.mkv")!, hote: "127.0.0.1")
+        XCTAssertNil(absent)
+        var q = URLRequest(url: try XCTUnwrap(servi)); q.setValue("bytes=5000-9999", forHTTPHeaderField: "Range")
+        let (bout, rep) = try await URLSession.shared.data(for: q)
+        XCTAssertEqual((rep as? HTTPURLResponse)?.statusCode, 206); XCTAssertEqual(bout, try Data(contentsOf: u)[5000..<10_000])
         let plan = EnvoiTele.plan(Media(id: "film-1", titre: "", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u)))
         XCTAssertEqual(plan.map(\.decoupe), [true, false])
     }

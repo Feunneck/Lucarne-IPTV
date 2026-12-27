@@ -1,6 +1,6 @@
 import Foundation
 
-/// Présente un MKV téléchargé comme une vidéo HLS : la télé le lit par morceaux de quelques secondes, fabriqués à la demande.
+/// Présente un MKV comme une vidéo HLS : la télé le lit par morceaux de quelques secondes, fabriqués à la demande.
 /// Les images ne sont pas retouchées. Seul un son que le Chromecast ne sait pas toujours lire (Dolby) est converti.
 final class Decoupage: @unchecked Sendable {
     /// Convertit des paquets de son en AAC stéréo 48 kHz : (piste, paquets avec leur premier échantillon, numéros des images AAC voulues).
@@ -28,10 +28,14 @@ final class Decoupage: @unchecked Sendable {
         guard let v = m.video, v.codec == "V_MPEG4/ISO/AVC" && v.prive.count > 6 || v.codec == "V_MPEGH/ISO/HEVC" && v.prive.count > 22 else { return nil }
         if m.reperes.count < 2 { m.indexer() }
         guard let r0 = m.reperes.first else { return nil }
+        if let f = m.flot {
+            guard m.reperes.count > 1 else { return nil }
+            f.debit(Double(m.taille) / max(60, m.duree)); m.viser(r0.groupe); f.continu = true
+        }
         // Premier instant de chaque piste de son : il cale la grille des images AAC.
         var premiers: [Int: Int64] = [:]
         let voulus = Set(m.sons.map(\.numero)); var vus = 0
-        m.parcourir(r0.groupe) { b, _ in if voulus.contains(b.piste), premiers[b.piste] == nil { premiers[b.piste] = b.temps }; vus += 1; return premiers.count < voulus.count && vus < 4000 }
+        m.parcourir(r0.groupe) { b, _ in if voulus.contains(b.piste), premiers[b.piste] == nil { premiers[b.piste] = b.temps }; vus += 1; return premiers.count < voulus.count && vus < (m.flot == nil ? 4000 : 1500) }
         var l: [Son] = []
         for p in m.sons {
             guard let t = premiers[p.numero], p.frequence > 0 else { continue }
@@ -46,12 +50,15 @@ final class Decoupage: @unchecked Sendable {
         // D'autres images complètes portent la même marque dans le MKV : on les évite, sauf si le film n'a presque que ça.
         var reperes = m.reperes
         if v.codec == "V_MPEG4/ISO/AVC" {
-            let n = Int(v.prive[v.prive.startIndex + 4] & 3) + 1, francs = reperes.filter { Self.franche(m, v, $0, n) }
+            let n = Int(v.prive[v.prive.startIndex + 4] & 3) + 1
+            // À distance, seul le début est vérifié : il montre déjà comment le film a été fabriqué.
+            let vues = m.flot == nil ? reperes : reperes.filter { m.secondes($0.temps - r0.temps) < 7 }
+            let francs = vues.filter { Self.franche(m, v, $0, n) } + (m.flot == nil ? [] : reperes.dropFirst(vues.count))
             let instants = francs.map { m.secondes($0.temps) } + [max(m.duree, m.secondes(reperes[reperes.count - 1].temps))]
             let ecart = zip(instants, instants.dropFirst()).map { $1 - $0 }.max() ?? .infinity
             // Un enregistrement coupé n'importe où commence quelques secondes plus loin, sur une image propre.
             let tete = francs.first.map { m.secondes($0.temps) - m.secondes(reperes[0].temps) } ?? .infinity
-            reprises = francs.count == reperes.count || ecart < 40 && tete < 15
+            reprises = francs.count == reperes.count || m.flot == nil && ecart < 40 && tete < 15
             if reprises { reperes = francs }
             // Aucune image propre au départ : la télé attendrait sans fin, alors qu'elle peut lire le fichier tel quel.
             else if tete > 0 { return nil }
@@ -83,6 +90,8 @@ final class Decoupage: @unchecked Sendable {
     }
     var sonsCourants: Bool { sons.allSatisfy { Self.sonCourant($0.piste.codec) } }
     var nombre: Int { bornes.count }
+    var flot: Flot? { mkv.flot }
+    func fermer() { mkv.flot?.fermer() }
     /// Tous les sons à convertir passent-ils ? Vérifié une fois, sur le premier morceau.
     var pret: Bool { sons.allSatisfy { !$0.converti || (morceau($0, 0)?.count ?? 0) > 200 } }
 
@@ -93,6 +102,14 @@ final class Decoupage: @unchecked Sendable {
 
     // MARK: ce que la télé demande
 
+    /// `voulu` devient faux quand la télé a raccroché : inutile alors d'attendre la suite du film.
+    func reponse(_ nom: String, voulu: @escaping () -> Bool) -> (type: String, corps: Data)? {
+        guard let f = mkv.flot else { return reponse(nom) }
+        f.recommencer(); f.voulu = voulu
+        let r = reponse(nom)
+        // Un morceau fabriqué avec des octets manquants serait pire que pas de morceau : la télé redemandera.
+        return f.perdu ? nil : r
+    }
     func reponse(_ nom: String) -> (type: String, corps: Data)? {
         let liste = "application/x-mpegURL", mp4 = "video/mp4"
         if nom == "film.m3u8" { return (liste, Data(maitre().utf8)) }
@@ -112,8 +129,8 @@ final class Decoupage: @unchecked Sendable {
             if ext == "m4s", let k, bornes.indices.contains(k) { return morceau(s, k).map { ("audio/mp4", $0) } }
         }
         if genre == "t", mkv.textes.indices.contains(n) {
-            if ext == "m3u8" { return (liste, listeTexte("t\(n).vtt")) }
-            if ext == "vtt" { return ("text/vtt", Data(soustitres(mkv.textes[n]).utf8)) }
+            if ext == "m3u8" { return (liste, Data(playlist("t\(n)").utf8)) }
+            if ext == "vtt", let k, bornes.indices.contains(k) { return ("text/vtt", Data(soustitres(mkv.textes[n], k).utf8)) }
         }
         return nil
     }
@@ -138,17 +155,20 @@ final class Decoupage: @unchecked Sendable {
     }
     private func limite(_ k: Int) -> Double { k < bornes.count ? bornes[k].temps : fin }
     private func playlist(_ p: String) -> String {
-        let durees = bornes.indices.map { limite($0 + 1) - bornes[$0].temps }
-        var s = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:\(Int((durees.max() ?? 6).rounded(.up)))\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"\(p).mp4\"\n"
-        for (k, d) in durees.enumerated() { s += "#EXTINF:\(Self.n(d)),\n\(p)-\(k).m4s\n" }
+        let texte = p.hasPrefix("t"), durees = bornes.indices.map { limite($0 + 1) - bornes[$0].temps }
+        var s = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:\(Int((durees.max() ?? 6).rounded(.up)))\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n" + (texte ? "" : "#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-MAP:URI=\"\(p).mp4\"\n")
+        for (k, d) in durees.enumerated() { s += "#EXTINF:\(Self.n(d)),\n\(p)-\(k).\(texte ? "vtt" : "m4s")\n" }
         return s + "#EXT-X-ENDLIST\n"
     }
 
     // MARK: images
 
+    /// Le son demande un peu de ce qui précède : partir de là évite de revenir en arrière chez le fournisseur.
+    private func viser(_ k: Int) { mkv.viser(bornes[max(0, k - 1)].groupe) }
     private func images(_ k: Int) -> Data {
         let a = bornes[k].temps, b = limite(k + 1), dernier = k + 1 == bornes.count, h = Self.horloge
         var l: [(pts: Int64, cle: Bool, zone: Range<Int>)] = [], dedans = false
+        viser(k)
         mkv.parcourir(bornes[k].groupe) { x, _ in
             guard x.piste == video.numero, let z = x.images.first else { return true }
             let t = mkv.secondes(x.temps)
@@ -187,6 +207,7 @@ final class Decoupage: @unchecked Sendable {
         let t0 = (Double(s.origine) + Double(n0) * 1024) / f - marge, t1 = (Double(s.origine) + Double(n1) * 1024) / f + marge
         // L'heure n'est sûre que pour la première image d'un bloc ; les autres la suivent (nil).
         var l: [(Double?, Range<Int>)] = []
+        viser(k)
         mkv.parcourir(bornes[max(0, k - 1)].groupe) { x, _ in
             let t = mkv.secondes(x.temps)
             // Le son et l'image sont entrelacés à peu près : on lit un peu au-delà.
@@ -221,15 +242,16 @@ final class Decoupage: @unchecked Sendable {
 
     // MARK: sous-titres
 
-    /// Tout le fichier est à parcourir : une fois par langue suffit. La file de l'atelier est seule à y toucher.
-    private var gardes: [Int: String] = [:]
-    private func soustitres(_ p: Matroska.Piste) -> String {
-        if let g = gardes[p.numero] { return g }
+    private func soustitres(_ p: Matroska.Piste, _ k: Int) -> String {
+        let debut = k == 0 ? -.infinity : bornes[k].temps, limite = k + 1 == bornes.count ? .infinity : bornes[k + 1].temps
         var s = "WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0\n\n"
         func heure(_ t: Double) -> String { let m = Int((max(0, t) * 1000).rounded()); return String(format: "%02d:%02d:%02d.%03d", m / 3_600_000, m / 60_000 % 60, m / 1000 % 60, m % 1000) }
         let ass = p.codec.hasPrefix("S_TEXT/ASS") || p.codec.hasPrefix("S_TEXT/SSA")
-        mkv.parcourir(bornes[0].groupe) { b, _ in
-            guard b.piste == p.numero, let z = b.images.first else { return true }
+        viser(k)
+        mkv.parcourir(bornes[max(0, k - 1)].groupe) { b, _ in
+            let u = mkv.secondes(b.temps)
+            if u > limite + 1 { return false }
+            guard b.piste == p.numero, u >= debut, u < limite, let z = b.images.first else { return true }
             var t = String(decoding: p.entete + mkv.octets(z), as: UTF8.self)
             if ass { t = t.split(separator: ",", maxSplits: 8, omittingEmptySubsequences: false).last.map(String.init) ?? ""; t = t.replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\{[^}]*\\}", with: "", options: .regularExpression) }
             t = t.replacingOccurrences(of: "</?font[^>]*>", with: "", options: .regularExpression).replacingOccurrences(of: "-->", with: "→").split(whereSeparator: \.isNewline).joined(separator: "\n")
@@ -237,7 +259,6 @@ final class Decoupage: @unchecked Sendable {
             if !t.isEmpty { s += "\(heure(a)) --> \(heure(a + d))\n\(t)\n\n" }
             return true
         }
-        gardes[p.numero] = s
         return s
     }
 }

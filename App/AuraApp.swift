@@ -75,6 +75,7 @@ struct AuraApp: App {
                 diffusion.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
                 diffusion.diagnostiquer = { await magasin.occupation() }
+                telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture || diffusion.connecte && diffusion.media != nil }
                 telechargements.diagnostiquer = { await magasin.occupation() }
                 diffusion.langue = { (magasin.langue, magasin.sousTitres) }
                 diffusion.enchaineVoulu = { magasin.enchainer }
@@ -123,7 +124,7 @@ struct AuraApp: App {
                 await rappels.actualiser()
                 #if targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("-tele"), let f = magasin.vitrine.filmsRecents.first { diffusion.simuler(magasin.media(f)) }
-                if magasin.demo { telechargements.simuler(magasin.vitrine.filmsRecents.suffix(3).map { magasin.media($0) }) }
+                if magasin.demo { telechargements.simuler(magasin.vitrine.filmsRecents.suffix(3).map { magasin.media($0) }, ilot: ProcessInfo.processInfo.arguments.contains("-ilot")) }
                 #endif
                 await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
                 await magasin.actualiserSiBesoin()
@@ -179,6 +180,7 @@ struct AuraApp: App {
             case "reprendre": if let x = magasin.enCours.first(where: { $0.oeuvre.id == id }) { jouer.reprendre(x) } else if let o { montrer(o) }
             case "fiche": if let o { montrer(o) }
             case "direct": navigation.onglet = 1
+            case "telechargements": if lecteur.presente { lecteur.presente = false }; navigation.onglet = 0; navigation.demande = .telechargements
             default: navigation.onglet = 0
             }
         }

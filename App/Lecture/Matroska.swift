@@ -3,7 +3,7 @@ import Foundation
 import Glibc
 #endif
 
-/// Lit un fichier MKV déjà sur l'iPhone, sans le charger en mémoire : ses pistes, son index et ses images.
+/// Lit un fichier MKV, téléchargé ou encore chez le fournisseur, sans le charger en mémoire : ses pistes, son index et ses images.
 final class Matroska: @unchecked Sendable {
     struct Piste: Sendable {
         var numero = 0, genre = 0, codec = "", prive = Data(), langue = "", nom = ""
@@ -18,6 +18,9 @@ final class Matroska: @unchecked Sendable {
 
     private let base: UnsafeRawPointer
     let taille: Int
+    /// Le film n'est pas sur l'iPhone : ses octets arrivent à la demande.
+    let flot: Flot?
+    private var sur = 0..<0
     private var debut = 0
     /// Nanosecondes par unité de temps du fichier.
     private(set) var echelle: Int64 = 1_000_000
@@ -41,18 +44,31 @@ final class Matroska: @unchecked Sendable {
         defer { close(f) }
         let n = Int(lseek(f, 0, SEEK_END))
         guard n > 64, let p = mmap(nil, n, PROT_READ, MAP_PRIVATE, f, 0), p != MAP_FAILED else { return nil }
-        base = UnsafeRawPointer(p); taille = n
+        base = UnsafeRawPointer(p); taille = n; flot = nil
         guard entier(0, 4) == 0x1A45DFA3, ouvrir(), !pistes.isEmpty else { return nil }
     }
-    deinit { munmap(UnsafeMutableRawPointer(mutating: base), taille) }
+    init?(_ f: Flot) {
+        base = f.base; taille = f.taille; flot = f
+        guard entier(0, 4) == 0x1A45DFA3, ouvrir(), !pistes.isEmpty, !f.perdu else { return nil }
+    }
+    deinit { if let flot { flot.fermer() } else { munmap(UnsafeMutableRawPointer(mutating: base), taille) } }
+    /// Vrai une fois ces octets lisibles ; attend leur arrivée si besoin.
+    private func la(_ r: Range<Int>) -> Bool {
+        guard let flot, r.lowerBound < sur.lowerBound || r.upperBound > sur.upperBound else { return true }
+        guard flot.exiger(r) else { sur = 0..<0; return false }
+        sur = flot.etendue(r.lowerBound)
+        return true
+    }
+    /// Se place à cet endroit du film avant d'y lire.
+    func viser(_ i: Int) { if flot != nil, i < taille { sur = 0..<0; _ = la(i..<min(taille, i + 16)) } }
 
     // MARK: octets
 
-    private func octet(_ i: Int) -> UInt8 { i >= 0 && i < taille ? base.load(fromByteOffset: i, as: UInt8.self) : 0 }
+    private func octet(_ i: Int) -> UInt8 { i >= 0 && i < taille && la(i..<(i + 1)) ? base.load(fromByteOffset: i, as: UInt8.self) : 0 }
     private func entier(_ i: Int, _ n: Int) -> UInt64 { var v: UInt64 = 0; for k in 0..<min(n, 8) { v = v << 8 | UInt64(octet(i + k)) }; return v }
     private func reel(_ i: Int, _ n: Int) -> Double { n == 4 ? Double(Float(bitPattern: UInt32(entier(i, 4)))) : n == 8 ? Double(bitPattern: entier(i, 8)) : 0 }
     private func texte(_ r: Range<Int>) -> String { String(decoding: octets(r).prefix { $0 != 0 }, as: UTF8.self) }
-    func octets(_ r: Range<Int>) -> Data { r.lowerBound >= 0 && r.upperBound <= taille ? Data(bytes: base + r.lowerBound, count: r.count) : Data() }
+    func octets(_ r: Range<Int>) -> Data { r.lowerBound >= 0 && r.upperBound <= taille && la(r) ? Data(bytes: base + r.lowerBound, count: r.count) : Data() }
     /// Nombre à longueur variable ; `brut` garde le bit de longueur, comme pour les identifiants.
     private func nombre(_ i: Int, brut: Bool = false) -> (Int, Int)? {
         let o = octet(i)
@@ -162,7 +178,8 @@ final class Matroska: @unchecked Sendable {
     }
     /// Un fichier sans index se parcourt une fois en entier.
     func indexer() {
-        guard reperes.count < 2, let v = video?.numero else { return }
+        // À distance, parcourir tout le film reviendrait à le télécharger.
+        guard flot == nil, reperes.count < 2, let v = video?.numero else { return }
         var l: [(Int64, Int)] = []
         parcourir(premierGroupe) { b, g in if b.piste == v, b.cle { l.append((b.temps, g)) }; return true }
         reperes = l.map { (temps: $0.0, groupe: $0.1) }.sorted { $0.temps < $1.temps }

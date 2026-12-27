@@ -127,4 +127,12 @@ final class ParcoursTests: XCTestCase {
         let accueil = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.1, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8))); sleep(3); photo("53-ecran-verrouille")
     }
+    @MainActor func test7IlotTelechargement() {
+        let app = ouvrir(["-ilot"]); sleep(6); XCTAssertTrue(app.exists)
+        XCUIDevice.shared.press(.home); sleep(3); photo("54-ilot-telechargement")
+        let accueil = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.5); sleep(2); photo("55-ilot-ouvert")
+        accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
+        accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.1, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8))); sleep(3); photo("56-verrou-telechargement")
+    }
 }

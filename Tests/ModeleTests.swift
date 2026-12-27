@@ -186,7 +186,7 @@ final class ModeleTests: XCTestCase {
         XCTAssertEqual(l.map(\.parIPhone), [false, true, false, true]); XCTAssertEqual(l.map(\.url.lastPathComponent), ["1.m3u8", "1.m3u8", "2.m3u8", "2.m3u8"])
         let v = Version(id: 3, nom: "", langue: nil, poids: 0, format: "mkv", categorie: "")
         let k = EnvoiTele.plan(Media(id: "f", titre: "", sousTitre: "", image: nil, contexte: .poste(p), flux: s.flux(.film(v))))
-        XCTAssertEqual(k.map(\.type), ["application/x-mpegURL", "video/x-matroska"])
+        XCTAssertEqual(k.map(\.type), ["application/x-mpegURL", "application/x-mpegURL", "video/x-matroska"]); XCTAssertEqual(k.map(\.decoupe), [true, false, false], "un MKV part tout de suite, son converti au fil de l'eau")
     }
     func testSoiree() {
         let f = ISO8601DateFormatter()

@@ -1,3 +1,4 @@
+import ActivityKit
 import Foundation
 import Observation
 import UIKit
@@ -64,6 +65,14 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var mesure = (depuis: 0.0, octets: Int64(0))
     @ObservationIgnored private var pret = false
     @ObservationIgnored private(set) var actif = true
+    /// Écran éteint, l'appli reste éveillée le temps de finir : ses propres téléchargements vont bien plus vite que ceux qu'on confie à iOS.
+    @ObservationIgnored private var eveille = false
+    @ObservationIgnored private let veilleuse = Veilleuse()
+    /// Une lecture en cours tient déjà l'appli éveillée.
+    @ObservationIgnored var autreSon: () -> Bool = { false }
+    @ObservationIgnored private var activite: Activity<ActiviteTelechargement>?
+    @ObservationIgnored private var montre: (etat: ActiviteTelechargement.ContentState, quand: Double)?
+    @ObservationIgnored private var suivi: String?
     @ObservationIgnored static var finFond: (() -> Void)?
     static let nomSession = "io.aura.lecteur.telechargements"
     static let morceau: Int64 = 48_000_000
@@ -81,6 +90,18 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         // Les reprises des versions d'avant contenaient l'adresse, et l'interdiction des données cellulaires.
         for u in contenu where u.pathExtension == "reprise" { try? FileManager.default.removeItem(at: u) }
         for i in liste.indices where liste[i].etat != .fini { liste[i].octets = surDisque(liste[i]) }
+        // Resté affiché après une fermeture de l'appli : on le reprend au lieu d'en ouvrir un autre.
+        if session == Self.nomSession, configuration == nil {
+            activite = Activity<ActiviteTelechargement>.activities.first { $0.activityState == .active }
+            suivi = activite == nil ? nil : (liste.first { [.encours, .pause, .attente].contains($0.etat) })?.id
+            CommandeTelechargement.agir = { [weak self] in
+                guard let self, let id = self.courant ?? self.suivi, let x = self.trouver(id) else { return }
+                // Relancé depuis l'îlot : on tente de rester éveillé, sinon iOS s'en charge.
+                if !self.actif, x.etat == .pause, self.veilleuse.tenir() { self.eveille = true }
+                self.basculer(id)
+                if !self.actif, self.courant == nil || !self.veiller() { self.dormir() }
+            }
+        }
         let entetes = ["User-Agent": "Aura/0.9 (iPhone)", "Accept-Encoding": "identity"]
         let f = (configuration?.copy() as? URLSessionConfiguration) ?? .background(withIdentifier: session)
         f.isDiscretionary = false; f.sessionSendsLaunchEvents = true; f.httpMaximumConnectionsPerHost = 1; f.httpAdditionalHeaders = entetes
@@ -106,7 +127,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func partie(_ t: Telecharge) -> URL { dossier.appending(path: t.fichier + ".part") }
     private func morceau(_ t: Telecharge, _ debut: Int64) -> URL { dossier.appending(path: "\(t.fichier).\(debut).morceau") }
     private func enregistrer() { if let d = try? JSONEncoder().encode(liste) { try? d.write(to: index, options: .atomic) } }
-    private func changer(_ id: String, _ f: (inout Telecharge) -> Void) { if let i = liste.firstIndex(where: { $0.id == id }) { f(&liste[i]); enregistrer() } }
+    private func changer(_ id: String, _ f: (inout Telecharge) -> Void) { if let i = liste.firstIndex(where: { $0.id == id }) { f(&liste[i]); enregistrer(); montrer() } }
     private static func taille(_ u: URL) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
     private static var temps: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -135,7 +156,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard let t = trouver(id) else { return }
         if courant == id { arreter() }
         effacer(t); try? FileManager.default.removeItem(at: fichier(t))
-        liste.removeAll { $0.id == id }; enregistrer(); avancer()
+        liste.removeAll { $0.id == id }; enregistrer(); avancer(); montrer()
     }
     func basculer(_ id: String) {
         guard let t = trouver(id) else { return }
@@ -159,16 +180,36 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     /// L'appli passe au premier plan ou le quitte : le téléchargement change de main sans rien perdre d'écrit.
     func premierPlan(_ oui: Bool) {
         guard oui != actif else { return }
+        if oui { dormir() }
         actif = oui; essaisFond = 0
         guard pret else { return }
         if oui { reprendreInterrompus() }
         // Sortie brève (répondre à un message) : la connexion en cours tient encore un peu et rien n'est coupé.
+        if !oui, veiller() { return }
         guard oui else { if tache != nil, sursis > 0 { patienter() } else { recommencer() }; return }
         if courant != nil, attendus.isEmpty { return }
         // iOS livre d'abord ce qu'il a terminé pendant l'absence.
         Task { try? await Task.sleep(for: .milliseconds(700)); if actif, courant == nil || !attendus.isEmpty { recommencer() } }
     }
     @ObservationIgnored var sursis = 20.0
+    private func veiller() -> Bool {
+        guard sursis > 0, courant != nil, attendus.isEmpty, !bloque, !attendWifi, autreSon() || veilleuse.tenir() else { return false }
+        eveille = true; montrer(true)
+        Task {
+            var vus: Int64 = -1, calme = 0
+            while eveille {
+                try? await Task.sleep(for: .seconds(5))
+                guard eveille else { return }
+                guard let id = courant, !bloque else { montrer(true); dormir(); return }
+                let n = trouver(id)?.octets ?? 0
+                calme = n == vus ? calme + 1 : 0; vus = n
+                // Deux minutes sans rien recevoir, ou un appel qui coupe le son : iOS prend la suite.
+                if calme > 24 || attendWifi || !(autreSon() || veilleuse.tenir()) { dormir(); recommencer(); return }
+            }
+        }
+        return true
+    }
+    private func dormir() { eveille = false; veilleuse.eteindre() }
     private func patienter() {
         let app = UIApplication.shared
         var garde = UIBackgroundTaskIdentifier.invalid
@@ -201,7 +242,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         tour += 1
         recoller(x) { x in self.poursuivre(x, u) }
     }
-    private func poursuivre(_ x: Telecharge, _ u: URL) { if complet(x) { finir(x) } else if actif { demander(x, u) } else { confier(x, u) } }
+    private func poursuivre(_ x: Telecharge, _ u: URL) { if complet(x) { finir(x) } else if actif || eveille { demander(x, u) } else { confier(x, u) } }
     private func requete(_ u: URL, _ plage: String?) -> URLRequest {
         var r = URLRequest(url: u)
         r.allowsCellularAccess = !wifiSeul; r.allowsExpensiveNetworkAccess = !wifiSeul
@@ -308,7 +349,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             mesure.octets += recu
             let h = Self.temps, dt = h - mesure.depuis
             if let i = liste.firstIndex(where: { $0.id == x.id }) { liste[i].octets = position }
-            if dt >= 0.9 { let v = Double(mesure.octets) / dt; vitesse = vitesse.map { $0 * 0.6 + v * 0.4 } ?? v; mesure = (h, 0) }
+            if dt >= 0.9 { let v = Double(mesure.octets) / dt; vitesse = vitesse.map { $0 * 0.6 + v * 0.4 } ?? v; mesure = (h, 0); montrer() }
         case .refus(let code):
             if code == 416 { let n = Self.taille(partie(x)); if n > 0, x.total == 0 || n == x.total { finir(x); return }; effacer(x) }
             // Juste après une lecture, le serveur compte encore l'ancienne connexion.
@@ -364,7 +405,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             guard dt >= 1 else { return }
             if m.fin < 0, total > 0 { liste[i].total = total }
             liste[i].octets = (m.fin < 0 ? 0 : surDisque(liste[i])) + attendus.values.reduce(0, +)
-            vitesse = dt < 5 ? Double(mesure.octets) / dt : nil; mesure = (h, 0)
+            vitesse = dt < 5 ? Double(mesure.octets) / dt : nil; mesure = (h, 0); montrer()
         }
     }
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) {
@@ -396,6 +437,39 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession s: URLSession) { MainActor.assumeIsolated { Self.finFond?(); Self.finFond = nil } }
 
+    // MARK: îlot et écran verrouillé
+
+    private func montrer(_ toutDeSuite: Bool = false) {
+        // Les essais et une deuxième file ne touchent pas à l'écran de l'iPhone.
+        guard pret || activite != nil, fond.configuration.identifier == Self.nomSession else { return }
+        let file = liste.filter { $0.etat == .attente && $0.id != courant }
+        if let c = courant { suivi = c } else if suivi.flatMap(trouver).map({ $0.etat == .fini || $0.etat == .erreur }) == true, let s = file.first { suivi = s.id }
+        guard let id = suivi, let x = trouver(id) else {
+            if let a = activite { activite = nil; montre = nil; Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
+        let etape: ActiviteTelechargement.Etape = switch x.etat { case .encours: .encours; case .pause: .pause; case .attente: .attente; case .fini: .fini; case .erreur: .erreur }
+        let e = ActiviteTelechargement.ContentState(titre: x.titre, detail: x.sousTitre, etape: etape, avancement: x.avancement, octets: x.octets, total: x.total, vitesse: etape == .encours ? vitesse : nil, suite: file.filter { $0.id != id }.count,
+            motif: etape == .attente ? (bloque ? "Reprendra après ta lecture" : attendWifi ? "Attend le Wi-Fi" : nil) : x.motif)
+        let h = Self.temps, change = montre.map { $0.etat.etape != e.etape || $0.etat.titre != e.titre || $0.etat.suite != e.suite || $0.etat.motif != e.motif } ?? true
+        // Appli à l'écran, l'îlot ne se voit pas ; écran éteint, une mise à jour toutes les trois secondes suffit.
+        guard change || toutDeSuite || h - (montre?.quand ?? 0) >= (actif ? 10 : 3) else { return }
+        montre = (e, h)
+        let c = ActivityContent(state: e, staleDate: nil)
+        if etape == .fini || etape == .erreur {
+            suivi = nil; montre = nil
+            guard let a = activite else { return }
+            activite = nil
+            let dehors = !actif
+            Task {
+                // Le résultat s'ouvre un instant dans l'îlot, puis reste un quart d'heure sur l'écran verrouillé.
+                if dehors { await a.update(c, alertConfiguration: .init(title: "\(e.titre)", body: etape == .fini ? "Téléchargement terminé" : "Téléchargement interrompu", sound: .default)); try? await Task.sleep(for: .seconds(4)) }
+                await a.end(c, dismissalPolicy: dehors ? .after(.now.addingTimeInterval(900)) : .immediate)
+            }
+        } else if let a = activite, a.activityState == .active || a.activityState == .stale { Task { await a.update(c) } }
+        else if etape == .encours, actif, ActivityAuthorizationInfo().areActivitiesEnabled { activite = try? Activity.request(attributes: ActiviteTelechargement(), content: c) }
+    }
+
     // MARK: compte
 
     /// Un autre fournisseur : ses numéros de films ne sont pas les mêmes. Les fichiers restent, sans se confondre avec les siens.
@@ -409,14 +483,15 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         arreter()
         fond.getAllTasks { l in for t in l { t.cancel() } }
         for x in liste where x.etat != .fini { effacer(x); try? FileManager.default.removeItem(at: fichier(x)) }
-        liste.removeAll { $0.etat != .fini }; enregistrer()
+        liste.removeAll { $0.etat != .fini }; enregistrer(); montrer()
     }
     /// L'abonnement vient d'être connecté, ou le réglage a changé.
     func relancer() { reprendreInterrompus(); avancer() }
 
     #if targetEnvironment(simulator)
     /// Pour les captures : des téléchargements inventés.
-    func simuler(_ l: [Media]) {
+    func simuler(_ l: [Media], ilot: Bool) {
+        defer { if ilot, let x = liste.first(where: { $0.etat == .encours }) { pret = true; suivi = x.id; vitesse = 11_300_000; montrer(true) } }
         for (i, m) in l.enumerated() where trouver(m.id) == nil {
             guard case .film(let f, let v) = m.contexte else { continue }
             liste.append(Telecharge(id: m.id, titre: m.titre, sousTitre: m.sousTitre, image: m.image, film: f, version: v, fichier: "demo-\(i).mp4", octets: [2_400_000_000, 900_000_000, 0][i % 3], total: 2_400_000_000, etat: [.fini, .encours, .attente][i % 3]))

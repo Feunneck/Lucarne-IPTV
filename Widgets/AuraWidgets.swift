@@ -4,7 +4,7 @@ import SwiftUI
 import WidgetKit
 
 @main struct AuraWidgets: WidgetBundle {
-    var body: some Widget { WidgetNouveautes(); WidgetReprendre(); WidgetDirect(); WidgetTele() }
+    var body: some Widget { WidgetNouveautes(); WidgetReprendre(); WidgetDirect(); WidgetTele(); WidgetTelechargement() }
 }
 private extension WidgetFamily {
     var taille: TailleWidget { switch self { case .systemSmall: .petit; case .systemMedium: .moyen; case .accessoryRectangular: .ligne; default: .grand } }
@@ -90,13 +90,38 @@ private struct VueMoment: View {
 struct WidgetTele: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ActiviteTele.self) { c in
-            VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(16).activityBackgroundTint(Color(red: 0.05, green: 0.05, blue: 0.08)).activitySystemActionForegroundColor(.white)
+            EcranActivite { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state) } montre: { VueMontreTele(appareil: c.attributes.appareil, etat: c.state) }
         } dynamicIsland: { c in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(.top, 4) }
             } compactLeading: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
-            compactTrailing: { Image(systemName: c.state.enPause ? "pause.fill" : "play.fill").font(.caption2) }
+            compactTrailing: { ResteTele(etat: c.state) }
             minimal: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
-        }
+            .keylineTint(.ilotTurquoise)
+        }.supplementalActivityFamilies([.small])
+    }
+}
+struct WidgetTelechargement: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: ActiviteTelechargement.self) { c in
+            EcranActivite { VueActiviteTelechargement(etat: c.state) } montre: { VueMontreTelechargement(etat: c.state) }.widgetURL(URL(string: "aura://telechargements"))
+        } dynamicIsland: { c in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state).padding(.top, 4) }
+            } compactLeading: { AnneauTelechargement(etat: c.state) }
+            compactTrailing: { Text(c.state.etape == .fini ? "Prêt" : c.state.etape == .erreur ? "!" : c.state.pourcent).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
+            minimal: { AnneauTelechargement(etat: c.state) }
+            .keylineTint(.ilotTurquoise).widgetURL(URL(string: "aura://telechargements"))
+        }.supplementalActivityFamilies([.small])
+    }
+}
+/// L'écran verrouillé de l'iPhone, ou la pile de l'Apple Watch.
+private struct EcranActivite<A: View, B: View>: View {
+    @Environment(\.activityFamily) private var famille
+    @ViewBuilder let iphone: A
+    @ViewBuilder let montre: B
+    var body: some View {
+        Group { if famille == .small { montre.padding(8) } else { iphone.padding(16) } }
+            .activityBackgroundTint(Color(red: 0.05, green: 0.05, blue: 0.08)).activitySystemActionForegroundColor(.white)
     }
 }
