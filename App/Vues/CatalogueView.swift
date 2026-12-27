@@ -39,7 +39,7 @@ struct CatalogueView: View {
                             ForEach(categories) { c in Pastille(texte: c.nom, active: rayon == c.id) { rayon = c.id }.id(c.id) }
                         }
                         if rayon != nil { MenuTri(type: type, tri: $tri, filtre: $filtre).padding(.trailing, 10) }
-                        }.padding(.vertical, 5).background { FondCale() }
+                        }.padding(.vertical, 5).background { Color.nuit }
                     }.id("haut")
                 }.padding(.bottom, 24)
             }.onChange(of: rayon) { defile.scrollTo("haut", anchor: .top) }

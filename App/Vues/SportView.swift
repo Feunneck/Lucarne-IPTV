@@ -34,7 +34,7 @@ struct SportView: View {
     }
     private func carte(_ m: Match) -> some View { Button { ouvert = m } label: { CarteMatch(match: m) }.buttonStyle(Enfonce()).padding(.horizontal, 14).accessibilityIdentifier("match-\(m.id)") }
     private func titre(_ t: String, point: Bool = false) -> some View {
-        HStack(spacing: 8) { if point { Circle().fill(Color.tomate).frame(width: 8, height: 8) }; Text(t).titreSection(); Spacer() }.padding(.horizontal, 18).padding(.vertical, 7).background { FondCale() }
+        HStack(spacing: 8) { if point { Circle().fill(Color.tomate).frame(width: 8, height: 8) }; Text(t).titreSection(); Spacer() }.padding(.horizontal, 18).padding(.vertical, 7).background { Color.nuit }
     }
     private func nom(_ j: Date) -> String {
         if Calendar.current.isDateInToday(j) { return "Aujourd'hui" }

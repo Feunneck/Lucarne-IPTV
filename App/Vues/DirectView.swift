@@ -73,7 +73,7 @@ struct DirectView: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(moment == .maintenant ? Color.craie : .nuit).padding(.horizontal, 12).frame(height: 38)
                     .background(moment == .maintenant ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(Color.paille), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("Moment").accessibilityValue(moment.rawValue).accessibilityIdentifier("moment").padding(.leading, 8).padding(.trailing, 14)
-        }.padding(.vertical, 5).background { FondCale() }
+        }.padding(.vertical, 5).background { Color.nuit }
     }
     private func pastilles(_ v: Vitrine, _ choix: String?) -> some View {
         HStack(spacing: 0) {
@@ -342,7 +342,7 @@ struct GuideView: View {
             }
             // L'heure qu'il est, posée sur la règle.
             if jour == 0 { Text(Horloge.partage.t.heure).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(Color.nuit).padding(.horizontal, 7).frame(height: 21).background(Color.paille, in: Capsule()).fixedSize().frame(width: 0).offset(x: Self.colonne + CGFloat(Horloge.partage.t.timeIntervalSince(origine) / 60) * Self.minute, y: 2) }
-        }.frame(width: Self.colonne + CGFloat(Self.heures * 60) * Self.minute, height: 28, alignment: .leading).background { FondCale() }
+        }.frame(width: Self.colonne + CGFloat(Self.heures * 60) * Self.minute, height: 28, alignment: .leading).background { Color.nuit }
     }
 }
 private struct LigneGuide: View {
