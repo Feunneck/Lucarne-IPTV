@@ -52,6 +52,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     @ObservationIgnored private var sousTitre = false
     @ObservationIgnored private var activite: Activity<ActiviteTele>?
     @ObservationIgnored private var affichage: Task<Void, Never>?
+    /// Un appui vient de l'écran verrouillé ou de l'îlot : sa réponse doit s'y voir.
+    @ObservationIgnored private var geste6 = false
+    private var silences: [Veilleuse] { geste6 ? [veilleuse] : [] }
     @ObservationIgnored private var attendu = (pause: false, jusque: Date.distantPast)
     @ObservationIgnored private var saut = Date.distantPast
     @ObservationIgnored private var depart6 = Date.now
@@ -98,6 +101,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         for a in Activity<ActiviteTele>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
         GesteTele.agir = { [weak self] g in
             guard let self, self.media != nil else { return }
+            self.geste6 = true; defer { self.geste6 = false }
             switch g { case .pause: self.pauseOuLecture(); case .reculer: self.sauter(-10); case .avancer: self.sauter(10); case .annuler: self.annulerSuite() }
             // iOS redessine la télécommande quand le geste est fini : elle doit déjà être à jour.
             self.montrer()
@@ -382,14 +386,14 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 guard e.avis == nil else { return }
                 e.avis = "Reconnexion à la télé…"; e.charge = true; e.position = position; montre = e
                 let c = ActivityContent(state: e, staleDate: nil), avant = affichage
-                affichage = Task { await avant?.value; await a.update(c) }; return
+                affichage = Task { await avant?.value; await Veilleuse.redessiner(silences) { await a.update(c) } }; return
             }
             if case .erreur = etat, let a = activite, var e = montre {
                 e.avis = "Lecture impossible, ouvre Aura"; activite = nil; montre = nil
                 let c = ActivityContent(state: e, staleDate: nil), avant = affichage
-                affichage = Task { await avant?.value; await a.end(c, dismissalPolicy: .after(.now.addingTimeInterval(300))) }; return
+                affichage = Task { await avant?.value; await Veilleuse.redessiner { await a.end(c, dismissalPolicy: .after(.now.addingTimeInterval(300))) } }; return
             }
-            if let a = activite { activite = nil; montre = nil; let avant = affichage; affichage = Task { await avant?.value; await a.end(nil, dismissalPolicy: .immediate) } }
+            if let a = activite { activite = nil; montre = nil; let avant = affichage; affichage = Task { await avant?.value; await Veilleuse.redessiner { await a.end(nil, dismissalPolicy: .immediate) } } }
             return
         }
         let e = ActiviteTele.ContentState(titre: m.titre, detail: m.sousTitre, enPause: etat == .pause, charge: etat == .chargement || etat == .fini, position: position, duree: m.enDirect ? nil : duree,
@@ -399,7 +403,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         montre = e
         let c = ActivityContent(state: e, staleDate: nil)
         // L'un après l'autre : deux mises à jour qui se doublent laisseraient l'ancienne à l'écran.
-        if let a = activite { let avant = affichage; affichage = Task { await avant?.value; await a.update(c) } }
+        if let a = activite { let avant = affichage; affichage = Task { await avant?.value; await Veilleuse.redessiner(silences) { await a.update(c) } } }
         else if ActivityAuthorizationInfo().areActivitiesEnabled, UIApplication.shared.applicationState != .background { activite = try? Activity.request(attributes: ActiviteTele(appareil: appareil), content: c) }
     }
     private func suivre() {

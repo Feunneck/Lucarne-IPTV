@@ -129,8 +129,8 @@ final class ParcoursTests: XCTestCase {
         for n in ["Allow", "Autoriser"] where accueil.buttons[n].exists { accueil.buttons[n].tap(); sleep(1) }
         // Le bouton doit changer dès l'appui, pas seulement la télé.
         let pause = accueil.buttons["Pause"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap()
-        XCTAssertTrue(accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8)); photo("57-verrou-pause")
+        XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap(); sleep(2); photo("57-verrou-pause"); print("BOUTONS", accueil.buttons.allElementsBoundByIndex.map(\.label))
+        XCTAssertTrue(accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8))
     }
     @MainActor func test7IlotTelechargement() {
         let app = ouvrir(["-ilot"]); sleep(6); XCTAssertTrue(app.exists)

@@ -109,7 +109,7 @@ struct WidgetTelechargement: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)).padding(.top, 4) }
             } compactLeading: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
-            compactTrailing: { Text(c.state.etape == .fini ? "Prêt" : c.state.etape == .erreur ? "!" : c.state.pourcent).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
+            compactTrailing: { ResteTelechargement(etat: c.state.vue(ancien: c.isStale)).foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
             minimal: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
             .keylineTint(.ilotTurquoise).widgetURL(URL(string: "aura://telechargements"))
         }.supplementalActivityFamilies([.small])

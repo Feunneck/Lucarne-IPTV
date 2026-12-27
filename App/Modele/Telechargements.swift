@@ -469,7 +469,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         let file = liste.filter { $0.etat == .attente && $0.id != courant }
         if let c = courant { suivi = c } else if suivi.flatMap(trouver).map({ $0.etat == .fini || $0.etat == .erreur }) == true, let s = file.first { suivi = s.id }
         guard let id = suivi, let x = trouver(id) else {
-            if let a = activite { activite = nil; montre = nil; Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            if let a = activite { activite = nil; montre = nil; Task { await Veilleuse.redessiner { await a.end(nil, dismissalPolicy: .immediate) } } }
             return
         }
         let etape: ActiviteTelechargement.Etape = switch x.etat { case .encours: .encours; case .pause: .pause; case .attente: .attente; case .fini: .fini; case .erreur: .erreur }
@@ -479,7 +479,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         // Appli à l'écran, l'îlot ne se voit pas ; écran éteint, une mise à jour toutes les trois secondes suffit.
         guard change || toutDeSuite || h - (montre?.quand ?? 0) >= (actif ? 10 : 3) else { return }
         montre = (e, h)
-        let c = ActivityContent(state: e, staleDate: etape == .encours ? .now.addingTimeInterval(600) : nil)
+        let c = ActivityContent(state: e, staleDate: etape == .encours ? max(.now.addingTimeInterval(600), e.course?.upperBound.addingTimeInterval(60) ?? .distantPast) : nil)
         if etape == .fini || etape == .erreur {
             suivi = nil; montre = nil
             guard let a = activite else { return }
@@ -489,10 +489,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             affichage = Task {
                 await avant?.value
                 // iOS ouvre un instant l'îlot sur le résultat, qui reste un quart d'heure sur l'écran verrouillé.
-                if dehors { await a.update(c, alertConfiguration: .init(title: "\(e.titre)", body: etape == .fini ? "Téléchargement terminé" : "Téléchargement interrompu", sound: .default)) }
-                await a.end(c, dismissalPolicy: dehors ? .after(.now.addingTimeInterval(900)) : .immediate)
+                if dehors { await Veilleuse.redessiner { await a.update(c, alertConfiguration: .init(title: "\(e.titre)", body: etape == .fini ? "Téléchargement terminé" : "Téléchargement interrompu", sound: .default)) } }
+                await Veilleuse.redessiner { await a.end(c, dismissalPolicy: dehors ? .after(.now.addingTimeInterval(900)) : .immediate) }
             }
-        } else if let a = activite, a.activityState == .active || a.activityState == .stale { let avant = affichage; affichage = Task { await avant?.value; await a.update(c) } }
+        } else if let a = activite, a.activityState == .active || a.activityState == .stale { let avant = affichage; affichage = Task { await avant?.value; await Veilleuse.redessiner { await a.update(c) } } }
         else if etape == .encours, actif, ActivityAuthorizationInfo().areActivitiesEnabled {
             for a in Activity<ActiviteTelechargement>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
             activite = try? Activity.request(attributes: ActiviteTelechargement(), content: c)
@@ -520,7 +520,14 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     #if targetEnvironment(simulator)
     /// Pour les captures : des téléchargements inventés.
     func simuler(_ l: [Media], ilot: Bool) {
-        defer { if ilot, let x = liste.first(where: { $0.etat == .encours }) { pret = true; suivi = x.id; vitesse = 11_300_000; montrer(true) } }
+        adresse = { _ in nil }
+        Task {
+            // La file vérifie d'abord ses fichiers : ceux-ci n'existent pas.
+            try? await Task.sleep(for: .seconds(1.5))
+            for (i, m) in l.enumerated() { changer(m.id) { $0.etat = [.fini, .encours, .attente][i % 3]; $0.motif = nil; $0.octets = [2_400_000_000, 900_000_000, 0][i % 3] } }
+            vitesse = 11_300_000
+            if ilot, let x = liste.first(where: { $0.etat == .encours }) { suivi = x.id; montrer(true) }
+        }
         for (i, m) in l.enumerated() where trouver(m.id) == nil {
             guard case .film(let f, let v) = m.contexte else { continue }
             liste.append(Telecharge(id: m.id, titre: m.titre, sousTitre: m.sousTitre, image: m.image, film: f, version: v, fichier: "demo-\(i).mp4", octets: [2_400_000_000, 900_000_000, 0][i % 3], total: 2_400_000_000, etat: [.fini, .encours, .attente][i % 3]))

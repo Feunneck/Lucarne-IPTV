@@ -358,6 +358,20 @@ extension NWConnection {
     func eteindre() { player?.stop(); player = nil }
     /// Une autre appli ou iOS a pu couper le silence : sans lui, tout s'endort dès qu'on quitte Aura.
     func verifier() { if let p = player, !p.isPlaying { eteindre(); allumer() } }
+    /// iOS refuse, sans le dire, de redessiner l'écran verrouillé d'une appli qui ne fait que jouer du son en arrière-plan.
+    /// Une tâche de fond déclarée lève ce refus ; après un appui sur un bouton, on fait aussi taire le silence un instant.
+    static func redessiner(_ silences: [Veilleuse] = [], _ f: @MainActor () async -> Void) async {
+        let app = UIApplication.shared
+        guard app.applicationState != .active else { await f(); return }
+        var garde = UIBackgroundTaskIdentifier.invalid
+        garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
+        let l = silences.compactMap(\.player).filter(\.isPlaying)
+        if !l.isEmpty { l.forEach { $0.pause() }; try? await Task.sleep(for: .milliseconds(250)) }
+        await f()
+        if !l.isEmpty { try? await Task.sleep(for: .milliseconds(250)); l.forEach { $0.play() } }
+        // La tâche reste ouverte le temps que le son soit reparti pour de bon.
+        Task { try? await Task.sleep(for: .seconds(2)); silences.forEach { if $0.player != nil { $0.verifier() } }; if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid } }
+    }
     /// Vrai si iOS nous laisse éveillés écran éteint.
     func tenir() -> Bool { verifier(); allumer(); return player?.isPlaying == true }
     /// Une seconde de silence au format WAV, 8 kHz mono.
