@@ -93,7 +93,7 @@ struct WidgetTele: Widget {
             EcranActivite { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state) } montre: { VueMontreTele(appareil: c.attributes.appareil, etat: c.state) }
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.bottom) { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.bottom) { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(.top, 4).padding(.horizontal, 8).padding(.bottom, 4) }
             } compactLeading: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
             compactTrailing: { ResteTele(etat: c.state) }
             minimal: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
@@ -107,7 +107,7 @@ struct WidgetTelechargement: Widget {
             EcranActivite { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)) } montre: { VueMontreTelechargement(etat: c.state.vue(ancien: c.isStale)) }.widgetURL(URL(string: "aura://telechargements"))
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)).padding(.top, 4).padding(.horizontal, 8).padding(.bottom, 4) }
             } compactLeading: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
             compactTrailing: { ResteTelechargement(etat: c.state.vue(ancien: c.isStale)).foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
             minimal: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }

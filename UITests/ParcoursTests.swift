@@ -123,14 +123,16 @@ final class ParcoursTests: XCTestCase {
         let app = ouvrir(["-tele"]); XCTAssertTrue(app.buttons["Réduire"].waitForExistence(timeout: 40)); sleep(2); photo("19-tele")
         app.buttons["Réduire"].tap(); sleep(2); photo("20-barre-tele")
         // La télécommande de l'écran verrouillé, dans l'îlot puis dans le centre de notifications.
-        XCUIDevice.shared.press(.home); sleep(3); photo("52-ilot")
+        XCUIDevice.shared.press(.home); sleep(3); photo("52-ilot"); sleep(8); photo("52b-ilot")
         let accueil = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.1, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8))); sleep(3); photo("53-ecran-verrouille")
         for n in ["Allow", "Autoriser"] where accueil.buttons[n].exists { accueil.buttons[n].tap(); sleep(1) }
         // Le bouton doit changer dès l'appui, pas seulement la télé.
         let pause = accueil.buttons["Pause"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap(); sleep(2); photo("57-verrou-pause"); print("BOUTONS", accueil.buttons.allElementsBoundByIndex.map(\.label))
-        XCTAssertTrue(accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap(); sleep(2); photo("57-verrou-pause"); sleep(6); photo("58-verrou-pause")
+        let change = accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8)
+        app.activate(); sleep(3); photo("59-retour"); print("RETOUR", change, app.buttons["Lecture"].exists, app.buttons["Pause"].exists)
+        XCTAssertTrue(change)
     }
     @MainActor func test7IlotTelechargement() {
         let app = ouvrir(["-ilot"]); sleep(6); XCTAssertTrue(app.exists)
