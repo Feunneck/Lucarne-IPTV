@@ -131,7 +131,7 @@ final class ParcoursTests: XCTestCase {
         let pause = accueil.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap(); sleep(2); photo("57-verrou-pause"); sleep(6); photo("58-verrou-pause")
         let change = accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8)
-        app.activate(); sleep(3); photo("59-retour"); print("RETOUR", change, app.buttons["Lecture"].exists, app.buttons["Pause"].exists)
+        app.activate(); sleep(3); photo("59-retour")
         XCTAssertTrue(change)
     }
     @MainActor func test7IlotTelechargement() {

@@ -53,8 +53,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     @ObservationIgnored private var activite: Activity<ActiviteTele>?
     @ObservationIgnored private var affichage: Task<Void, Never>?
     /// Un appui vient de l'écran verrouillé ou de l'îlot : sa réponse doit s'y voir.
-    @ObservationIgnored private var geste6 = false
-    private var silences: [Veilleuse] { geste6 ? [veilleuse] : [] }
+    @ObservationIgnored private var gestes = 0
+    private var silences: [Veilleuse] { gestes > 0 ? [veilleuse] : [] }
     @ObservationIgnored private var attendu = (pause: false, jusque: Date.distantPast)
     @ObservationIgnored private var saut = Date.distantPast
     @ObservationIgnored private var depart6 = Date.now
@@ -101,7 +101,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         for a in Activity<ActiviteTele>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
         GesteTele.agir = { [weak self] g in
             guard let self, self.media != nil else { return }
-            self.geste6 = true; defer { self.geste6 = false }
+            self.gestes += 1; defer { self.gestes -= 1 }
             switch g { case .pause: self.pauseOuLecture(); case .reculer: self.sauter(-10); case .avancer: self.sauter(10); case .annuler: self.annulerSuite() }
             // iOS redessine la télécommande quand le geste est fini : elle doit déjà être à jour.
             self.montrer()

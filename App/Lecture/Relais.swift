@@ -368,8 +368,9 @@ extension NWConnection {
         garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
         let l = silences.compactMap(\.player).filter(\.isPlaying)
         if !l.isEmpty { l.forEach { $0.pause() }; try? await Task.sleep(for: .milliseconds(250)) }
+        // Le son repart quoi qu'il arrive : sans lui, l'appli s'endort et la télé perd sa source.
+        if !l.isEmpty { Task { try? await Task.sleep(for: .milliseconds(900)); l.forEach { $0.play() } } }
         await f()
-        if !l.isEmpty { try? await Task.sleep(for: .milliseconds(250)); l.forEach { $0.play() } }
         // La tâche reste ouverte le temps que le son soit reparti pour de bon.
         Task { try? await Task.sleep(for: .seconds(2)); silences.forEach { if $0.player != nil { $0.verifier() } }; if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid } }
     }

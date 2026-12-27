@@ -67,18 +67,14 @@ jobs:
         continue-on-error: true
         env:
           # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet] ou au lancement à la main.
-          LEGER: "-only-testing:AuraUITests/ParcoursTests/test6Tele -only-testing:AuraUITests/ParcoursTests/test7IlotTelechargement"
+          LEGER: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[complet]')) && ' ' || '-skip-testing:AuraUITests' }}
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices'];l=[(r,x['name'],x['udid']) for r in d for x in d[r] if 'iOS' in r and 'iPhone' in x['name']]
           l.sort(key=lambda t:([int(n) for n in t[0].split('iOS-')[1].split('-')],'Pro Max' in t[1],t[1]));print(l[-1][2]);print(l[-1],file=sys.stderr)")
-          xcrun simctl boot "$ID" || true
-          xcrun simctl bootstatus "$ID" >/dev/null 2>&1 || true
-          xcodebuild -project Aura.xcodeproj -scheme Aura -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER test > sortie/tests.txt 2>&1 || true
-          xcrun simctl spawn "$ID" log show --last 6m --info --style compact --predicate 'process == "liveactivitiesd" OR process == "chronod" OR (process == "ReportCrash") OR process == "AuraWidgets" OR (process == "Aura" AND (subsystem CONTAINS[c] "activity" OR subsystem CONTAINS[c] "intent")) OR (process == "SpringBoard" AND (subsystem CONTAINS[c] "activit" OR subsystem CONTAINS[c] "chrono" OR subsystem CONTAINS[c] "intent"))' 2>&1 | tail -6000 > sortie/journal.txt
-          grep -q "TEST SUCCEEDED" sortie/tests.txt
+          xcodebuild -project Aura.xcodeproj -scheme Aura -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER test > sortie/tests.txt 2>&1
       - name: Rassembler les résultats
         if: always()
         run: |

@@ -171,6 +171,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     func basculer(_ id: String, file: Bool = false) {
         guard let t = trouver(id) else { return }
+        // File suspendue depuis l'îlot : un appui sur un titre en attente la relance, il ne le met pas en pause à son tour.
+        if suspendu, !file, t.etat == .attente { suspendu = false; prefere = id; avancer(); return }
         suspendu = file
         switch t.etat {
         case .encours: arreter(); changer(id) { $0.etat = .pause }
@@ -503,6 +505,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
 
     /// Un autre fournisseur : ses numéros de films ne sont pas les mêmes. Les fichiers restent, sans se confondre avec les siens.
     func archiver() {
+        suspendu = false
         if let id = courant { arreter(); changer(id) { $0.etat = .attente } }
         for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
         enregistrer()
