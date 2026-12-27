@@ -18,7 +18,7 @@ struct ReglagesView: View {
         @Bindable var magasin = magasin
         Form {
             if let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 15 * 86400 {
-                Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }.listRowBackground(Color.carte)
+                Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte)
             }
             Section {
                 Picker(selection: $magasin.langue) { Text("Français").tag("vf"); Text("Version originale").tag("vo") } label: { Titre("Langue", "waveform") }
@@ -48,11 +48,11 @@ struct ReglagesView: View {
                 Section {
                     LabeledContent("Programmes jusqu'au", value: magasin.guideFin.flatMap { $0 > .now ? $0.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(fr)) : nil } ?? "Pas encore téléchargé")
                     if magasin.guideTravail {
-                        HStack(spacing: 12) { ProgressView(); Text(magasin.guideEtape ?? "En cours…").monospacedDigit(); Spacer(); Button("Arrêter") { magasin.arreterGuide() }.buttonStyle(.borderless).foregroundStyle(Color.direct) }
+                        HStack(spacing: 12) { ProgressView(); Text(magasin.guideEtape ?? "En cours…").monospacedDigit(); Spacer(); Button("Arrêter") { magasin.arreterGuide() }.buttonStyle(.borderless).foregroundStyle(Color.tomate) }
                     } else { Button("Télécharger maintenant") { magasin.demanderGuide() } }
                     Toggle("Wi-Fi seulement", isOn: $magasin.guideWifi)
-                    if let m = magasin.guideMessage { Text(m).font(.footnote).foregroundStyle(.orange) }
-                } header: { Text("Guide TV complet") } footer: { Text("Plusieurs jours de programmes gardés sur l'iPhone, remplis une à deux fois par jour. « Télécharger maintenant » utilise aussi la 4G ou la 5G ; le fichier peut peser plus de 50 Mo et prendre plusieurs minutes. Garde Aura ouverte pendant ce temps.") }.listRowBackground(Color.carte)
+                    if let m = magasin.guideMessage { Text(m).font(.footnote).foregroundStyle(.alerte) }
+                } header: { Text("Guide TV complet") } footer: { Text("Plusieurs jours de programmes gardés sur l'iPhone, remplis une à deux fois par jour. « Télécharger maintenant » utilise aussi la 4G ou la 5G ; le fichier peut peser plus de 50 Mo et prendre plusieurs minutes. Garde Lucarne ouverte pendant ce temps.") }.listRowBackground(Color.carte)
             }
             if !rappels.liste.isEmpty {
                 Section("Mes rappels") {
@@ -66,8 +66,8 @@ struct ReglagesView: View {
                     SecureField("Clé d'API TMDB", text: $cle).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button { Task { essai = true; message = await Tmdb(cle: cle.trimmingCharacters(in: .whitespaces)).essayer(); essai = false; if message == nil { magasin.enregistrerTmdb(cle.trimmingCharacters(in: .whitespaces)); cle = "" } } } label: { HStack { Text("Activer"); if essai { Spacer(); ProgressView() } } }.disabled(cle.count < 20 || essai)
                 } else { LabeledContent("TMDB", value: "Activé"); Button("Retirer la clé", role: .destructive) { magasin.enregistrerTmdb(nil) } }
-                if let message { Text(message).font(.footnote).foregroundStyle(.orange) }
-            } header: { Text("Fiches enrichies") } footer: { Text("Facultatif : logos, distribution avec photos, sagas et Top 10 de la semaine. La clé est gratuite sur themoviedb.org et reste dans le trousseau. Aura utilise l'API TMDB sans être approuvée ni certifiée par TMDB.") }.listRowBackground(Color.carte)
+                if let message { Text(message).font(.footnote).foregroundStyle(.alerte) }
+            } header: { Text("Fiches enrichies") } footer: { Text("Facultatif : logos, distribution avec photos, sagas et Top 10 de la semaine. La clé est gratuite sur themoviedb.org et reste dans le trousseau. Lucarne utilise l'API TMDB sans être approuvée ni certifiée par TMDB.") }.listRowBackground(Color.carte)
             Section {
                 if magasin.openSubtitles == nil {
                     SecureField("Clé d'API OpenSubtitles", text: $cleSousTitres).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -91,10 +91,11 @@ struct ReglagesView: View {
             }.listRowBackground(Color.carte)
             Section {
                 Button(magasin.demo ? "Quitter la démonstration" : "Se déconnecter", role: .destructive) { confirmer = true }
-            } footer: { Text("Aura ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
+            } footer: { Text("Lucarne ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).navigationTitle("Réglages").barrePleine()
         .task { await rappels.actualiser() }
+        .toggleStyle(SwitchToggleStyle(tint: .volet))
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
             Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
@@ -111,7 +112,7 @@ struct ReglagesView: View {
 private struct Titre: View {
     let texte: String, icone: String
     init(_ t: String, _ i: String) { texte = t; icone = i }
-    var body: some View { Label { Text(texte) } icon: { Image(systemName: icone).foregroundStyle(LinearGradient(colors: [Color(red: 0.66, green: 0.54, blue: 1), .turquoise], startPoint: .topLeading, endPoint: .bottomTrailing)) } }
+    var body: some View { Label { Text(texte) } icon: { Image(systemName: icone).foregroundStyle(Color.paille) } }
 }
 
 struct CategoriesView: View {
@@ -132,7 +133,7 @@ struct CategoriesView: View {
             Section { ForEach(l) { c in Toggle(c.nom, isOn: Binding(get: { !magasin.estMasquee(type, c) }, set: { magasin.masquer(type, [c], !$0) })) } }.listRowBackground(Color.carte)
         }
         .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "FR, sport, cinéma…").autocorrectionDisabled()
-        .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle(titre).barrePleine()
+        .scrollContentBackground(.hidden).background { FondLucarne() }.navigationTitle(titre).barrePleine()
     }
 }
 
@@ -174,7 +175,7 @@ struct ServiceView: View {
         .scrollContentBackground(.hidden).navigationTitle("État du service").barrePleine().task { await verifier() }
     }
     private func ligne(_ n: String, _ ok: Bool?, _ t: String) -> some View {
-        LabeledContent { HStack { if ok == nil { ProgressView() } else { Text(t).multilineTextAlignment(.trailing); Image(systemName: ok! ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok! ? .green : .orange) } } } label: { Text(n) }
+        LabeledContent { HStack { if ok == nil { ProgressView() } else { Text(t).multilineTextAlignment(.trailing); Image(systemName: ok! ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok! ? .menthe : .alerte) } } } label: { Text(n) }
     }
     private func verifier() async {
         internet = nil; bon = nil; infos = nil

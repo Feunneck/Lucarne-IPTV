@@ -79,8 +79,8 @@ struct GrilleTriee: View {
                 HStack(spacing: 10) {
                     Text(nombre + " " + mots + (grille.count > 1 ? "s" : "")).accessibilityIdentifier("compte")
                     Spacer()
-                    if !filtre.isEmpty { Button("Tout afficher") { filtre = [] }.fontWeight(.semibold).foregroundStyle(Color.turquoise).frame(minHeight: 44) }
-                }.font(.subheadline).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 18).frame(height: 26)
+                    if !filtre.isEmpty { Button("Tout afficher") { filtre = [] }.fontWeight(.semibold).foregroundStyle(Color.paille).frame(minHeight: 44) }
+                }.font(.subheadline).foregroundStyle(.craie.opacity(0.6)).padding(.horizontal, 18).frame(height: 26)
                 if grille.isEmpty, !filtre.isEmpty { Vide(icone: "line.3.horizontal.decrease.circle", titre: "Aucun titre avec ces filtres", texte: "Retire un filtre pour en voir plus.") }
                 GrilleOeuvres(oeuvres: grille, rayon: prefixe + rayon).padding(.horizontal, 14)
             } else { ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(70) }
@@ -105,7 +105,7 @@ struct MenuTri: View {
                 if type == .films { bascule("Pas encore vus", .nonVus) }
                 bascule("En 4K", .quatreK); bascule("Depuis \(String(FiltreOeuvres.annee))", .recents); bascule("Notés 7 et plus", .notes)
             }.menuActionDismissBehavior(.disabled)
-        } label: { if barre { Image(systemName: "line.3.horizontal.decrease").foregroundStyle(filtre.isEmpty ? .white : Color.turquoise) } else { BoutFiltres(icone: "line.3.horizontal.decrease", actif: !filtre.isEmpty) } }
+        } label: { if barre { Image(systemName: "line.3.horizontal.decrease").foregroundStyle(filtre.isEmpty ? .craie : Color.paille) } else { BoutFiltres(icone: "line.3.horizontal.decrease", actif: !filtre.isEmpty) } }
             .accessibilityLabel("Trier et filtrer").accessibilityValue(filtre.isEmpty ? "" : "Filtres actifs").accessibilityIdentifier("trier")
     }
     private func bascule(_ t: String, _ f: FiltreOeuvres) -> some View {
@@ -190,7 +190,7 @@ struct RechercheView: View {
     /// Neuf affiches dans « Tout », jusqu'à trois cents dans l'onglet du genre.
     @ViewBuilder private func bloc(_ g: Genre, _ l: [Oeuvre], _ total: Int, _ nom: String) -> some View {
         if !l.isEmpty, genre == .tout || genre == g {
-            HStack { Text(g.rawValue).titreSection(); Spacer(); Text(total.formatted(.number.locale(Locale(identifier: "fr_FR")))).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal, 18).padding(.bottom, -14)
+            HStack { Text(g.rawValue).titreSection(); Spacer(); Text(total.formatted(.number.locale(Locale(identifier: "fr_FR")))).font(.subheadline.monospacedDigit()).foregroundStyle(.craie.opacity(0.5)) }.padding(.horizontal, 18).padding(.bottom, -14)
             GrilleOeuvres(oeuvres: genre == .tout ? Array(l.prefix(9)) : l, rayon: "recherche", legende: true).padding(.horizontal, 14)
             suite(g, 9, total, nom).padding(.vertical, -12)
         }
@@ -204,7 +204,7 @@ struct RechercheView: View {
         VStack(alignment: .leading, spacing: 26) {
             if !magasin.recherches.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack { Text("Récentes").titreSection(); Spacer(); Button("Effacer") { magasin.oublierRecherches() }.font(.subheadline).foregroundStyle(.white.opacity(0.6)).frame(minHeight: 44) }.padding(.horizontal, 18)
+                    HStack { Text("Récentes").titreSection(); Spacer(); Button("Effacer") { magasin.oublierRecherches() }.font(.subheadline).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44) }.padding(.horizontal, 18)
                     ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(magasin.recherches, id: \.self) { r in Pastille(texte: r, icone: "clock", active: false) { texte = r } } }.padding(.horizontal, 18) }.scrollIndicators(.hidden)
                 }
             }
@@ -230,13 +230,13 @@ struct LigneEmission: View {
                     LogoChaine(poste: p, largeur: 64, hauteur: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(g.titre).font(.subheadline.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(direct ? "En ce moment sur \(p.nom)" : "\(quand(g.debut)) · \(p.nom)").font(.caption).foregroundStyle(direct ? Color.direct : .white.opacity(0.6)).lineLimit(1)
+                        Text(direct ? "En ce moment sur \(p.nom)" : "\(quand(g.debut)) · \(p.nom)").font(.caption).foregroundStyle(direct ? Color.tomate : .craie.opacity(0.6)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             if g.debut > t.addingTimeInterval(180) { BoutonRappel(poste: p, programme: g, compact: true) }
-        }.padding(10).surface(14).foregroundStyle(.white)
+        }.padding(10).surface(14).foregroundStyle(.craie)
     }
     private func quand(_ d: Date) -> String {
         let c = Calendar.current

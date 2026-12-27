@@ -138,21 +138,18 @@ struct Affiche: View {
 struct Illustration: View {
     let graine: Int
     let titre: String
-    static func palette(_ g: Int) -> (Color, Color, Color) {
-        let h = Double((g &* 83) & 0xFFFF).truncatingRemainder(dividingBy: 360) / 360
-        return (Color(hue: h, saturation: 0.62, brightness: 0.30), Color(hue: (h + 0.09).truncatingRemainder(dividingBy: 1), saturation: 0.58, brightness: 0.72), Color(hue: (h + 0.17).truncatingRemainder(dividingBy: 1), saturation: 0.40, brightness: 0.98))
-    }
+    static func palette(_ g: Int) -> (Color, Color, Color) { Color.paysage(g) }
     static func teinte(_ g: Int) -> Color { palette(g).0 }
 
     var body: some View {
         let (sombre, moyen, clair) = Self.palette(graine), g = abs(graine)
         GeometryReader { geo in
             Canvas(opaque: true) { c, t in
-                c.fill(Path(CGRect(origin: .zero, size: t)), with: .linearGradient(Gradient(colors: [sombre, moyen, clair]), startPoint: .zero, endPoint: CGPoint(x: t.width * 0.3, y: t.height)))
+                c.fill(Path(CGRect(origin: .zero, size: t)), with: .color(moyen))
                 let r = min(t.width, t.height) * (0.20 + Double(g % 4) * 0.04)
                 let centre = CGPoint(x: t.width * (0.28 + Double(g % 5) * 0.11), y: t.height * (0.26 + Double(g % 3) * 0.05))
                 let disque = Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r))
-                c.fill(disque, with: .linearGradient(Gradient(colors: [.white.opacity(0.95), clair.opacity(0.7)]), startPoint: CGPoint(x: centre.x, y: centre.y - r), endPoint: CGPoint(x: centre.x, y: centre.y + r)))
+                c.fill(disque, with: .color(clair))
                 if g % 3 == 1 {
                     let ombre = Path(ellipseIn: CGRect(x: centre.x - r * 0.55, y: centre.y - r * 1.1, width: 2 * r, height: 2 * r))
                     c.drawLayer { l in l.clip(to: disque); l.fill(ombre, with: .color(moyen)) }
@@ -170,8 +167,8 @@ struct Illustration: View {
                 }
             }
             if !titre.isEmpty {
-                Text(titre).font(.system(size: max(11, min(geo.size.width * 0.125, geo.size.height * 0.16)), weight: .black, design: .rounded))
-                    .foregroundStyle(.white).lineLimit(3).minimumScaleFactor(0.7).padding(geo.size.width * 0.08)
+                Text(titre).font(.titre(max(11, min(geo.size.width * 0.125, geo.size.height * 0.16))))
+                    .foregroundStyle(.craie).lineLimit(3).minimumScaleFactor(0.7).padding(geo.size.width * 0.08)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
             }
         }
@@ -190,9 +187,9 @@ struct LogoChaine: View {
     var body: some View {
         let i = (pour == poste.logo ? image : nil) ?? Images.partage.connue(poste.logo, 401)
         ZStack {
-            RoundedRectangle(cornerRadius: hauteur * 0.24, style: .continuous).fill(i == nil ? AnyShapeStyle(teinte.gradient) : AnyShapeStyle(Color.white.opacity(0.09)))
+            RoundedRectangle(cornerRadius: hauteur * 0.24, style: .continuous).fill(i == nil ? AnyShapeStyle(teinte) : AnyShapeStyle(Color.white.opacity(0.09)))
             if let i { Image(uiImage: i).resizable().scaledToFit().padding(hauteur * 0.14) }
-            else { Text(initiales).font(.system(size: hauteur * 0.36, weight: .heavy, design: .rounded)).foregroundStyle(.white) }
+            else { Text(initiales).font(.system(size: hauteur * 0.36, weight: .heavy)).foregroundStyle(.craie) }
         }
         .frame(width: largeur, height: hauteur).accessibilityHidden(true)
         .task(id: "\(poste.logo ?? "")|\(Reseau.partage.enLigne)") { if let l = poste.logo, let x = await Images.partage.charger(l, 401, rogner: true) { image = x; pour = l } }
@@ -202,5 +199,5 @@ struct LogoChaine: View {
         return mots.count > 1 ? mots.prefix(2).compactMap(\.first).map(String.init).joined().uppercased() : String(poste.nom.prefix(3)).uppercased()
     }
     private var teinte: Color { Self.teinte(poste) }
-    static func teinte(_ poste: Poste) -> Color { Color(hue: Double((poste.id &* 47) % 360) / 360, saturation: 0.5, brightness: 0.55) }
+    static func teinte(_ poste: Poste) -> Color { Color.enseigne(poste.id) }
 }

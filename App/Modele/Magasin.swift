@@ -197,7 +197,7 @@ final class Magasin {
             avis = sansCompte ? "Favoris, reprises, clés et réglages sont restaurés." : "Ta sauvegarde est restaurée."
             if catalogue.postes.isEmpty, connecte { await actualiser() }
         }
-        if b == .illisible { avis = "Ce fichier n'est pas une sauvegarde d'Aura." }
+        if b == .illisible { avis = "Ce fichier n'est pas une sauvegarde de Lucarne." }
         return b
     }
     /// Pourquoi rien ne démarre. `sur` : le fournisseur l'affirme (compte expiré, refusé) ; sinon, un écran pris peut n'être que le nôtre qui se ferme.
@@ -573,7 +573,7 @@ final class Magasin {
         return d
     }
     func exporter() -> URL? {
-        let u = URL.temporaryDirectory.appending(path: "Aura sauvegarde.plist")
+        let u = URL.temporaryDirectory.appending(path: "Lucarne sauvegarde.plist")
         guard let x = try? PropertyListSerialization.data(fromPropertyList: contenu(), format: .xml, options: 0), (try? x.write(to: u)) != nil else { return nil }
         return u
     }
@@ -588,7 +588,7 @@ final class Magasin {
         guard let x = try? PropertyListSerialization.data(fromPropertyList: d, format: .binary, options: 0) else { return nil }
         let jour = Date.now.formatted(.iso8601.year().month().day())
         return await Task.detached(priority: .userInitiated) { () -> URL? in
-            let u = URL.temporaryDirectory.appending(path: "Aura complete \(jour).aura")
+            let u = URL.temporaryDirectory.appending(path: "Lucarne complete \(jour).lucarne")
             guard let f = Scelle.fermer(x, mot), (try? f.write(to: u, options: .atomic)) != nil else { return nil }
             return u
         }.value

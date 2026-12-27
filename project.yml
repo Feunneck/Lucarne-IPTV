@@ -8,7 +8,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.9.4"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -32,11 +32,12 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Aura
+        CFBundleDisplayName: Lucarne
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: fr
-        UILaunchScreen: {}
+        UILaunchScreen: {UIColorName: Fond}
+        UIAppFonts: [YoungSerif-Regular.ttf]
         UIUserInterfaceStyle: Dark
         UIBackgroundModes: [audio, fetch]
         NSSupportsLiveActivities: true
@@ -52,7 +53,7 @@ targets:
   AuraWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Partage]
+    sources: [Widgets, Partage, App/Polices]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.aura.lecteur.widgets
@@ -61,10 +62,11 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Aura
+        CFBundleDisplayName: Lucarne
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: fr
+        UIAppFonts: [YoungSerif-Regular.ttf]
         NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
   AuraTests:
     type: bundle.unit-test

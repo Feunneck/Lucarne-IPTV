@@ -43,14 +43,14 @@ struct MiniLecteur: View {
                     ZStack {
                         Color.black
                         HoteVideo(vue: lecteur.ecran ? nil : lecteur.moteur?.vue).allowsHitTesting(false)
-                        if lecteur.etat == .attente { HaloAttente(taille: 22) }
-                        if lecteur.pauseEnregistree { Image(systemName: "pause.fill").foregroundStyle(.white.opacity(0.8)) }
+                        if lecteur.etat == .attente { Veille(taille: 22) }
+                        if lecteur.pauseEnregistree { Image(systemName: "pause.fill").foregroundStyle(.craie.opacity(0.8)) }
                     }.frame(width: 96, height: 54).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(p?.titre ?? m.titre).font(.subheadline.weight(.bold)).lineLimit(1)
                         HStack(spacing: 5) {
-                            if m.enDirect, !lecteur.enDiffere, !enPanne { Circle().fill(Color.direct).frame(width: 6, height: 6).accessibilityLabel("En direct") }
-                            Text(detail(m, p)).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                            if m.enDirect, !lecteur.enDiffere, !enPanne { Circle().fill(Color.tomate).frame(width: 6, height: 6).accessibilityLabel("En direct") }
+                            Text(detail(m, p)).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
@@ -58,12 +58,12 @@ struct MiniLecteur: View {
             }.buttonStyle(.plain).accessibilityIdentifier("mini-ouvrir").accessibilityHint("Ouvre le lecteur en grand")
             if enPanne { bouton("arrow.clockwise", "Réessayer") { lecteur.reessayer() } }
             else { bouton(lecteur.etat == .pause || lecteur.etat == .fini ? "play.fill" : "pause.fill", lecteur.etat == .pause ? "Lecture" : "Pause") { lecteur.pauseOuLecture() }.opacity(lecteur.enLecture ? 1 : 0.4).disabled(!lecteur.enLecture).accessibilityIdentifier("mini-pause") }
-            Button { if !bouge { lecteur.arreter() } } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white.opacity(0.8)).frame(width: 40, height: 44).contentShape(Rectangle()) }.buttonStyle(Enfonce()).accessibilityLabel("Arrêter la lecture").accessibilityIdentifier("mini-fermer")
+            Button { if !bouge { lecteur.arreter() } } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.craie.opacity(0.8)).frame(width: 40, height: 44).contentShape(Rectangle()) }.buttonStyle(Enfonce()).accessibilityLabel("Arrêter la lecture").accessibilityIdentifier("mini-fermer")
         }
-        .foregroundStyle(.white).padding(.leading, 9).padding(.trailing, 6).frame(height: Self.hauteur)
+        .foregroundStyle(.craie).padding(.leading, 9).padding(.trailing, 6).frame(height: Self.hauteur)
         .overlay(alignment: .bottom) { if let v = avance(m, p) { Barre(valeur: v, hauteur: 2.5).padding(.horizontal, 14).allowsHitTesting(false) } }
         .background(Color.carte.opacity(0.97), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(LinearGradient.aura.opacity(0.75), lineWidth: 1.2).allowsHitTesting(false) }
+        .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.paille.opacity(0.4), lineWidth: 1.2).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.45), radius: 14, y: 5)
         .offset(y: glisse)
         // Vers le haut, il s'ouvre ; vers le bas, il s'arrête.
@@ -89,7 +89,7 @@ struct MiniLecteur: View {
     }
     private func bouton(_ i: String, _ nom: String, _ f: @escaping () -> Void) -> some View {
         Button { if !bouge { f() } } label: {
-            Image(systemName: i).font(.system(size: 16, weight: .bold)).frame(width: 40, height: 40).background(LinearGradient.bouton, in: Circle()).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace))
+            Image(systemName: i).font(.system(size: 16, weight: .bold)).frame(width: 40, height: 40).foregroundStyle(Color.nuit).background(Color.paille, in: Circle()).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace))
         }.buttonStyle(Enfonce()).accessibilityLabel(nom)
     }
 }

@@ -20,7 +20,7 @@ struct ActiviteTelechargement: ActivityAttributes {
         var motif: String?
 
         /// Sans nouvelles depuis dix minutes : on ne montre pas une vitesse qui n'est plus vraie.
-        func vue(ancien: Bool) -> Self { guard ancien, etape == .encours else { return self }; var x = self; x.etape = .attente; x.motif = "Ouvre Aura pour voir où il en est"; return x }
+        func vue(ancien: Bool) -> Self { guard ancien, etape == .encours else { return self }; var x = self; x.etape = .attente; x.motif = "Ouvre Lucarne pour voir où il en est"; return x }
         /// Instant du relevé et vitesse : iOS fait avancer l'anneau, la barre et le compte à rebours sans nous.
         var releve = Date.now
         var course: ClosedRange<Date>? {
@@ -58,24 +58,19 @@ struct CommandeTelechargement: LiveActivityIntent {
     @MainActor func perform() async throws -> some IntentResult { await Self.agir?(); return .result() }
 }
 
-extension Color {
-    static let ilotViolet = Color(red: 0.49, green: 0.36, blue: 0.96), ilotTurquoise = Color(red: 0.24, green: 0.84, blue: 0.80)
-}
-extension LinearGradient { static let ilot = LinearGradient(colors: [.ilotViolet, .ilotTurquoise], startPoint: .leading, endPoint: .trailing) }
-
-/// L'anneau d'Aura qui se remplit.
+/// L'anneau qui se remplit.
 struct AnneauTelechargement: View {
     let etat: ActiviteTelechargement.ContentState
     var taille = 20.0
     private var symbole: String { switch etat.etape { case .encours: "arrow.down"; case .pause: "pause.fill"; case .attente: "hourglass"; case .fini: "checkmark"; case .erreur: "exclamationmark" } }
     var body: some View {
         ZStack {
-            if let c = etat.course { ProgressView(timerInterval: c, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).progressViewStyle(.circular).tint(.ilotTurquoise).frame(width: taille, height: taille) } else {
+            if let c = etat.course { ProgressView(timerInterval: c, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).progressViewStyle(.circular).tint(.paille).frame(width: taille, height: taille) } else {
             Circle().stroke(.white.opacity(0.2), lineWidth: taille * 0.13)
             Circle().trim(from: 0, to: etat.etape == .fini ? 1 : max(0.02, min(1, etat.avancement)))
-                .stroke(etat.etape == .erreur ? AnyShapeStyle(Color.orange) : AnyShapeStyle(LinearGradient.ilot), style: .init(lineWidth: taille * 0.13, lineCap: .round)).rotationEffect(.degrees(-90))
+                .stroke(etat.etape == .erreur ? Color.alerte : .paille, style: .init(lineWidth: taille * 0.13, lineCap: .round)).rotationEffect(.degrees(-90))
             }
-            Image(systemName: symbole).font(.system(size: taille * 0.42, weight: .bold)).foregroundStyle(.white)
+            Image(systemName: symbole).font(.system(size: taille * 0.42, weight: .bold)).foregroundStyle(.craie)
         }.frame(width: taille, height: taille).padding(taille * 0.07)
         .accessibilityElement(children: .ignore).accessibilityLabel("Téléchargement").accessibilityValue(etat.pourcent)
     }
@@ -88,7 +83,7 @@ struct VueActiviteTelechargement: View {
                 AnneauTelechargement(etat: etat, taille: 38)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(etat.titre).font(.headline).lineLimit(1)
-                    Text([etat.detail, etat.suite > 0 ? "\(etat.suite) à suivre" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text([etat.detail, etat.suite > 0 ? "\(etat.suite) à suivre" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if etat.etape != .fini, etat.etape != .erreur, etat.etape != .attente {
@@ -98,11 +93,11 @@ struct VueActiviteTelechargement: View {
                 }
             }
             if etat.etape != .fini, etat.etape != .erreur {
-                if let c = etat.course { ProgressView(timerInterval: c, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(.ilotTurquoise).accessibilityHidden(true) }
-                else { GeometryReader { g in Capsule().fill(.white.opacity(0.15)).overlay(alignment: .leading) { Capsule().fill(LinearGradient.ilot).frame(width: max(5, g.size.width * min(1, etat.avancement))) } }.frame(height: 5).accessibilityHidden(true) }
+                if let c = etat.course { ProgressView(timerInterval: c, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(.paille).accessibilityHidden(true) }
+                else { GeometryReader { g in Capsule().fill(.white.opacity(0.15)).overlay(alignment: .leading) { Capsule().fill(Color.paille).frame(width: max(5, g.size.width * min(1, etat.avancement))) } }.frame(height: 5).accessibilityHidden(true) }
             }
-            Text(etat.resume).font(.caption).foregroundStyle(etat.etape == .erreur ? .orange : .white.opacity(0.75)).monospacedDigit().lineLimit(1)
-        }.foregroundStyle(.white)
+            Text(etat.resume).font(.caption).foregroundStyle(etat.etape == .erreur ? .alerte : .craie.opacity(0.75)).monospacedDigit().lineLimit(1)
+        }.foregroundStyle(.craie)
     }
 }
 /// Le temps restant décompté par iOS ; à défaut de vitesse connue, le pourcentage.
@@ -123,9 +118,9 @@ struct VueMontreTelechargement: View {
             AnneauTelechargement(etat: etat, taille: 30)
             VStack(alignment: .leading, spacing: 0) {
                 Text(etat.titre).font(.headline).lineLimit(1)
-                Text(etat.etape == .encours ? etat.pourcent : etat.resume).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Text(etat.etape == .encours ? etat.pourcent : etat.resume).font(.caption).foregroundStyle(.craie.opacity(0.7)).lineLimit(1)
             }
             Spacer(minLength: 0)
-        }.foregroundStyle(.white)
+        }.foregroundStyle(.craie)
     }
 }

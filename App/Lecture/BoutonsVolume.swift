@@ -2,7 +2,7 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
-/// Les boutons de volume règlent la télé quand Aura est à l'écran, ou iPhone verrouillé.
+/// Les boutons de volume règlent la télé quand Lucarne est à l'écran, ou iPhone verrouillé.
 /// Dans une autre appli, ils règlent l'iPhone : le module Chromecast, lui, les gardait partout.
 @MainActor final class BoutonsVolume {
     /// Reçoit +1 ou -1 à chaque appui destiné à la télé.
@@ -34,7 +34,7 @@ import UIKit
             c.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let self { self.verrouille = true; self.auVerrou = self.reference } } },
             c.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.verrouille = false } },
             c.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let self { self.verrouille = false; self.sourd = false; self.reference = self.auVerrou ?? s.outputVolume; self.remettre(); self.auVerrou = nil; if self.vue == nil { self.placer() } else { self.cadrer() } } } },
-            // Ailleurs que dans Aura, le volume affiché par iOS doit rester celui de l'iPhone.
+            // Ailleurs que dans Lucarne, le volume affiché par iOS doit rester celui de l'iPhone.
             c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let self { if let o = self.origine { self.reference = o; self.remettre(); self.origine = nil } else { self.reference = s.outputVolume } } } },
         ]
         placer()
@@ -71,7 +71,7 @@ import UIKit
             let reel = AVAudioSession.sharedInstance().outputVolume
             guard abs(reel - self.reference) > 0.005 else { return }
             self.reference = reel
-            // Volume de l'iPhone à bout de course : on lui rend ses boutons jusqu'au retour dans Aura.
+            // Volume de l'iPhone à bout de course : on lui rend ses boutons jusqu'au retour dans Lucarne.
             if reel <= 0.01 || reel >= 0.99 { self.sourd = true }
         }
     }

@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Des sous-titres posés par Aura sur l'image, avec les deux lecteurs.
+/// Des sous-titres posés par Lucarne sur l'image, avec les deux lecteurs.
 struct Replique: Hashable, Sendable { let debut: Double; let fin: Double; let texte: String }
 
 enum Srt {

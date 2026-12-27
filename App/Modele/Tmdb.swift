@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 /// Fiches enrichies de TMDB, avec la clé personnelle saisie dans les réglages. Sans clé, l'appli s'en passe.
-/// Aura utilise l'API TMDB sans être approuvée ni certifiée par TMDB.
+/// Lucarne utilise l'API TMDB sans être approuvée ni certifiée par TMDB.
 struct Tmdb: Sendable {
     struct Personne: Hashable, Sendable, Identifiable { let id: Int; let nom: String; let role: String; let photo: String? }
     struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String?; var proches: [Ref] = [] }

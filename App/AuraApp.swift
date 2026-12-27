@@ -14,6 +14,8 @@ final class Delegue: NSObject, UIApplicationDelegate, UNUserNotificationCenterDe
         URLCache.shared.removeAllCachedResponses()
         Diffusion.preparer()
         UNUserNotificationCenter.current().delegate = self
+        let barre = UINavigationBar.appearance(), craie = UIColor(Color.craie)
+        if let f = UIFont(name: Font.nomTitre, size: 18), let g = UIFont(name: Font.nomTitre, size: 33) { barre.titleTextAttributes = [.font: f, .foregroundColor: craie]; barre.largeTitleTextAttributes = [.font: g, .foregroundColor: craie] }
         return true
     }
     func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler f: @escaping () -> Void) { Telechargements.finFond = f }
@@ -46,7 +48,7 @@ struct AuraApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if !pret { FondAura().overlay { LogoAura(taille: 96) } }
+                if !pret { Ouverture().transition(.opacity) }
                 else if magasin.connecte { RacineView().transition(.opacity) }
                 else { ConnexionView().transition(.opacity) }
             }
@@ -57,7 +59,7 @@ struct AuraApp: App {
                 Button("Tout garder", role: .cancel) {}
             } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
             .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation)
-            .preferredColorScheme(.dark).tint(Color.turquoise)
+            .preferredColorScheme(.dark).tint(Color.paille)
             .environment(\.locale, Locale(identifier: "fr_FR"))
             .task {
                 guard !pret else { return }

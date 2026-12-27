@@ -1,4 +1,4 @@
-name: Compiler Aura
+name: Compiler
 on:
   push:
     branches-ignore: [resultats]
@@ -60,7 +60,7 @@ jobs:
           codesign -f -s - --entitlements Aura.entitlements Payload/Aura.app/PlugIns/AuraWidgets.appex
           codesign -f -s - --entitlements Aura.entitlements Payload/Aura.app
           codesign -d --entitlements - Payload/Aura.app/PlugIns/AuraWidgets.appex > sortie/droits.txt 2>&1
-          zip -qry sortie/Aura.ipa Payload
+          zip -qry sortie/Lucarne.ipa Payload
       - name: Tests et captures sur iPhone simulé
         id: tests
         if: steps.appli.outcome == 'success'

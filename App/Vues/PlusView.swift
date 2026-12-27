@@ -26,14 +26,14 @@ struct BoutonTelecharger: View {
             ZStack {
                 if let t, t.etat == .encours || t.etat == .pause || t.etat == .attente {
                     Circle().stroke(.white.opacity(0.25), lineWidth: 2.5)
-                    Circle().trim(from: 0, to: t.avancement).stroke(Color.turquoise, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Circle().trim(from: 0, to: t.avancement).stroke(Color.paille, style: .init(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
                     Image(systemName: t.etat == .pause ? "arrow.down" : t.etat == .attente ? "clock" : "pause.fill").font(.system(size: 9, weight: .black))
-                } else { Image(systemName: t == nil ? "arrow.down.to.line" : t?.etat == .fini ? "arrow.down.circle.fill" : "exclamationmark.arrow.circlepath").font(.system(size: petit ? 17 : 20, weight: .semibold)).foregroundStyle(t?.etat == .fini ? Color.turquoise : t == nil ? .white : .orange) }
+                } else { Image(systemName: t == nil ? "arrow.down.to.line" : t?.etat == .fini ? "arrow.down.circle.fill" : "exclamationmark.arrow.circlepath").font(.system(size: petit ? 17 : 20, weight: .semibold)).foregroundStyle(t?.etat == .fini ? Color.paille : t == nil ? .craie : .alerte) }
             }.frame(width: c, height: c)
                 .overlay(alignment: .bottom) { if !petit { Text(texte(t)).font(.caption).fixedSize().offset(y: 22) } }
                 .padding(.bottom, petit ? 0 : 22).frame(maxWidth: petit ? 44 : .infinity, minHeight: petit ? 44 : 64).background { if !petit { Color.clear.surface(15, .white.opacity(0.07)) } }.contentShape(Rectangle())
         }
-        .buttonStyle(Enfonce()).foregroundStyle(.white.opacity(0.9)).accessibilityLabel(texte(t)).accessibilityIdentifier("telecharger")
+        .buttonStyle(Enfonce()).foregroundStyle(.craie.opacity(0.9)).accessibilityLabel(texte(t)).accessibilityIdentifier("telecharger")
         .confirmationDialog("Déjà sur ton iPhone", isPresented: $demander, titleVisibility: .visible) { Button("Supprimer le téléchargement", role: .destructive) { telechargements.retirer(id) } }
     }
     private var attente: String { telechargements.bloque ? "Après ta lecture" : telechargements.suspendu ? "En pause" : "En attente" }
@@ -57,7 +57,7 @@ struct TelechargementsView: View {
             if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
-            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
+            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Lucarne dans l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).navigationTitle("Téléchargements").barrePleine()
     }
@@ -69,14 +69,14 @@ struct TelechargementsView: View {
                     Affiche(image: x.episode?.image ?? x.image, titre: "", graine: x.oeuvre?.graine ?? 1, cote: 90, titreVisible: false).frame(width: 58, height: 78).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(x.titre).font(.subheadline.weight(.bold)).lineLimit(2)
-                        if !x.sousTitre.isEmpty { Text(x.sousTitre).font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
-                        Text(etat(x)).font(.caption).foregroundStyle(x.etat == .erreur ? .orange : .white.opacity(0.6))
+                        if !x.sousTitre.isEmpty { Text(x.sousTitre).font(.caption).foregroundStyle(.craie.opacity(0.6)).lineLimit(1) }
+                        Text(etat(x)).font(.caption).foregroundStyle(x.etat == .erreur ? .alerte : .craie.opacity(0.6))
                         if x.etat != .fini, x.etat != .erreur { Barre(valeur: x.avancement, hauteur: 3) }
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).allowsHitTesting(x.etat == .fini).accessibilityIdentifier("telechargement-\(x.id)")
-            if x.etat == .fini { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(LinearGradient.aura).accessibilityHidden(true) } else { BoutonTelecharger(id: x.id, lancer: {}, petit: true) }
+            if x.etat == .fini { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Color.paille).accessibilityHidden(true) } else { BoutonTelecharger(id: x.id, lancer: {}, petit: true) }
         }.padding(.vertical, 3)
     }
     private func etat(_ x: Telecharge) -> String {
@@ -118,7 +118,7 @@ struct EchangeView: View {
                 Label("Sur la TV, ouvre Aura TV › Réglages › « Envoyer vers un autre appareil ». Un code à 4 chiffres s'affiche.", systemImage: "1.circle.fill")
                 if reseau.appareils.isEmpty { HStack(spacing: 12) { ProgressView(); Text("Recherche de la TV sur ce Wi-Fi…").foregroundStyle(.secondary) } }
                 ForEach(reseau.appareils) { a in
-                    Button { choisi = a } label: { HStack { Image(systemName: "tv"); Text(a.nom); Spacer(); if (choisi ?? reseau.appareils.first) == a { Image(systemName: "checkmark").foregroundStyle(Color.turquoise) } } }.foregroundStyle(.white)
+                    Button { choisi = a } label: { HStack { Image(systemName: "tv"); Text(a.nom); Spacer(); if (choisi ?? reseau.appareils.first) == a { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }.foregroundStyle(.craie)
                 }
                 if reseau.appareils.isEmpty { TextField("Ou son adresse : 192.168.1.20", text: $adresse).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never) }
                 TextField("Code à 4 chiffres", text: $code).keyboardType(.numberPad).font(.title3.monospacedDigit().weight(.bold)).onChange(of: code) { code = String(code.filter(\.isNumber).prefix(4)) }
@@ -126,15 +126,15 @@ struct EchangeView: View {
                     HStack { Text("Recevoir de la TV").fontWeight(.semibold); if reseau.etape == .reception { Spacer(); ProgressView() } }
                 }.disabled(code.count != 4 || reseau.etape == .reception || (reseau.appareils.isEmpty && EchangeReseau.endroit(adresse) == nil))
             } header: { Text("Recevoir") } footer: { Text("Favoris, liste et reprises sont fusionnés : rien n'est perdu sur l'iPhone. Tes identifiants ne sont jamais échangés.") }.listRowBackground(Color.carte)
-            if case .recu(let t) = reseau.etape { Section { Label(t, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }.listRowBackground(Color.carte) }
-            if case .echec(let t) = reseau.etape { Section { Label(t, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }.listRowBackground(Color.carte) }
+            if case .recu(let t) = reseau.etape { Section { Label(t, systemImage: "checkmark.circle.fill").foregroundStyle(.menthe) }.listRowBackground(Color.carte) }
+            if case .echec(let t) = reseau.etape { Section { Label(t, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte) }
             Section {
                 switch reseau.etape {
                 case .envoi(let c, let a):
                     Label("Sur la TV : Réglages › « Recevoir d'un autre appareil », choisis « Aura iPhone », puis tape ce code.", systemImage: "2.circle.fill")
-                    Text(c).font(.system(size: 46, weight: .black, design: .rounded).monospacedDigit()).kerning(8).frame(maxWidth: .infinity).foregroundStyle(LinearGradient.aura)
+                    Text(c).font(.system(size: 46, weight: .black).monospacedDigit()).kerning(8).frame(maxWidth: .infinity).foregroundStyle(Color.paille)
                     LabeledContent("Adresse, si la TV ne trouve pas l'iPhone", value: a).font(.footnote)
-                case .envoye: Label("La TV a tout reçu. Les deux appareils sont à jour.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .envoye: Label("La TV a tout reçu. Les deux appareils sont à jour.", systemImage: "checkmark.circle.fill").foregroundStyle(.menthe)
                 default: Button("Renvoyer vers la TV") { Task { await reseau.envoyer(magasin) } }.disabled(reseau.recues == nil)
                 }
             } header: { Text("Renvoyer") } footer: { Text(reseau.recues == nil ? "Reçois d'abord ceux de la TV : l'iPhone lui rendra ainsi ses propres réglages intacts, avec tes nouveautés." : "Garde cette page ouverte pendant l'envoi.") }.listRowBackground(Color.carte)
@@ -155,9 +155,9 @@ struct WidgetsView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     pas("1", "Garde le doigt sur l'écran d'accueil de l'iPhone jusqu'à ce que les icônes tremblent.")
                     pas("2", "Touche « Modifier » en haut à gauche, puis « Ajouter un widget ».")
-                    pas("3", "Cherche « Aura », choisis un widget et sa taille.")
+                    pas("3", "Cherche « Lucarne », choisis un widget et sa taille.")
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.carte, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                if ContenuWidgets.dossier == nil { Label("L'installation n'a pas gardé les widgets. Réinstalle Aura dans AltStore et choisis « Keep App Extensions ».", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange) }
+                if ContenuWidgets.dossier == nil { Label("L'installation n'a pas gardé les widgets. Réinstalle Lucarne dans AltStore et choisis « Keep App Extensions ».", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.alerte) }
                 Text("Récemment ajoutés").titreSection()
                 cadre(338, 158) { VueNouveautes(titre: "Films récemment ajoutés", cartes: contenu.films, taille: .moyen) }
                 Text("Films, séries ou les deux : garde le doigt sur le widget, puis « Modifier le widget ».").font(.footnote).foregroundStyle(.secondary)
@@ -172,7 +172,7 @@ struct WidgetsView: View {
         .navigationTitle("Widgets").barrePleine()
         .task { if let c = ContenuWidgets.lire(), !c.films.isEmpty, !magasin.demo { contenu = c } }
     }
-    private func pas(_ n: String, _ t: String) -> some View { HStack(alignment: .firstTextBaseline, spacing: 11) { Text(n).font(.headline.weight(.black)).foregroundStyle(LinearGradient.aura); Text(t).font(.subheadline) } }
+    private func pas(_ n: String, _ t: String) -> some View { HStack(alignment: .firstTextBaseline, spacing: 11) { Text(n).font(.headline.weight(.black)).foregroundStyle(Color.paille); Text(t).font(.subheadline) } }
     private func cadre<V: View>(_ l: CGFloat, _ h: CGFloat, @ViewBuilder _ v: () -> V) -> some View {
         v().frame(width: l, height: h).background { FondWidget() }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)).allowsHitTesting(false)
     }
@@ -223,7 +223,7 @@ struct ChercherSousTitres: View {
                     Vide(icone: "captions.bubble", titre: "Il manque ta clé", texte: "Crée une clé gratuite sur opensubtitles.com (rubrique API consumers), puis colle-la dans Réglages › Sous-titres en ligne.").listRowBackground(Color.clear)
                 } else {
                     Picker("Langue", selection: $langue) { Text("Français").tag("fr"); Text("Anglais").tag("en") }.pickerStyle(.segmented).listRowBackground(Color.clear)
-                    if let erreur { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).listRowBackground(Color.carte) }
+                    if let erreur { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte).listRowBackground(Color.carte) }
                     if let l = liste {
                         if l.isEmpty, erreur == nil { Text("Aucun sous-titre dans cette langue.").foregroundStyle(.secondary).listRowBackground(Color.carte) }
                         ForEach(l) { c in
@@ -235,12 +235,12 @@ struct ChercherSousTitres: View {
                                     }
                                     Spacer(); if enCours == c.id { ProgressView() }
                                 }
-                            }.foregroundStyle(.white).disabled(enCours != nil)
+                            }.foregroundStyle(.craie).disabled(enCours != nil)
                         }.listRowBackground(Color.carte)
                     } else if erreur == nil { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear) }
                 }
             }
-            .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle("Sous-titres").navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden).background { FondLucarne() }.navigationTitle("Sous-titres").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fermer") { fermer() } } }
             .task(id: langue) { await chercher() }
         }.preferredColorScheme(.dark)
@@ -270,7 +270,7 @@ struct ChercherSousTitres: View {
 
 // MARK: infos de lecture
 
-/// Ce qu'Aura a essayé pour lire ce contenu ; ni adresse ni identifiant, donc sans risque dans une capture.
+/// Ce que Lucarne a essayé pour lire ce contenu ; ni adresse ni identifiant, donc sans risque dans une capture.
 struct InfosLecture: View {
     static func s(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR"))) + " s" }
     @Environment(Lecteur.self) private var lecteur
@@ -290,7 +290,7 @@ struct InfosLecture: View {
                 }.listRowBackground(Color.carte)
                 Section { ForEach(Array(lecteur.journal.enumerated()), id: \.offset) { Text($0.element).font(.footnote.monospaced()) } } header: { Text("Essais") } footer: { Text("Si une chaîne reste noire, envoie une capture de cet écran : il ne contient ni adresse ni identifiant.") }.listRowBackground(Color.carte)
             }
-            .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle("Infos de lecture").navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden).background { FondLucarne() }.navigationTitle("Infos de lecture").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fermer") { fermer() } } }
         }.preferredColorScheme(.dark)
     }

@@ -77,11 +77,11 @@ struct LecteurView: View {
     /// Le direct continue de s'enregistrer pendant la pause.
     private func pauseDirect(_ couche: Bool) -> some View {
         VStack(spacing: 7) {
-            if !commandes { Image(systemName: "pause.circle").font(.system(size: 30, weight: .light)).foregroundStyle(LinearGradient.aura) }
+            if !commandes { Image(systemName: "pause.circle").font(.system(size: 30, weight: .light)).foregroundStyle(Color.paille) }
             Text("Direct en pause").font(.headline)
             // Avec les commandes, la place manque sous le titre en hauteur.
-            if !commandes || couche { Text(lecteur.duree == nil ? "Préparation…" : "La suite est gardée. Tu reprendras ici.").font(.footnote).foregroundStyle(.white.opacity(0.65)) }
-        }.foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: commandes ? .top : .center).padding(.top, commandes ? (couche ? 70 : 14) : 0).background(Color.anthracite).allowsHitTesting(false).accessibilityElement(children: .combine).accessibilityIdentifier("direct-en-pause")
+            if !commandes || couche { Text(lecteur.duree == nil ? "Préparation…" : "La suite est gardée. Tu reprendras ici.").font(.footnote).foregroundStyle(.craie.opacity(0.65)) }
+        }.foregroundStyle(.craie).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: commandes ? .top : .center).padding(.top, commandes ? (couche ? 70 : 14) : 0).background(Color.nuit).allowsHitTesting(false).accessibilityElement(children: .combine).accessibilityIdentifier("direct-en-pause")
     }
     /// Passer le générique ou le résumé ; au générique de fin, l'épisode suivant.
     @ViewBuilder private var passer: some View {
@@ -99,12 +99,12 @@ struct LecteurView: View {
             Color.black
             HoteVideo(vue: lecteur.ecran || lecteur.presente ? lecteur.moteur?.vue : nil).ignoresSafeArea(edges: panneau ? [] : .all).accessibilityIdentifier("video")
             if lecteur.sansImage {
-                VStack(spacing: 8) { Image(systemName: "waveform").font(.system(size: 30, weight: .light)).foregroundStyle(LinearGradient.aura); Text("Son seulement").font(.headline); Text("Cette chaîne n'envoie pas d'image pour le moment.").font(.footnote).foregroundStyle(.white.opacity(0.65)) }
-                    .foregroundStyle(.white).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
+                VStack(spacing: 8) { Image(systemName: "waveform").font(.system(size: 30, weight: .light)).foregroundStyle(Color.paille); Text("Son seulement").font(.headline); Text("Cette chaîne n'envoie pas d'image pour le moment.").font(.footnote).foregroundStyle(.craie.opacity(0.65)) }
+                    .foregroundStyle(.craie).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
             }
             if lecteur.exterieur {
-                VStack(spacing: 8) { Image(systemName: "airplay.video").font(.system(size: 34, weight: .light)).foregroundStyle(LinearGradient.aura); Text("Lecture sur AirPlay").font(.headline) }
-                    .foregroundStyle(.white).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
+                VStack(spacing: 8) { Image(systemName: "airplay.video").font(.system(size: 34, weight: .light)).foregroundStyle(Color.paille); Text("Lecture sur AirPlay").font(.headline) }
+                    .foregroundStyle(.craie).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
             }
             if lecteur.pauseEnregistree { pauseDirect(couche) }
             // À côté du bouton « Passer le générique » quand l'écran est large, au-dessus sinon : jamais sous les commandes.
@@ -117,8 +117,8 @@ struct LecteurView: View {
             if case .erreur(let m) = lecteur.etat { messageErreur(m) }
             else if lecteur.etat == .attente {
                 VStack(spacing: 12) {
-                    HaloAttente()
-                    if let i = lecteur.info { Text(i).font(.subheadline.weight(.semibold)).foregroundStyle(.white).shadow(radius: 4).accessibilityIdentifier("info") }
+                    Veille()
+                    if let i = lecteur.info { Text(i).font(.subheadline.weight(.semibold)).foregroundStyle(.craie).shadow(radius: 4).accessibilityIdentifier("info") }
                 }.allowsHitTesting(false)
             }
             if commandes { habillage(couche: couche, panneau: panneau).padding(.trailing, liste && couche ? 316 : 0).transition(.opacity) }
@@ -157,7 +157,7 @@ struct LecteurView: View {
                 if !panneau, let m = media {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(m.titre).font(.headline).lineLimit(1)
-                        Text(direct ? actuel?.titre ?? m.sousTitre : m.sousTitre).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(direct ? actuel?.titre ?? m.sousTitre : m.sousTitre).font(.caption).foregroundStyle(.craie.opacity(0.7)).lineLimit(1)
                     }.padding(.leading, 4)
                 }
                 Spacer()
@@ -171,7 +171,7 @@ struct LecteurView: View {
             Spacer(minLength: 0)
             if couche { basLarge } else { basHaut(panneau) }
         }
-        .padding(.horizontal, panneau ? 8 : 16).padding(.vertical, panneau ? 2 : 10).foregroundStyle(.white)
+        .padding(.horizontal, panneau ? 8 : 16).padding(.vertical, panneau ? 2 : 10).foregroundStyle(.craie)
         .background { LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.15), .black.opacity(0.15), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea().allowsHitTesting(false) }
     }
     /// En hauteur : la barre de temps, puis les boutons.
@@ -179,12 +179,12 @@ struct LecteurView: View {
         let couche = false
         if lecteur.duree != nil { Defilement(couche: couche) { touche += 1 } }
         else if direct, !panneau, let p = actuel {
-            HStack(spacing: 12) { Text(p.debut.heure); Barre(valeur: p.avancement(a: Horloge.partage.t)); Text(p.fin.heure) }.font(.footnote.monospacedDigit()).foregroundStyle(.white.opacity(0.8))
+            HStack(spacing: 12) { Text(p.debut.heure); Barre(valeur: p.avancement(a: Horloge.partage.t)); Text(p.fin.heure) }.font(.footnote.monospacedDigit()).foregroundStyle(.craie.opacity(0.8))
         }
         HStack {
             if lecteur.enDiffere {
                 Button { lecteur.revenirAuDirect() } label: { HStack(spacing: 6) { Circle().fill(.white.opacity(0.5)).frame(width: 7, height: 7); Text("Revenir au direct").font(.caption.weight(.heavy)) }.padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40) }.buttonStyle(.plain).accessibilityIdentifier("revenir")
-            } else if direct { HStack(spacing: 6) { Circle().fill(Color.direct).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)) } }
+            } else if direct { HStack(spacing: 6) { Circle().fill(Color.tomate).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)) } }
             menuVersions
             Spacer()
             if !direct, media?.suivant != nil, lecteur.passage?.genre != .fin { Button { suivant() } label: { Label("Épisode suivant", systemImage: "forward.end.fill").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }.buttonStyle(.plain) }
@@ -198,9 +198,9 @@ struct LecteurView: View {
             if direct, !liste || lecteur.duree == nil { menuVersions }
             if lecteur.duree != nil { Defilement(couche: true) { touche += 1 } }
             else if direct, let p = actuel {
-                if !liste { Text(p.debut.heure).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.8)) }
+                if !liste { Text(p.debut.heure).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.craie.opacity(0.8)) }
                 Barre(valeur: p.avancement(a: Horloge.partage.t))
-                if !liste { Text(p.fin.heure).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.8)) }
+                if !liste { Text(p.fin.heure).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.craie.opacity(0.8)) }
             } else { Spacer(minLength: 0) }
             if !direct {
                 menuVersions
@@ -208,12 +208,12 @@ struct LecteurView: View {
             }
             if direct, !liste, let p = magasin.precedente(media?.poste) { simple("arrow.uturn.backward", "Revenir à \(p.nom)") { jouer.poste(p) }.accessibilityIdentifier("derniere-chaine") }
             simple("arrow.down.right.and.arrow.up.left", "Réduire") { Ecran.tourner(.portrait) }
-            if direct { simple("list.bullet", "Liste des chaînes") { withAnimation(.snappy) { liste.toggle() } }.foregroundStyle(liste ? Color.turquoise : .white).accessibilityIdentifier("liste-chaines") }
+            if direct { simple("list.bullet", "Liste des chaînes") { withAnimation(.snappy) { liste.toggle() } }.foregroundStyle(liste ? Color.paille : .craie).accessibilityIdentifier("liste-chaines") }
         }
         .padding(.leading, 16).padding(.trailing, 6).frame(height: 54)
         .background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.42)) } }.contour(18)
     }
-    private var signeDirect: some View { HStack(spacing: 6) { Circle().fill(Color.direct).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)).fixedSize() } }
+    private var signeDirect: some View { HStack(spacing: 6) { Circle().fill(Color.tomate).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)).fixedSize() } }
     private var boutonDirect: some View {
         Button { lecteur.revenirAuDirect() } label: { HStack(spacing: 6) { Circle().fill(.white.opacity(0.5)).frame(width: 7, height: 7); Text("Revenir au direct").font(.caption.weight(.heavy)).fixedSize() }.padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40) }.buttonStyle(.plain).accessibilityIdentifier("revenir")
     }
@@ -238,7 +238,7 @@ struct LecteurView: View {
     }
     private func pilule(_ t: String) -> some View {
         HStack(spacing: 5) { Text(t).lineLimit(1); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
-            .font(.caption.weight(.heavy)).foregroundStyle(.white).padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40).contentShape(Rectangle())
+            .font(.caption.weight(.heavy)).foregroundStyle(.craie).padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40).contentShape(Rectangle())
     }
     private var options: some View {
         Menu {
@@ -262,28 +262,28 @@ struct LecteurView: View {
             if lecteur.pip.possible { Button("Fenêtre flottante", systemImage: "pip.enter") { lecteur.pip.demarrer { lecteur.presente = false } } }
             Button("Infos de lecture", systemImage: "info.circle") { details = true }
             if magasin.miniLecteur { Button("Arrêter la lecture", systemImage: "stop.fill", role: .destructive) { lecteur.arreter() } }
-        } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(RondSombre()).frame(minWidth: 44, minHeight: 44) }
+        } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(RondSombre()).frame(minWidth: 44, minHeight: 44) }
         .accessibilityLabel("Options")
     }
     private func annulerSuite() { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true; lecteur.suiteAnnulee = true }
     @ViewBuilder private var episodeSuivant: some View {
         if let n = media?.suivant, let compte, lecteur.etat == .fini {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Épisode suivant dans \(compte) s").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                Text("Épisode suivant dans \(compte) s").font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.7))
                 Text("\(n.code) · \(n.titre)").font(.headline).lineLimit(2)
-                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Annuler") { annulerSuite() }.font(.headline).foregroundStyle(.white).frame(minWidth: 90, minHeight: 50) }
+                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Annuler") { annulerSuite() }.font(.headline).foregroundStyle(.craie).frame(minWidth: 90, minHeight: 50) }
             }.padding(16).frame(width: 320).background(Color.carte, in: RoundedRectangle(cornerRadius: 20)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(20)
         }
     }
     private func messageErreur(_ m: String) -> some View {
         VStack(spacing: 10) {
             Text(m).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-            Button("Réessayer") { lecteur.reessayer() }.buttonStyle(.borderedProminent).tint(.violet)
+            Button("Réessayer") { lecteur.reessayer() }.buttonStyle(.borderedProminent).tint(.paille).foregroundStyle(Color.nuit)
         }.padding(16).frame(maxWidth: 320).background(Color.carte.opacity(0.95), in: RoundedRectangle(cornerRadius: 18)).zIndex(2)
     }
     private func rond(_ icone: String, _ nom: String, _ t: CGFloat = 40, _ action: @escaping () -> Void) -> some View {
         Button { action(); touche += 1 } label: {
-            Image(systemName: icone).font(.system(size: t * 0.42, weight: .semibold)).foregroundStyle(.white).frame(width: t, height: t).modifier(RondSombre(plein: icone == "pause.fill" || icone == "play.fill" || icone == "arrow.counterclockwise")).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace))
+            Image(systemName: icone).font(.system(size: t * 0.42, weight: .semibold)).foregroundStyle(["pause.fill", "play.fill", "arrow.counterclockwise"].contains(icone) ? Color.nuit : .craie).frame(width: t, height: t).modifier(RondSombre(plein: icone == "pause.fill" || icone == "play.fill" || icone == "arrow.counterclockwise")).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).contentTransition(.symbolEffect(.replace))
         }.buttonStyle(Enfonce()).accessibilityLabel(nom)
     }
 
@@ -351,29 +351,29 @@ private struct PanneauDirect: View {
                     LogoChaine(poste: poste, largeur: 72, hauteur: 50)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(p?.titre ?? poste.nom).font(.title3.weight(.heavy)).lineLimit(2)
-                        Text(p.map { "\(revu == nil ? poste.nom : "Rediffusion") · \($0.horaire)" } ?? "En direct").font(.subheadline).foregroundStyle(.white.opacity(0.6)).lineLimit(1).accessibilityIdentifier("titre-chaine")
+                        Text(p.map { "\(revu == nil ? poste.nom : "Rediffusion") · \($0.horaire)" } ?? "En direct").font(.subheadline).foregroundStyle(.craie.opacity(0.6)).lineLimit(1).accessibilityIdentifier("titre-chaine")
                     }
                     Spacer(minLength: 0)
-                    Button { magasin.basculerFavori(poste) } label: { Image(systemName: magasin.estFavori(poste) ? "heart.fill" : "heart").font(.title3).foregroundStyle(magasin.estFavori(poste) ? Color.direct : .white).frame(width: 44, height: 44) }.accessibilityLabel("Favori")
+                    Button { magasin.basculerFavori(poste) } label: { Image(systemName: magasin.estFavori(poste) ? "heart.fill" : "heart").font(.title3).foregroundStyle(magasin.estFavori(poste) ? Color.tomate : .craie).frame(width: 44, height: 44) }.accessibilityLabel("Favori")
                 }
                 if let p {
                     if revu == nil { Barre(valeur: p.avancement(a: t)) }
-                    if !p.resume.isEmpty { Text(p.resume).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(3) }
+                    if !p.resume.isEmpty { Text(p.resume).font(.subheadline).foregroundStyle(.craie.opacity(0.75)).lineLimit(3) }
                 }
                 if revu != nil {
                     Button { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).poste(poste) } label: {
-                        Label("Revenir au direct", systemImage: "dot.radiowaves.left.and.right").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).background(Color.direct.opacity(0.85), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.white)
+                        Label("Revenir au direct", systemImage: "dot.radiowaves.left.and.right").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).background(Color.paille, in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(Color.nuit)
                     }.buttonStyle(Enfonce())
                 }
                 HStack(spacing: 10) {
                 Button(action: infos) {
-                    HStack { Image(systemName: "calendar"); Text(apres.map { "Ensuite : \($0.titre)" } ?? "Voir le programme").lineLimit(1); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.4)) }
-                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 46).surface(14).foregroundStyle(.white)
+                    HStack { Image(systemName: "calendar"); Text(apres.map { "Ensuite : \($0.titre)" } ?? "Voir le programme").lineLimit(1); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.craie.opacity(0.4)) }
+                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 46).surface(14).foregroundStyle(.craie)
                 }.buttonStyle(Enfonce())
                 // La chaîne d'avant, à un appui : pour alterner entre deux matchs.
                 if let d = magasin.precedente(poste) {
                     Button { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).poste(d) } label: {
-                        HStack(spacing: 9) { Image(systemName: "arrow.uturn.backward").font(.subheadline.weight(.bold)); LogoChaine(poste: d, largeur: 44, hauteur: 30) }.padding(.horizontal, 12).frame(minHeight: 46).surface(14).foregroundStyle(.white)
+                        HStack(spacing: 9) { Image(systemName: "arrow.uturn.backward").font(.subheadline.weight(.bold)); LogoChaine(poste: d, largeur: 44, hauteur: 30) }.padding(.horizontal, 12).frame(minHeight: 46).surface(14).foregroundStyle(.craie)
                     }.buttonStyle(Enfonce()).accessibilityLabel("Revenir à \(d.nom)").accessibilityIdentifier("derniere-chaine")
                 }
                 }
@@ -381,7 +381,7 @@ private struct PanneauDirect: View {
                 ForEach(Self.liste(magasin, poste).filter { $0.id != poste.id }) { p in LignePoste(poste: p) { autre = p } }
             }.padding(14)
         }
-        .background(Color.anthracite).sheet(item: $autre) { ChaineView(poste: $0) }
+        .background(Color.nuit).sheet(item: $autre) { ChaineView(poste: $0) }
     }
 }
 
@@ -389,8 +389,8 @@ private struct PanneauDirect: View {
 struct RondSombre: ViewModifier {
     var plein = false
     func body(content: Content) -> some View {
-        content.background { if plein { Circle().fill(LinearGradient.bouton).shadow(color: .violet.opacity(0.5), radius: 14) } else { Circle().fill(.black.opacity(0.45)) } }
-            .overlay { Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1).allowsHitTesting(false) }
+        content.background { if plein { Circle().fill(Color.paille) } else { Circle().fill(.black.opacity(0.45)) } }
+            .overlay { if !plein { Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 /// Les chaînes du même rayon, sans quitter l'image.
@@ -401,15 +401,15 @@ private struct ListeRapide: View {
     @Environment(Magasin.self) private var magasin
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Text("Chaînes").font(.headline); Spacer(); Button(action: fermer) { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.75)).frame(width: 44, height: 44) }.accessibilityLabel("Fermer la liste") }.padding(.leading, 16)
+            HStack { Text("Chaînes").font(.headline); Spacer(); Button(action: fermer) { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.craie.opacity(0.75)).frame(width: 44, height: 44) }.accessibilityLabel("Fermer la liste") }.padding(.leading, 16)
             ScrollViewReader { d in
                 ScrollView {
                     LazyVStack(spacing: 7) { ForEach(PanneauDirect.liste(magasin, poste)) { p in LigneRapide(poste: p, active: p.id == poste.id) { zapper(p) }.id(p.id) } }.padding(.horizontal, 10).padding(.bottom, 10)
                 }.scrollIndicators(.hidden).onAppear { d.scrollTo(poste.id, anchor: .center) }
             }
         }
-        .foregroundStyle(.white)
-        .background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial).overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.anthracite.opacity(0.62)) } }.contour(22)
+        .foregroundStyle(.craie)
+        .background { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial).overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.nuit.opacity(0.62)) } }.contour(22)
     }
 }
 private struct LigneRapide: View {
@@ -425,12 +425,12 @@ private struct LigneRapide: View {
                 LogoChaine(poste: poste, largeur: 62, hauteur: 42)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p?.titre ?? poste.nom).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(p == nil ? "En direct" : poste.nom).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(p == nil ? "En direct" : poste.nom).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
                     if let p { Barre(valeur: p.avancement(a: t), hauteur: 3).padding(.top, 2) }
                 }
                 Spacer(minLength: 0)
             }.padding(8).background(.white.opacity(active ? 0.13 : 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay { if active { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(LinearGradient.aura, lineWidth: 1.5) } }.contentShape(Rectangle())
+                .overlay { if active { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.paille, lineWidth: 1.5) } }.contentShape(Rectangle())
         }.buttonStyle(Enfonce()).accessibilityAddTraits(active ? .isSelected : [])
         .task(id: "\(poste.id)-\(Horloge.partage.tranche)") {
             programmes = magasin.programmesConnus(poste)
@@ -452,7 +452,7 @@ private struct Defilement: View {
         Group {
             if couche { HStack(spacing: 11) { Text(Int(p).horloge); barre; Text("-" + Int(d - p).horloge) } }
             else { VStack(spacing: 4) { barre; HStack { Text(Int(p).horloge); Spacer(); Text("-" + Int(d - p).horloge) } } }
-        }.font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.white.opacity(0.85))
+        }.font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.craie.opacity(0.85))
         .overlay(alignment: .top) { if cible != nil { Text(Int(p).horloge).font(.title2.monospacedDigit().weight(.heavy)).offset(y: -40) } }
         .accessibilityElement().accessibilityLabel("Position").accessibilityValue(Int(p).horloge)
         .accessibilityAdjustableAction { $0 == .increment ? lecteur.sauter(10) : lecteur.sauter(-10) }
@@ -468,8 +468,8 @@ struct Glissiere: View {
             let v = min(1, max(0, valeur)), l = max(1, g.size.width)
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.28)).frame(height: tenue ? 8 : 5)
-                Capsule().fill(LinearGradient.aura).frame(width: max(5, l * v), height: tenue ? 8 : 5)
-                Circle().fill(.white).frame(width: tenue ? 22 : 15).offset(x: l * v - (tenue ? 11 : 7.5))
+                Capsule().fill(Color.paille).frame(width: max(5, l * v), height: tenue ? 8 : 5)
+                Circle().fill(.pailleClaire).frame(width: tenue ? 22 : 15).offset(x: l * v - (tenue ? 11 : 7.5))
             }
             .frame(maxHeight: .infinity).contentShape(Rectangle()).animation(.spring(duration: 0.25), value: tenue)
             .gesture(DragGesture(minimumDistance: 0).updating($tenue) { _, t, _ in t = true }
@@ -490,7 +490,7 @@ struct HoteVideo: UIViewRepresentable {
 }
 struct RouteAirPlay: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
-        let v = AVRoutePickerView(); v.tintColor = .white; v.activeTintColor = UIColor(Color.turquoise); v.prioritizesVideoDevices = true; return v
+        let v = AVRoutePickerView(); v.tintColor = UIColor(Color.craie); v.activeTintColor = UIColor(Color.paille); v.prioritizesVideoDevices = true; return v
     }
     func updateUIView(_ v: AVRoutePickerView, context: Context) {}
 }

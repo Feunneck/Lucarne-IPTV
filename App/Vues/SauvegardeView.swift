@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Crée le fichier complet : tout ce qu'il faut pour retrouver Aura sur un iPhone neuf.
+/// Crée le fichier complet : tout ce qu'il faut pour retrouver Lucarne sur un iPhone neuf.
 struct SauvegardeView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.dismiss) private var fermer
@@ -18,14 +18,14 @@ struct SauvegardeView: View {
                 if let fichier {
                     Section {
                         ShareLink(item: fichier) { Label("Enregistrer le fichier", systemImage: "square.and.arrow.up").fontWeight(.semibold) }.accessibilityIdentifier("partager-sauvegarde")
-                    } footer: { Text("Choisis « Enregistrer dans Fichiers », puis iCloud Drive : le fichier reste disponible même si tu supprimes Aura.") }.listRowBackground(Color.carte)
+                    } footer: { Text("Choisis « Enregistrer dans Fichiers », puis iCloud Drive : le fichier reste disponible même si tu supprimes Lucarne.") }.listRowBackground(Color.carte)
                 } else {
                     Section {
                         SecureField("Mot de passe", text: $mot).accessibilityIdentifier("mot-1")
                         SecureField("Le même, encore une fois", text: $encore).accessibilityIdentifier("mot-2")
                     } footer: {
-                        if !mot.isEmpty, mot.count < 8 { Text("8 caractères au minimum.").foregroundStyle(.orange) }
-                        else if !encore.isEmpty, mot != encore { Text("Les deux mots de passe sont différents.").foregroundStyle(.orange) }
+                        if !mot.isEmpty, mot.count < 8 { Text("8 caractères au minimum.").foregroundStyle(.alerte) }
+                        else if !encore.isEmpty, mot != encore { Text("Les deux mots de passe sont différents.").foregroundStyle(.alerte) }
                         else { Text("Le fichier contient ton serveur, tes identifiants, tes clés, tes favoris, tes reprises et tes réglages, chiffrés avec ce mot de passe. Si tu l'oublies, personne ne pourra rouvrir le fichier.") }
                     }.textInputAutocapitalization(.never).autocorrectionDisabled().listRowBackground(Color.carte)
                     Section {
@@ -33,11 +33,11 @@ struct SauvegardeView: View {
                             travail = true; rate = false
                             Task { fichier = await magasin.exporterComplet(mot); rate = fichier == nil; travail = false }
                         } label: { HStack { Text("Créer la sauvegarde").fontWeight(.semibold); if travail { Spacer(); ProgressView() } } }.disabled(!pret || travail).accessibilityIdentifier("creer-sauvegarde")
-                        if rate { Text("Le fichier n'a pas pu être créé.").font(.footnote).foregroundStyle(.orange) }
+                        if rate { Text("Le fichier n'a pas pu être créé.").font(.footnote).foregroundStyle(.alerte) }
                     }.listRowBackground(Color.carte)
                 }
             }
-            .scrollContentBackground(.hidden).background { FondAura() }
+            .scrollContentBackground(.hidden).background { FondLucarne() }
             .navigationTitle("Sauvegarde complète").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fermer") { fermer() } } }
             .interactiveDismissDisabled(travail)
@@ -69,7 +69,7 @@ private struct Restauration: ViewModifier {
                     guard let d else { magasin.avis = "Ce fichier n'a pas pu être lu."; return }
                     if Scelle.estScelle(d) { fichier = d; mot = ""; faux = false; demande = true; return }
                     let ok = await magasin.importer(d)
-                    magasin.avis = !ok ? "Ce fichier n'est pas une sauvegarde d'Aura." : magasin.connecte ? "Sauvegarde restaurée." : "Sauvegarde restaurée. Connecte-toi pour retrouver tes favoris."
+                    magasin.avis = !ok ? "Ce fichier n'est pas une sauvegarde de Lucarne." : magasin.connecte ? "Sauvegarde restaurée." : "Sauvegarde restaurée. Connecte-toi pour retrouver tes favoris."
                 }
             }
             .alert(faux ? "Mot de passe incorrect" : "Mot de passe de la sauvegarde", isPresented: $demande) {

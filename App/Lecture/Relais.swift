@@ -76,7 +76,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let j = file.sync { decoupage?.fermer(); decoupage = d; return jeton }
         return URL(string: "http://\(hote):\(port)/\(j)/d/film.m3u8")
     }
-    /// Des sous-titres ajoutés dans Aura, à côté d'un film.
+    /// Des sous-titres ajoutés dans Lucarne, à côté d'un film.
     func poser(_ vtt: String, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
         let j = file.sync { sousTitres = Data(vtt.utf8); return jeton }
@@ -357,7 +357,7 @@ extension NWConnection {
         player?.numberOfLoops = -1; player?.volume = 0.01; player?.play()
     }
     func eteindre() { player?.stop(); player = nil }
-    /// Une autre appli ou iOS a pu couper le silence : sans lui, tout s'endort dès qu'on quitte Aura.
+    /// Une autre appli ou iOS a pu couper le silence : sans lui, tout s'endort dès qu'on quitte Lucarne.
     func verifier() { if let p = player, !p.isPlaying { eteindre(); allumer() } }
     /// iOS refuse, sans le dire, de redessiner l'écran verrouillé d'une appli qui ne fait que jouer du son en arrière-plan.
     /// Une tâche de fond déclarée lève ce refus ; après un appui sur un bouton, on fait aussi taire le silence un instant.

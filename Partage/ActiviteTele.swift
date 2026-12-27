@@ -31,7 +31,7 @@ enum GesteTele {
     @MainActor static var agir: (@MainActor (GesteTele) async -> Void)?
     @MainActor static func faire(_ g: GesteTele) async {
         if let agir { await agir(g) }
-        // Aura a été fermée : plus personne ne tient la télé, ces boutons n'ont plus de sens.
+        // Lucarne a été fermée : plus personne ne tient la télé, ces boutons n'ont plus de sens.
         else { for a in Activity<ActiviteTele>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 }
@@ -59,16 +59,16 @@ struct VueActiviteTele: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: "tv.and.mediabox").font(.title3.weight(.semibold)).foregroundStyle(LinearGradient(colors: [Color(red: 0.49, green: 0.36, blue: 0.96), Color(red: 0.24, green: 0.84, blue: 0.80)], startPoint: .leading, endPoint: .trailing))
+                Image(systemName: "tv.and.mediabox").font(.title3.weight(.semibold)).foregroundStyle(Color.paille)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(etat.titre).font(.headline).lineLimit(1)
-                    (etat.suite.map { Text("Épisode suivant dans ") + Text(timerInterval: .now...max(.now, $0), countsDown: true, showsHours: false) } ?? Text(etat.avis ?? (etat.charge ? "Chargement sur \(appareil)" : "\(etat.detail.isEmpty ? "" : etat.detail + " · ")Sur \(appareil)"))).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    (etat.suite.map { Text("Épisode suivant dans ") + Text(timerInterval: .now...max(.now, $0), countsDown: true, showsHours: false) } ?? Text(etat.avis ?? (etat.charge ? "Chargement sur \(appareil)" : "\(etat.detail.isEmpty ? "" : etat.detail + " · ")Sur \(appareil)"))).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if etat.avis == nil { BoutonsTele(etat: etat) }
             }
             BarreActivite(etat: etat)
-        }.foregroundStyle(.white)
+        }.foregroundStyle(.craie)
     }
 }
 struct BoutonsTele: View {
@@ -90,13 +90,13 @@ struct BoutonsTele: View {
 struct ResteTele: View {
     let etat: ActiviteTele.ContentState
     var body: some View {
-        if etat.avis != nil { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
-        else if etat.enPause { Image(systemName: "pause.fill").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
-        else if etat.charge { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
+        if etat.avis != nil { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.paille) }
+        else if etat.enPause { Image(systemName: "pause.fill").font(.caption2).foregroundStyle(Color.paille) }
+        else if etat.charge { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.paille) }
         else if let d = etat.duree, d > etat.position {
             // Sans largeur fixe, un compte à rebours étirerait l'îlot sur tout l'écran.
-            Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: true, showsHours: true).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ilotTurquoise).multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.7).frame(width: d - etat.position >= 3600 ? 56 : 40)
-        } else { Image(systemName: "dot.radiowaves.left.and.right").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
+            Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: true, showsHours: true).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.paille).multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.7).frame(width: d - etat.position >= 3600 ? 56 : 40)
+        } else { Image(systemName: "dot.radiowaves.left.and.right").font(.caption2).foregroundStyle(Color.paille) }
     }
 }
 struct VueMontreTele: View {
@@ -106,13 +106,13 @@ struct VueMontreTele: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(etat.titre).font(.headline).lineLimit(1)
-                Text(etat.avis ?? (etat.suite != nil ? "Épisode suivant…" : "Sur \(appareil)")).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                Text(etat.avis ?? (etat.suite != nil ? "Épisode suivant…" : "Sur \(appareil)")).font(.caption).foregroundStyle(.craie.opacity(0.7)).lineLimit(1)
             }
             Spacer(minLength: 0)
             if etat.avis != nil || etat.charge && etat.suite == nil { ProgressView() }
             else if etat.suite != nil { Button(intent: AnnulerTele()) { Image(systemName: "xmark").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Annuler la suite") }
             else { Button(intent: PauseTele()) { Image(systemName: etat.enPause ? "play.fill" : "pause.fill").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(etat.enPause ? "Lecture" : "Pause") }
-        }.foregroundStyle(.white)
+        }.foregroundStyle(.craie)
     }
 }
 struct BarreActivite: View {
@@ -122,9 +122,9 @@ struct BarreActivite: View {
             Group {
                 if etat.enPause || etat.charge { ProgressView(value: min(1, max(0, etat.position / d))) }
                 else { ProgressView(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }) }
-            }.tint(Color(red: 0.24, green: 0.84, blue: 0.80))
+            }.tint(Color.paille)
         } else if let e = etat.emission {
-            ProgressView(timerInterval: e, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(Color(red: 0.24, green: 0.84, blue: 0.80))
+            ProgressView(timerInterval: e, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(Color.paille)
         }
     }
 }

@@ -16,7 +16,7 @@ final class Decoupage: @unchecked Sendable {
     private let choisi: Int
     /// Faux si la télé ne pourra pas avancer ni reprendre au milieu du film.
     let reprises: Bool
-    /// Sous-titres ajoutés par Aura, déjà au format WebVTT.
+    /// Sous-titres ajoutés par Lucarne, déjà au format WebVTT.
     var ajout: String?
     private static let horloge = 90_000.0
 
@@ -143,7 +143,7 @@ final class Decoupage: @unchecked Sendable {
             s += "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"son\",NAME=\"\(propre(sons.prefix(i).contains { $0.nom == a.nom } ? "\(a.nom) \(i + 1)" : a.nom))\",\(a.langue.isEmpty ? "" : "LANGUAGE=\"\(propre(a.langue))\",")DEFAULT=\(i == choisi ? "YES" : "NO"),AUTOSELECT=YES,CHANNELS=\"\(a.converti ? 2 : max(1, a.piste.canaux))\",URI=\"a\(i).m3u8\"\n"
         }
         let textes = mkv.textes
-        if ajout != nil { s += "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"texte\",NAME=\"Ajoutés dans Aura\",LANGUAGE=\"fr\",DEFAULT=NO,AUTOSELECT=NO,FORCED=NO,URI=\"sous.m3u8\"\n" }
+        if ajout != nil { s += "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"texte\",NAME=\"Ajoutés dans Lucarne\",LANGUAGE=\"fr\",DEFAULT=NO,AUTOSELECT=NO,FORCED=NO,URI=\"sous.m3u8\"\n" }
         for (i, t) in textes.enumerated() {
             let l = Self.code(t.langue), nom = Locale(identifier: "fr_FR").localizedString(forLanguageCode: l)?.capitalized ?? "Sous-titres"
             s += "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"texte\",NAME=\"\(propre(nom + (t.nom.isEmpty ? "" : " · \(t.nom)"))) \(i + 1)\",LANGUAGE=\"\(propre(l))\",DEFAULT=NO,AUTOSELECT=NO,FORCED=\(t.force ? "YES" : "NO"),URI=\"t\(i).m3u8\"\n"

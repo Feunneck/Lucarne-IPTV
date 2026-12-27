@@ -150,7 +150,7 @@ final class Lecteur {
     @ObservationIgnored private let veilleuse = Veilleuse()
     @ObservationIgnored var pauseVoulue: () -> Bool = { true }
 
-    // Sous-titres ajoutés par Aura.
+    // Sous-titres ajoutés par Lucarne.
     private(set) var repliques: [Replique] = []
     private(set) var decalage = 0.0
     // Génériques.

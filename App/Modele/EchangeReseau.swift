@@ -96,7 +96,7 @@ final class EchangeReseau {
             Task { try? await Task.sleep(for: .seconds(2)); self?.serveur?.arreter(); self?.serveur = nil }
         }
         serveur?.arreter(); serveur = s
-        guard let p = await s.demarrer(port: Self.port, annonce: ("Aura iPhone", Self.type)) else { etape = .echec("L'iPhone n'a pas pu ouvrir l'envoi. Autorise « Réseau local » pour Aura dans ses réglages."); return }
+        guard let p = await s.demarrer(port: Self.port, annonce: ("Aura iPhone", Self.type)) else { etape = .echec("L'iPhone n'a pas pu ouvrir l'envoi. Autorise « Réseau local » pour Lucarne dans ses réglages."); return }
         etape = .envoi(code: code, adresse: (Relais.adresseWifi() ?? "?") + ":\(p)")
         fin?.cancel()
         fin = Task { [weak self] in try? await Task.sleep(for: .seconds(300)); if !Task.isCancelled { self?.arreter() } }

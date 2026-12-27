@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// La couleur de l'affiche en cours ; à part, pour que seul le fond se redessine quand elle change.
-@MainActor @Observable final class Teinte { var couleur = Color.violet.opacity(0.5) }
+@MainActor @Observable final class Teinte { var couleur = Color.mousse }
 private struct FondTeinte: View {
     let teinte: Teinte
     var body: some View {
@@ -37,7 +37,7 @@ struct AccueilView: View {
         // L'heure et la batterie restent lisibles quand le contenu passe dessous.
         .overlay(alignment: .top) {
             GeometryReader { g in
-                VStack(spacing: 0) { Color.anthracite.frame(height: g.safeAreaInsets.top); LinearGradient(colors: [.anthracite, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24) }.ignoresSafeArea().opacity(defile ? 1 : 0).animation(.easeOut(duration: 0.2), value: defile)
+                VStack(spacing: 0) { Color.nuit.frame(height: g.safeAreaInsets.top); LinearGradient(colors: [.nuit, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24) }.ignoresSafeArea().opacity(defile ? 1 : 0).animation(.easeOut(duration: 0.2), value: defile)
             }.allowsHitTesting(false)
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 30 } action: { _, x in defile = x }
@@ -63,12 +63,12 @@ struct AccueilView: View {
 
     private var entete: some View {
         HStack(spacing: 10) {
-            LogoAura(taille: 32)
-            Text("Aura").font(.system(size: 26, weight: .heavy, design: .rounded))
+            Sigle(taille: 42)
+            Text("lucarne").font(.titre(29)).padding(.bottom, 3).accessibilityLabel("Lucarne")
             Spacer()
-            if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
+            if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
             BoutonDiffusion().frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44)
-            NavigationLink(value: Etape.reglages) { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Réglages")
+            NavigationLink(value: Etape.reglages) { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Réglages")
         }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, -14)
     }
 
@@ -96,10 +96,10 @@ struct AccueilView: View {
         if !l.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Circle().fill(Color.direct).frame(width: 8, height: 8)
+                    Circle().fill(Color.tomate).frame(width: 8, height: 8)
                     Text(connues.isEmpty ? "En direct" : "Tes chaînes en direct").titreSection()
                     Spacer()
-                    Button("Tout voir") { onglet = 1 }.font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).frame(minHeight: 44)
+                    Button("Tout voir") { onglet = 1 }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44)
                 }.padding(.horizontal, 18).frame(minHeight: 30)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 12) { ForEach(l) { CarteDirect(poste: $0) } }.padding(.horizontal, 18).scrollTargetLayout()
@@ -121,18 +121,18 @@ struct AvisReseau: View {
     var body: some View {
         if !Reseau.partage.enLigne {
             HStack(spacing: 12) {
-                Image(systemName: "wifi.slash").foregroundStyle(.orange)
+                Image(systemName: "wifi.slash").foregroundStyle(.alerte)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hors connexion").font(.subheadline.weight(.bold))
-                    Text(telechargements.cles.isEmpty ? "Le direct et les films reviendront avec le réseau." : "Tes téléchargements restent disponibles.").font(.footnote).foregroundStyle(.white.opacity(0.65))
+                    Text(telechargements.cles.isEmpty ? "Le direct et les films reviendront avec le réseau." : "Tes téléchargements restent disponibles.").font(.footnote).foregroundStyle(.craie.opacity(0.65))
                 }
                 Spacer(minLength: 0)
-                if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Text("Ouvrir").font(.subheadline.weight(.bold)).foregroundStyle(Color.turquoise).frame(minHeight: 44) }.accessibilityLabel("Ouvrir mes téléchargements").accessibilityIdentifier("hors-ligne") }
+                if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Text("Ouvrir").font(.subheadline.weight(.bold)).foregroundStyle(Color.paille).frame(minHeight: 44) }.accessibilityLabel("Ouvrir mes téléchargements").accessibilityIdentifier("hors-ligne") }
             }.padding(.horizontal, 14).padding(.vertical, 8).surface(14).padding(.horizontal, marge)
         } else if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
         else if echeance, let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 7 * 86400 {
             HStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(.orange)
+                Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(.alerte)
                 Text("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") \(d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))).").font(.subheadline)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 14).padding(.vertical, 12).surface(14).padding(.horizontal, marge)
@@ -144,7 +144,7 @@ struct Avertissement: View {
     let relancer: () -> Void
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
+            Image(systemName: "wifi.exclamationmark").foregroundStyle(.alerte)
             Text(texte).font(.subheadline)
             Spacer(minLength: 0)
             Button("Réessayer", action: relancer).font(.subheadline.weight(.bold)).frame(minHeight: 44)
@@ -202,13 +202,13 @@ private struct Une: View {
     }
     private func legende(_ o: Oeuvre) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(o.titre).font(.system(size: 32, weight: .black, design: .rounded)).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.7).allowsHitTesting(false).accessibilityHidden(true)
+            Text(o.titre).font(.titre(32)).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.7).allowsHitTesting(false).accessibilityHidden(true)
             HStack(spacing: 8) {
                 Text(o.estSerie ? "Série" : "Film")
                 if let a = o.annee { Text("·"); Text(String(a)) }
-                if let n = o.note { Text("·"); Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) }
+                if let n = o.note { Text("·"); Image(systemName: "star.fill").font(.caption2).foregroundStyle(.paille); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) }
                 if case .film(let f) = o, let q = f.qualite { Etiquette(texte: q) }
-            }.font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8)).allowsHitTesting(false)
+            }.font(.subheadline.weight(.medium)).foregroundStyle(.craie.opacity(0.8)).allowsHitTesting(false)
             HStack(spacing: 10) {
                 if case .film(let f) = o {
                     BoutonLecture(texte: magasin.reprise(film: f) == nil ? "Lecture" : "Reprendre") { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).film(f) }
@@ -218,11 +218,11 @@ private struct Une: View {
                     }.buttonStyle(Enfonce())
                 }
                 Button { magasin.basculerListe(o) } label: {
-                    Label("Ma liste", systemImage: magasin.estDansListe(o) ? "checkmark" : "plus").font(.headline).frame(maxWidth: .infinity, minHeight: 50).surface(15, .white.opacity(0.16)).foregroundStyle(.white)
+                    Label("Ma liste", systemImage: magasin.estDansListe(o) ? "checkmark" : "plus").font(.headline).frame(maxWidth: .infinity, minHeight: 50).surface(15, .white.opacity(0.16)).foregroundStyle(.craie)
                         .contentTransition(.symbolEffect(.replace))
                 }.buttonStyle(Enfonce())
             }.padding(.top, 4)
-        }.foregroundStyle(.white).padding(16)
+        }.foregroundStyle(.craie).padding(16)
     }
 }
 
@@ -232,12 +232,12 @@ private struct CarteReprise: View {
         VStack(alignment: .leading, spacing: 7) {
             Affiche(image: x.image, titre: x.titre, graine: x.graine, cote: 230, titreVisible: false).frame(width: 214, height: 120)
                 .overlay { LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom) }
-                .overlay { Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle()).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.5)) }
+                .overlay { Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(.craie).frame(width: 44, height: 44).background(.black.opacity(0.45), in: Circle()).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.5)) }
                 .overlay(alignment: .bottom) { if x.avancement > 0 { Barre(valeur: x.avancement).padding(9) } }
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             Text(x.titre).font(.subheadline.weight(.semibold)).lineLimit(1)
             Text(x.detail).font(.caption).foregroundStyle(.secondary)
-        }.frame(width: 214, alignment: .leading).foregroundStyle(.white)
+        }.frame(width: 214, alignment: .leading).foregroundStyle(.craie)
     }
 }
 
@@ -254,15 +254,15 @@ struct CarteDirect: View {
             VStack(alignment: .leading, spacing: 0) {
                 LogoChaine(poste: poste, largeur: 74, hauteur: 48)
                 Spacer(minLength: 10)
-                Text(poste.nom).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                Text(poste.nom).font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).lineLimit(1)
                 Text(p?.titre ?? "En direct").font(.subheadline.weight(.bold)).lineLimit(1).padding(.top, 1)
                 Barre(valeur: p?.avancement(a: t) ?? 0).opacity(p == nil ? 0 : 1).padding(.top, 8)
-                Text(p.map { $0.reste(t) } ?? " ").font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1).padding(.top, 5)
+                Text(p.map { $0.reste(t) } ?? " ").font(.caption2.weight(.medium)).foregroundStyle(.craie.opacity(0.55)).lineLimit(1).padding(.top, 5)
             }
             .padding(13).frame(width: 186, height: 156, alignment: .leading)
             // La lumière de la chaîne, discrète, en haut de sa carte.
             .background { LinearGradient(colors: [LogoChaine.teinte(poste).opacity(0.45), .clear], startPoint: .topTrailing, endPoint: UnitPoint(x: 0.35, y: 0.8)).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)) }
-            .surface(18).foregroundStyle(.white)
+            .surface(18).foregroundStyle(.craie)
         }
         .buttonStyle(Enfonce()).accessibilityIdentifier("direct-\(poste.id)")
         .task(id: "\(poste.id)-\(Horloge.partage.tranche)") { programmes = magasin.programmesConnus(poste); programmes = await magasin.programmes(poste) }

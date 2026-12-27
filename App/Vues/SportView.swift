@@ -34,7 +34,7 @@ struct SportView: View {
     }
     private func carte(_ m: Match) -> some View { Button { ouvert = m } label: { CarteMatch(match: m) }.buttonStyle(Enfonce()).padding(.horizontal, 14).accessibilityIdentifier("match-\(m.id)") }
     private func titre(_ t: String, point: Bool = false) -> some View {
-        HStack(spacing: 8) { if point { Circle().fill(Color.direct).frame(width: 8, height: 8) }; Text(t).titreSection(); Spacer() }.padding(.horizontal, 18).padding(.vertical, 7).background { FondCale() }
+        HStack(spacing: 8) { if point { Circle().fill(Color.tomate).frame(width: 8, height: 8) }; Text(t).titreSection(); Spacer() }.padding(.horizontal, 18).padding(.vertical, 7).background { FondCale() }
     }
     private func nom(_ j: Date) -> String {
         if Calendar.current.isDateInToday(j) { return "Aujourd'hui" }
@@ -52,7 +52,7 @@ private struct Blason: View {
     var body: some View {
         Group {
             if let i { Image(uiImage: i).resizable().scaledToFit() }
-            else { Text(nom.prefix(3).uppercased()).font(.system(size: taille * 0.31, weight: .heavy, design: .rounded)).frame(width: taille, height: taille).background(Color(hue: Double(nom.unicodeScalars.reduce(0) { $0 &+ Int($1.value) * 37 } % 360) / 360, saturation: 0.5, brightness: 0.5), in: Circle()) }
+            else { Text(nom.prefix(3).uppercased()).font(.system(size: taille * 0.31, weight: .heavy)).frame(width: taille, height: taille).background(Color(hue: Double(nom.unicodeScalars.reduce(0) { $0 &+ Int($1.value) * 37 } % 360) / 360, saturation: 0.5, brightness: 0.5), in: Circle()) }
         }.frame(width: taille, height: taille).accessibilityHidden(true).task(id: image) { if let image { i = await Images.partage.charger(image, 200) } }
     }
 }
@@ -68,18 +68,18 @@ struct CarteMatch: View {
                 Image(systemName: match.discipline.icone).font(.caption2)
                 Text(match.competition).font(.caption.weight(.semibold)).lineLimit(1)
                 Spacer()
-                if let t = match.libelle { Text(t).font(.caption.weight(.heavy)).foregroundStyle(direct ? Color.direct : .white.opacity(0.6)) } else { Text(match.debut.heure).font(.caption.weight(.heavy).monospacedDigit()) }
-            }.foregroundStyle(.white.opacity(0.65))
+                if let t = match.libelle { Text(t).font(.caption.weight(.heavy)).foregroundStyle(direct ? Color.tomate : .craie.opacity(0.6)) } else { Text(match.debut.heure).font(.caption.weight(.heavy).monospacedDigit()) }
+            }.foregroundStyle(.craie.opacity(0.65))
             if match.equipes { equipe(match.domicile, match.logoDomicile, match.scoreDomicile, match.scoreExterieur); equipe(match.exterieur, match.logoExterieur, match.scoreExterieur, match.scoreDomicile) }
             else { Text(match.titre).font(.headline).lineLimit(2, reservesSpace: compacte) }
             if match.etat != .fini {
                 HStack(spacing: 6) {
                     Image(systemName: "tv").font(.caption2)
                     Text(sport.trouvees[match.id]?.nom ?? diffuseurs ?? (l.isEmpty ? "Diffuseur inconnu" : l[0].nom)).font(.caption).lineLimit(1)
-                }.foregroundStyle(l.isEmpty ? .white.opacity(0.6) : Color.turquoise)
+                }.foregroundStyle(l.isEmpty ? .craie.opacity(0.6) : Color.paille)
             }
         }
-        .padding(14).frame(width: compacte ? 236 : nil).frame(maxWidth: compacte ? nil : .infinity, alignment: .leading).surface(18).foregroundStyle(.white)
+        .padding(14).frame(width: compacte ? 236 : nil).frame(maxWidth: compacte ? nil : .infinity, alignment: .leading).surface(18).foregroundStyle(.craie)
     }
     private var diffuseurs: String? { let n = Diffuseur.pour(match).map(\.nom); return n.isEmpty ? nil : n.joined(separator: " ou ") }
     private func equipe(_ n: String, _ logo: String?, _ s: Int?, _ autre: Int?) -> some View {
@@ -87,7 +87,7 @@ struct CarteMatch: View {
             Blason(image: logo, nom: n, taille: 28)
             Text(n).font(.headline).lineLimit(1)
             Spacer()
-            if let s { Text("\(s)").font(.title3.weight(.black).monospacedDigit()).foregroundStyle(match.etat == .fini && s < autre ?? 0 ? .white.opacity(0.45) : .white) }
+            if let s { Text("\(s)").font(.title3.weight(.black).monospacedDigit()).foregroundStyle(match.etat == .fini && s < autre ?? 0 ? .craie.opacity(0.45) : .craie) }
         }
     }
 }
@@ -128,10 +128,10 @@ private struct MatchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 CarteMatch(match: match)
-                Text(match.debut.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR"))) + " à " + match.debut.heure).font(.subheadline).foregroundStyle(.white.opacity(0.65))
+                Text(match.debut.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR"))) + " à " + match.debut.heure).font(.subheadline).foregroundStyle(.craie.opacity(0.65))
                 if match.etat == .avenir, match.debut > .now.addingTimeInterval(180) {
                     Button { if rappels.existe(id) { rappels.retirer(id) } else { Task { await rappels.ajouter(id: id, titre: match.titre, detail: "Le match commence dans deux minutes" + (l.first.map { " sur \($0.nom)" } ?? ""), debut: match.debut, poste: l.first?.id, match: match.id) } } } label: {
-                        Label(rappels.existe(id) ? "Rappel prévu" : "Me le rappeler", systemImage: rappels.existe(id) ? "bell.fill" : "bell").font(.headline).frame(maxWidth: .infinity, minHeight: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.white)
+                        Label(rappels.existe(id) ? "Rappel prévu" : "Me le rappeler", systemImage: rappels.existe(id) ? "bell.fill" : "bell").font(.headline).frame(maxWidth: .infinity, minHeight: 48).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.craie)
                     }.buttonStyle(Enfonce())
                 }
                 if l.isEmpty { Text(noms.isEmpty ? "Je ne sais pas quelle chaîne diffuse ce match." : "Diffusé sur \(noms), absent de ton abonnement.").font(.subheadline).foregroundStyle(.secondary) }
@@ -145,20 +145,20 @@ private struct MatchView: View {
                         } label: {
                             HStack(spacing: 13) {
                                 LogoChaine(poste: p, largeur: 72, hauteur: 48)
-                                VStack(alignment: .leading, spacing: 3) { Text(p.nom).font(.subheadline.weight(.bold)); Text(magasin.programmesConnus(p).first?.titre ?? p.qualites.joined(separator: " · ")).font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1) }
+                                VStack(alignment: .leading, spacing: 3) { Text(p.nom).font(.subheadline.weight(.bold)); Text(magasin.programmesConnus(p).first?.titre ?? p.qualites.joined(separator: " · ")).font(.caption).foregroundStyle(.craie.opacity(0.6)).lineLimit(1) }
                                 Spacer()
-                                if p.id == sport.trouvees[match.id]?.id { Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.turquoise) }
-                                Image(systemName: "play.fill").foregroundStyle(.white.opacity(0.7))
-                            }.padding(10).surface(14).foregroundStyle(.white)
+                                if p.id == sport.trouvees[match.id]?.id { Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.paille) }
+                                Image(systemName: "play.fill").foregroundStyle(.craie.opacity(0.7))
+                            }.padding(10).surface(14).foregroundStyle(.craie)
                         }.buttonStyle(Enfonce())
                     }
                 }
             }.padding(18).padding(.top, 10)
         }
-        .background { FondAura() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .background { FondLucarne() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .alert("Notifications refusées", isPresented: $rappels.refus) {
             Button("Ouvrir les réglages") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("Plus tard", role: .cancel) {}
-        } message: { Text("Autorise les notifications d'Aura pour recevoir tes rappels.") }
+        } message: { Text("Autorise les notifications de Lucarne pour recevoir tes rappels.") }
     }
 }

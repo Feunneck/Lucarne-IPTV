@@ -59,8 +59,8 @@ struct DirectView: View {
         if magasin.joursGuide > 0 {
             Menu { Picker("Jour", selection: $jour) { ForEach(0...magasin.joursGuide, id: \.self) { Text(GuideView.nom($0)).tag($0) } } } label: {
                 HStack(spacing: 5) { Image(systemName: "calendar"); if jour > 0 { Text(GuideView.nom(jour)).lineLimit(1) }; Image(systemName: "chevron.down").font(.system(size: 9, weight: .black)) }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(jour == 0 ? .white : .black).padding(.horizontal, 12).frame(height: 38)
-                    .background(jour == 0 ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(LinearGradient.aura), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(jour == 0 ? Color.craie : .nuit).padding(.horizontal, 12).frame(height: 38)
+                    .background(jour == 0 ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(Color.paille), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("Jour").accessibilityValue(GuideView.nom(jour)).padding(.leading, 8).padding(.trailing, 14)
         }
     }
@@ -70,8 +70,8 @@ struct DirectView: View {
             // Un seul étage de filtres : le moment tient dans un menu, à droite.
             Menu { Picker("Moment", selection: $moment) { ForEach(Moment.allCases, id: \.self) { Text($0.rawValue).tag($0) } } } label: {
                 HStack(spacing: 5) { Image(systemName: "clock"); if moment != .maintenant { Text(moment.rawValue).lineLimit(1) }; Image(systemName: "chevron.down").font(.system(size: 9, weight: .black)) }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(moment == .maintenant ? .white : .black).padding(.horizontal, 12).frame(height: 38)
-                    .background(moment == .maintenant ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(LinearGradient.aura), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(moment == .maintenant ? Color.craie : .nuit).padding(.horizontal, 12).frame(height: 38)
+                    .background(moment == .maintenant ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(Color.paille), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("Moment").accessibilityValue(moment.rawValue).accessibilityIdentifier("moment").padding(.leading, 8).padding(.trailing, 14)
         }.padding(.vertical, 5).background { FondCale() }
     }
@@ -117,20 +117,20 @@ struct LignePoste: View {
                     LogoChaine(poste: poste, largeur: 84, hauteur: 58)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(poste.nom).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                            Text(poste.nom).font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).lineLimit(1)
                             if let q = poste.qualites.first { Etiquette(texte: q) }
-                            if poste.archive > 0 { Label("Revoir", systemImage: "gobackward").labelStyle(.titleAndIcon).font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.turquoise.opacity(0.85)).fixedSize().accessibilityLabel("Rediffusion possible") }
+                            if poste.archive > 0 { Label("Revoir", systemImage: "gobackward").labelStyle(.titleAndIcon).font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.paille.opacity(0.85)).fixedSize().accessibilityLabel("Rediffusion possible") }
                         }
                         Text(p?.titre ?? (moment == .maintenant ? "En direct" : "Programme non communiqué")).font(.subheadline.weight(.bold)).lineLimit(1).foregroundStyle(p == nil && moment != .maintenant ? .secondary : .primary)
                         if let p {
                             if moment == .maintenant { Barre(valeur: p.avancement(a: t)).padding(.vertical, 3) }
-                            Text(moment == .maintenant ? "jusqu'à \(p.fin.heure) · \(p.reste(t))" : p.horaire).font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                            Text(moment == .maintenant ? "jusqu'à \(p.fin.heure) · \(p.reste(t))" : p.horaire).font(.caption).foregroundStyle(.craie.opacity(0.6)).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(Enfonce()).accessibilityIdentifier("chaine-\(poste.id)")
-            Button(action: infos) { Image(systemName: "info.circle").font(.system(size: 19)).foregroundStyle(.white.opacity(0.55)).frame(width: 44, height: 58) }.accessibilityLabel("Programme de \(poste.nom)")
+            Button(action: infos) { Image(systemName: "info.circle").font(.system(size: 19)).foregroundStyle(.craie.opacity(0.55)).frame(width: 44, height: 58) }.accessibilityLabel("Programme de \(poste.nom)")
         }
         .padding(.leading, 11).padding(.vertical, 10).surface(18)
         .contextMenu {
@@ -195,11 +195,11 @@ struct ChaineView: View {
                     HStack(spacing: 10) {
                         BoutonLecture(texte: "Regarder") { fermer(); apres { $0.poste(poste) } }
                         Button { magasin.basculerFavori(poste) } label: {
-                            Image(systemName: magasin.estFavori(poste) ? "heart.fill" : "heart").font(.title3).foregroundStyle(magasin.estFavori(poste) ? Color.direct : .white).frame(width: 56, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                            Image(systemName: magasin.estFavori(poste) ? "heart.fill" : "heart").font(.title3).foregroundStyle(magasin.estFavori(poste) ? Color.tomate : .craie).frame(width: 56, height: 50).background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
                         }.accessibilityLabel("Favori")
                     }.padding(.bottom, 14)
                     if poste.archive > 0, let p = programmes.first(where: { $0.debut <= .now && $0.fin > .now }), p.debutServeur != nil {
-                        Button { fermer(); apres { $0.rediffusion(poste, p) } } label: { Label("Reprendre « \(p.titre) » depuis le début", systemImage: "backward.end.fill").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 46).background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.white) }.buttonStyle(Enfonce()).padding(.bottom, 14)
+                        Button { fermer(); apres { $0.rediffusion(poste, p) } } label: { Label("Reprendre « \(p.titre) » depuis le début", systemImage: "backward.end.fill").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 46).background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.craie) }.buttonStyle(Enfonce()).padding(.bottom, 14)
                     }
                     if jours.count > 1 {
                         RangeeFiltres(actif: jour, marge: 1) { ForEach(jours, id: \.self) { j in Pastille(texte: nom(j), active: j == jour) { jour = j }.id(j) } }.padding(.bottom, 8)
@@ -223,10 +223,10 @@ struct ChaineView: View {
         }
         // La grille s'ouvre sur l'heure en cours : glisser la fait défiler, ce bouton la ferme.
         .overlay(alignment: .topTrailing) {
-            Button { fermer() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color.carte, in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) }.frame(width: 48, height: 48).contentShape(Rectangle()) }
+            Button { fermer() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.craie).frame(width: 34, height: 34).background(Color.carte, in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) }.frame(width: 48, height: 48).contentShape(Rectangle()) }
                 .buttonStyle(Enfonce()).padding(.top, 4).padding(.trailing, 8).accessibilityLabel("Fermer").accessibilityIdentifier("fermer-fiche")
         }
-        .background { FondAura() }.presentationDetents([.large]).presentationDragIndicator(.visible)
+        .background { FondLucarne() }.presentationDetents([.large]).presentationDragIndicator(.visible)
     }
     private func duJourAvant() -> Date? { programmes.filter { Calendar.current.isDateInToday($0.debut) }.count > 8 ? programmes.first { $0.fin > .now }?.id : nil }
     private func nom(_ j: Date) -> String {
@@ -245,17 +245,17 @@ struct ChaineView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.snappy) { ouvert = ouvert == p.id ? nil : p.id } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(p.debut.heure).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(enCours ? Color.turquoise : .white.opacity(0.6)).frame(width: 48, alignment: .leading)
+                    Text(p.debut.heure).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(enCours ? Color.paille : .craie.opacity(0.6)).frame(width: 48, alignment: .leading)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(p.titre).font(.body.weight(enCours ? .bold : .medium)).multilineTextAlignment(.leading)
                         if enCours { Barre(valeur: p.avancement(), hauteur: 3) }
-                        Text(enCours ? "Jusqu'à \(p.fin.heure)" : Int(p.fin.timeIntervalSince(p.debut)).dureeLisible).font(.caption).foregroundStyle(.white.opacity(0.5))
-                        if ouvert == p.id, !p.resume.isEmpty { Text(p.resume).font(.subheadline).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.leading) }
+                        Text(enCours ? "Jusqu'à \(p.fin.heure)" : Int(p.fin.timeIntervalSince(p.debut)).dureeLisible).font(.caption).foregroundStyle(.craie.opacity(0.5))
+                        if ouvert == p.id, !p.resume.isEmpty { Text(p.resume).font(.subheadline).foregroundStyle(.craie.opacity(0.7)).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 0)
-                    if rappels.existe(Rappels.cle(poste, p.debut)) { Image(systemName: "bell.fill").foregroundStyle(Color.turquoise).accessibilityLabel("Rappel prévu") }
-                    if revoir { Image(systemName: "gobackward").foregroundStyle(Color.turquoise).accessibilityLabel("Rediffusion possible") }
-                    if deplie { Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.4)).rotationEffect(.degrees(ouvert == p.id ? 180 : 0)).accessibilityHidden(true) }
+                    if rappels.existe(Rappels.cle(poste, p.debut)) { Image(systemName: "bell.fill").foregroundStyle(Color.paille).accessibilityLabel("Rappel prévu") }
+                    if revoir { Image(systemName: "gobackward").foregroundStyle(Color.paille).accessibilityLabel("Rediffusion possible") }
+                    if deplie { Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.craie.opacity(0.4)).rotationEffect(.degrees(ouvert == p.id ? 180 : 0)).accessibilityHidden(true) }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             if ouvert == p.id, revoir { BoutonLecture(texte: "Revoir", icone: "gobackward") { fermer(); apres { $0.rediffusion(poste, p) } }.padding(.leading, 62) }
@@ -282,13 +282,13 @@ struct BoutonRappel: View {
                 Button("Chaque semaine", systemImage: "repeat") { mettre(id, true) }
             }
         } label: {
-            if compact { Image(systemName: mis ? "bell.fill" : "bell").foregroundStyle(mis ? Color.turquoise : .white.opacity(0.7)).frame(width: 40, height: 44).contentShape(Rectangle()).accessibilityLabel(mis ? "Rappel prévu" : "Me le rappeler") }
-            else { Label(mis ? "Rappel prévu" : "Me le rappeler", systemImage: mis ? "bell.fill" : "bell").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(.white.opacity(0.12), in: Capsule()).foregroundStyle(.white) }
+            if compact { Image(systemName: mis ? "bell.fill" : "bell").foregroundStyle(mis ? Color.paille : .craie.opacity(0.7)).frame(width: 40, height: 44).contentShape(Rectangle()).accessibilityLabel(mis ? "Rappel prévu" : "Me le rappeler") }
+            else { Label(mis ? "Rappel prévu" : "Me le rappeler", systemImage: mis ? "bell.fill" : "bell").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44).background(.white.opacity(0.12), in: Capsule()).foregroundStyle(.craie) }
         }
         .alert("Notifications refusées", isPresented: $rappels.refus) {
             Button("Ouvrir les réglages") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             Button("Plus tard", role: .cancel) {}
-        } message: { Text("Autorise les notifications d'Aura pour recevoir tes rappels.") }
+        } message: { Text("Autorise les notifications de Lucarne pour recevoir tes rappels.") }
     }
     private func mettre(_ id: String, _ chaque: Bool) {
         Task { await rappels.ajouter(id: id, titre: programme.titre, detail: "Dans deux minutes sur \(poste.nom)", debut: programme.debut, poste: poste.id, chaque: chaque) }
@@ -328,7 +328,7 @@ struct GuideView: View {
             .frame(width: Self.colonne + CGFloat(Self.heures * 60) * Self.minute, alignment: .leading)
             // Derrière les cases, pour ne pas barrer le titre des programmes en cours.
             .background(alignment: .topLeading) {
-                if jour == 0 { Rectangle().fill(Color.turquoise).frame(width: 2).padding(.top, 28).offset(x: Self.colonne + CGFloat(Horloge.partage.t.timeIntervalSince(origine) / 60) * Self.minute - 1).allowsHitTesting(false) }
+                if jour == 0 { Rectangle().fill(Color.paille).frame(width: 2).padding(.top, 28).offset(x: Self.colonne + CGFloat(Horloge.partage.t.timeIntervalSince(origine) / 60) * Self.minute - 1).allowsHitTesting(false) }
             }
             .overlay(alignment: .topLeading) { heures(origine).visualEffect { c, g in c.offset(y: max(0, -g.frame(in: .scrollView).minY)) } }
         }
@@ -337,11 +337,11 @@ struct GuideView: View {
     private func heures(_ origine: Date) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(0..<Self.heures * 2, id: \.self) { i in
-                Text(origine.addingTimeInterval(Double(i) * 1800).heure).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.65)).offset(x: Self.colonne + CGFloat(i * 30) * Self.minute + 4)
+                Text(origine.addingTimeInterval(Double(i) * 1800).heure).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.craie.opacity(0.65)).offset(x: Self.colonne + CGFloat(i * 30) * Self.minute + 4)
                     .opacity(jour == 0 && abs(origine.addingTimeInterval(Double(i) * 1800 + 240).timeIntervalSince(Horloge.partage.t)) < 720 ? 0 : 1)
             }
             // L'heure qu'il est, posée sur la règle.
-            if jour == 0 { Text(Horloge.partage.t.heure).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(.black).padding(.horizontal, 7).frame(height: 21).background(Color.turquoise, in: Capsule()).fixedSize().frame(width: 0).offset(x: Self.colonne + CGFloat(Horloge.partage.t.timeIntervalSince(origine) / 60) * Self.minute, y: 2) }
+            if jour == 0 { Text(Horloge.partage.t.heure).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(Color.nuit).padding(.horizontal, 7).frame(height: 21).background(Color.paille, in: Capsule()).fixedSize().frame(width: 0).offset(x: Self.colonne + CGFloat(Horloge.partage.t.timeIntervalSince(origine) / 60) * Self.minute, y: 2) }
         }.frame(width: Self.colonne + CGFloat(Self.heures * 60) * Self.minute, height: 28, alignment: .leading).background { FondCale() }
     }
 }
@@ -362,17 +362,17 @@ private struct LigneGuide: View {
                     let t = Horloge.partage.t, direct = p.debut <= t && p.fin > t, l = CGFloat(b - a) * GuideView.minute - 4
                     Button { if direct { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).poste(poste) } else { infos() } } label: {
                         // Trop étroite pour un titre lisible, la case reste vide : un appui ouvre le programme.
-                        VStack(alignment: .leading, spacing: 3) { if l > 40 { Text(p.titre).font(.footnote.weight(direct ? .bold : .semibold)).lineLimit(l > 150 ? 1 : 2); Text(l > 110 ? p.horaire : p.debut.heure).font(.caption2.monospacedDigit()).foregroundStyle(.white.opacity(0.65)).lineLimit(1) } }
+                        VStack(alignment: .leading, spacing: 3) { if l > 40 { Text(p.titre).font(.footnote.weight(direct ? .bold : .semibold)).lineLimit(l > 150 ? 1 : 2); Text(l > 110 ? p.horaire : p.debut.heure).font(.caption2.monospacedDigit()).foregroundStyle(.craie.opacity(0.65)).lineLimit(1) } }
                             // Le titre d'un long programme reste à l'écran tant que sa case y est.
                             .visualEffect { c, g in let x = g.frame(in: .scrollView).minX; return c.offset(x: min(max(0, GuideView.colonne + 9 - x), max(0, l - g.size.width - 18))) }
                             .padding(.horizontal, l > 40 ? 9 : 0).frame(width: max(6, l), height: GuideView.ligne, alignment: .leading).clipped()
-                            .background(direct ? AnyShapeStyle(LinearGradient(colors: [.violet.opacity(0.55), .violet.opacity(0.3)], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.carte), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(direct ? AnyShapeStyle(Color.volet.opacity(0.62)) : AnyShapeStyle(Color.carte), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             // Opaque, pour que le trait de l'heure ne barre pas le titre.
-                            .background(Color.anthracite, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(direct ? 0.18 : 0.07), lineWidth: 1) }.foregroundStyle(.white).accessibilityLabel("\(p.titre), \(p.horaire)")
+                            .background(Color.nuit, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(direct ? 0.18 : 0.07), lineWidth: 1) }.foregroundStyle(.craie).accessibilityLabel("\(p.titre), \(p.horaire)")
                     }.buttonStyle(Enfonce()).offset(x: GuideView.colonne + CGFloat(a) * GuideView.minute)
                 }
             }
-            Button(action: infos) { LogoChaine(poste: poste, largeur: 66, hauteur: 46).frame(width: GuideView.colonne, height: GuideView.ligne).background(Color.anthracite) }.buttonStyle(.plain).accessibilityLabel("Programme de \(poste.nom)")
+            Button(action: infos) { LogoChaine(poste: poste, largeur: 66, hauteur: 46).frame(width: GuideView.colonne, height: GuideView.ligne).background(Color.nuit) }.buttonStyle(.plain).accessibilityLabel("Programme de \(poste.nom)")
                 .visualEffect { c, g in c.offset(x: max(0, -g.frame(in: .scrollView).minX)) }
         }
         .frame(height: GuideView.ligne)

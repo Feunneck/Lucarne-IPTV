@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import Aura
 
@@ -32,6 +33,28 @@ final class FauxServeur: URLProtocol {
 }
 
 final class AuraTests: XCTestCase {
+    /// Le dessin de la lucarne, la police et le contraste des boutons ; les images servent à la relecture.
+    @MainActor func testIdentite() throws {
+        let t = Trace.lire("M10 20H110V70L10 70C10 60 10 30 10 20Z")
+        XCTAssertEqual(t.boundingRect, CGRect(x: 10, y: 20, width: 100, height: 50))
+        XCTAssertNotNil(UIFont(name: Font.nomTitre, size: 20), "La police des titres n'est pas dans l'appli")
+        func lum(_ c: Color) -> Double {
+            var r = CGFloat(0), v = CGFloat(0), b = CGFloat(0); UIColor(c).getRed(&r, green: &v, blue: &b, alpha: nil)
+            let l = [r, v, b].map { Double($0) <= 0.04045 ? Double($0) / 12.92 : pow((Double($0) + 0.055) / 1.055, 2.4) }
+            return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+        }
+        func contraste(_ a: Color, _ b: Color) -> Double { let x = lum(a), y = lum(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+        XCTAssertGreaterThan(contraste(.nuit, .paille), 7); XCTAssertGreaterThan(contraste(.craie, .carte), 7); XCTAssertGreaterThan(contraste(.brume, .carte), 4.5); XCTAssertGreaterThan(contraste(.tomate, .nuit), 4.5)
+        for g in [Int.min, -1, 0, 7, Int.max] { _ = Color.paysage(g); _ = Color.enseigne(g) }
+        try? FileManager.default.createDirectory(atPath: "/tmp/captures", withIntermediateDirectories: true)
+        func rendre(_ nom: String, _ v: some View) throws { let r = ImageRenderer(content: v.environment(\.colorScheme, .dark)); r.scale = 2; try XCTUnwrap(r.uiImage?.pngData()).write(to: URL(fileURLWithPath: "/tmp/captures/\(nom).png")) }
+        for (n, l, r) in [("00-ouverture-debut", 0.0, 0.0), ("00-ouverture-milieu", 1.0, 1.4), ("00-ouverture-fin", 1.0, 3.0)] {
+            try rendre(n, ZStack(alignment: .bottom) { Color.nuit; SceneToit(lumiere: l, rangs: r); Text("lucarne").font(.titre(54)).foregroundStyle(.craie).padding(.bottom, 84) }.frame(width: 440, height: 956))
+        }
+        try rendre("00-paysage", SceneToit().frame(width: 956, height: 440).background(Color.nuit))
+        try rendre("00-sigles", HStack(spacing: 14) { ForEach([15.0, 22, 24, 32, 42, 88], id: \.self) { x in VStack { Sigle(taille: x); Sigle(taille: x, lumiere: 0) } }; Vide(icone: "magnifyingglass", titre: "Rien trouvé", texte: "Essaie un autre mot.").frame(width: 260) }.foregroundStyle(.craie).padding(20).background(Color.nuit))
+    }
+
     func testRelais() async throws {
         let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
         let r = Relais(configuration: c); defer { r.arreter() }
@@ -370,7 +393,7 @@ final class AuraTests: XCTestCase {
             let r = Relais(); defer { r.arreter() }
             let servi = await r.decouper(x, francais: true, ajout: Srt.vtt([Replique(debut: 1, fin: 2, texte: "Ajouté")], decalage: 0.5), hote: "127.0.0.1"), a = try XCTUnwrap(servi)
             let (liste, _) = try await URLSession.shared.data(from: a); let texte = String(decoding: liste, as: UTF8.self)
-            XCTAssertTrue(texte.contains("Ajoutés dans Aura")); XCTAssertFalse(a.absoluteString.contains("dolby"))
+            XCTAssertTrue(texte.contains("Ajoutés dans Lucarne")); XCTAssertFalse(a.absoluteString.contains("dolby"))
             let (v, _) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "sous.vtt")); XCTAssertTrue(String(decoding: v, as: UTF8.self).contains("00:00:01.500 --> 00:00:02.500"))
             let (_, non) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "a9-0.m4s")); XCTAssertEqual((non as? HTTPURLResponse)?.statusCode, 404)
             let p = AVPlayer(url: a), w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)), c = AVPlayerLayer(player: p); c.frame = w.bounds; w.layer.addSublayer(c); w.isHidden = false

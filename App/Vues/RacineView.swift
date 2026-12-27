@@ -67,7 +67,7 @@ struct Pile<C: View>: View {
     var body: some View {
         NavigationStack(path: $chemin) {
             contenu
-                .background { FondAura() }
+                .background { FondLucarne() }
                 .safeAreaInset(edge: .bottom, spacing: 0) { BarreTele() }
                 .navigationDestination(for: Etape.self) { e in
                     Group {
@@ -85,7 +85,7 @@ struct Pile<C: View>: View {
                         case .widgets: WidgetsView()
                         }
                     }
-                    .background { FondAura() }
+                    .background { FondLucarne() }
                     .safeAreaInset(edge: .bottom, spacing: 0) { BarreTele() }
                 }
         }
@@ -120,9 +120,9 @@ struct CarteOeuvre: View {
                 lien
                 HStack(spacing: 4) {
                     if let a = oeuvre.annee { Text(String(a)) }
-                    if let n = oeuvre.note { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) }
+                    if let n = oeuvre.note { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.paille); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) }
                     Text(" ")
-                }.font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).padding(.leading, 3).accessibilityHidden(true)
+                }.font(.caption2.weight(.medium)).foregroundStyle(.craie.opacity(0.6)).lineLimit(1).padding(.leading, 3).accessibilityHidden(true)
             }
         } else { lien }
     }
@@ -156,7 +156,7 @@ struct RangeeOeuvres: View {
                     Text(titre).titreSection().lineLimit(1)
                     Spacer()
                     if let tout {
-                        NavigationLink(value: tout) { Text("Tout voir").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).frame(minHeight: 44) }
+                        NavigationLink(value: tout) { Text("Tout voir").font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44) }
                     }
                 }.padding(.horizontal, 18).frame(minHeight: 30)
                 ScrollView(.horizontal) {
@@ -179,8 +179,8 @@ struct RangeeTop: View {
                         VStack(alignment: .leading, spacing: 6) {
                             CarteOeuvre(oeuvre: o, rayon: "top", largeur: 138)
                             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Text("\(i + 1)").font(.system(size: 26, weight: .black, design: .rounded)).foregroundStyle(LinearGradient.aura)
-                                Text(o.titre).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                                Text("\(i + 1)").font(.titre(26)).foregroundStyle(Color.paille)
+                                Text(o.titre).font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.75)).lineLimit(1)
                             }.frame(width: 138, alignment: .leading)
                         }
                     }

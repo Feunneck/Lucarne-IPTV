@@ -29,9 +29,9 @@ struct FicheView: View {
                 entete
                 actions.padding(.horizontal, 18)
                 if !resume.isEmpty {
-                    Text(resume).font(.body).foregroundStyle(.white.opacity(0.88)).lineLimit(toutLire ? nil : 4).lineSpacing(2).padding(.horizontal, 18)
+                    Text(resume).font(.body).foregroundStyle(.craie.opacity(0.88)).lineLimit(toutLire ? nil : 4).lineSpacing(2).padding(.horizontal, 18)
                         .onTapGesture { withAnimation(.snappy) { toutLire.toggle() } }
-                    if resume.count > 190 { Button(toutLire ? "Réduire" : "Lire la suite") { withAnimation(.snappy) { toutLire.toggle() } }.font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.65)).frame(minHeight: 32).padding(.horizontal, 18).padding(.top, -14) }
+                    if resume.count > 190 { Button(toutLire ? "Réduire" : "Lire la suite") { withAnimation(.snappy) { toutLire.toggle() } }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.65)).frame(minHeight: 32).padding(.horizontal, 18).padding(.top, -14) }
                 }
                 versions
                 equipe
@@ -41,10 +41,10 @@ struct FicheView: View {
             }.padding(.bottom, 32)
         }
         .ignoresSafeArea(edges: .top).scrollIndicators(.hidden)
-        .background { LinearGradient(colors: [teinte, .anthracite, .anthracite], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+        .background { LinearGradient(colors: [teinte, .nuit, .nuit], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
         .navigationBarTitleDisplayMode(.inline)
         // Une fois le titre passé, la barre devient pleine : rien ne se lit plus derrière l'heure.
-        .toolbarBackground(Color.anthracite, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(Color.nuit, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 330 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
         .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.headline).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
@@ -65,7 +65,7 @@ struct FicheView: View {
         let l = magasin.versions(oeuvre)
         if l.count > 1 {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Version").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 18)
+                Text("Version").font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).padding(.horizontal, 18)
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(oeuvre.versions) { v in
@@ -96,17 +96,17 @@ struct FicheView: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 8) {
                     if let l = tmdb?.logo { LogoTitre(image: l, titre: oeuvre.titre) }
-                    else { Text(oeuvre.titre).font(.system(size: 34, weight: .black, design: .rounded)).lineLimit(3).minimumScaleFactor(0.7).accessibilityIdentifier("titre-fiche").shadow(color: .black.opacity(0.4), radius: 8) }
+                    else { Text(oeuvre.titre).font(.titre(34)).lineLimit(3).minimumScaleFactor(0.7).accessibilityIdentifier("titre-fiche").shadow(color: .black.opacity(0.4), radius: 8) }
                     HStack(spacing: 9) {
-                        if let n = tmdb?.note ?? d.note ?? oeuvre.note { HStack(spacing: 3) { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) } }
+                        if let n = tmdb?.note ?? d.note ?? oeuvre.note { HStack(spacing: 3) { Image(systemName: "star.fill").font(.caption).foregroundStyle(.paille); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) } }
                         if let a = d.annee ?? oeuvre.annee { Text(String(a)) }
                         if let t = d.duree { Text(t.dureeLisible) }
                         if oeuvre.estSerie, !d.saisons.isEmpty { Text(d.saisons.count == 1 ? "1 saison" : "\(d.saisons.count) saisons") }
                         if let e = tmdb?.etat, oeuvre.estSerie { Text(e) }
                         if let a = tmdb?.age { Etiquette(texte: a) }
                         if case .film(let f) = oeuvre, let q = f.qualite { Etiquette(texte: q) }
-                    }.font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
-                    if !genre.isEmpty { Text(genre).font(.subheadline).foregroundStyle(.white.opacity(0.65)).lineLimit(1) }
+                    }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.85))
+                    if !genre.isEmpty { Text(genre).font(.subheadline).foregroundStyle(.craie.opacity(0.65)).lineLimit(1) }
                 }.padding(.horizontal, 18)
             }
     }
@@ -137,7 +137,7 @@ struct FicheView: View {
     private func rond(_ icone: String, _ nom: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) { Image(systemName: icone).font(.system(size: 20, weight: .semibold)).contentTransition(.symbolEffect(.replace)).frame(height: 24); Text(nom).font(.caption) }
-                .foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 64).surface(15, .white.opacity(0.07)).contentShape(Rectangle())
+                .foregroundStyle(.craie.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 64).surface(15, .white.opacity(0.07)).contentShape(Rectangle())
         }.buttonStyle(Enfonce())
     }
     private var bandeAnnonce: URL? {
@@ -169,9 +169,9 @@ struct FicheView: View {
         let distribution = tmdb?.distribution.isEmpty == false ? "" : d.distribution.isEmpty ? { if case .serie(let s) = oeuvre { s.distribution } else { "" } }() : d.distribution
         if !distribution.isEmpty || !d.realisation.isEmpty {
             VStack(alignment: .leading, spacing: 5) {
-                if !distribution.isEmpty { Text("Avec ").foregroundStyle(.white.opacity(0.5)) + Text(distribution.split(separator: ",").prefix(5).joined(separator: ",")) }
-                if !d.realisation.isEmpty { Text("De ").foregroundStyle(.white.opacity(0.5)) + Text(d.realisation) }
-            }.font(.footnote).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 18)
+                if !distribution.isEmpty { Text("Avec ").foregroundStyle(.craie.opacity(0.5)) + Text(distribution.split(separator: ",").prefix(5).joined(separator: ",")) }
+                if !d.realisation.isEmpty { Text("De ").foregroundStyle(.craie.opacity(0.5)) + Text(d.realisation) }
+            }.font(.footnote).foregroundStyle(.craie.opacity(0.8)).padding(.horizontal, 18)
         }
     }
     private var voisins: [Oeuvre] {
@@ -193,7 +193,7 @@ struct FicheView: View {
                     Spacer()
                     let l = d.episodes.filter { $0.saison == n && !telechargements.cles.contains(s.cleEpisode($0.saison, $0.numero)) }
                     if !l.isEmpty {
-                        Button { toute = true } label: { Label("Saison", systemImage: "arrow.down.to.line").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.75)).frame(minHeight: 44) }.accessibilityLabel("Télécharger la saison").accessibilityIdentifier("saison-entiere")
+                        Button { toute = true } label: { Label("Saison", systemImage: "arrow.down.to.line").font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.75)).frame(minHeight: 44) }.accessibilityLabel("Télécharger la saison").accessibilityIdentifier("saison-entiere")
                             .confirmationDialog("Télécharger \(l.count > 1 ? "les \(l.count) épisodes" : "l'épisode") de \(n == 0 ? "ces bonus" : "la saison \(n)") ?", isPresented: $toute, titleVisibility: .visible) { Button("Télécharger") { for e in l { telechargements.ajouter(magasin.media(s, e, d.episodes)) } } }
                     }
                 }.padding(.horizontal, 18)
@@ -211,17 +211,17 @@ struct FicheView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 13) {
                     Affiche(image: e.image ?? s.fond, titre: "", graine: e.id, cote: 150, titreVisible: false).frame(width: 134, height: 76)
-                        .overlay { Image(systemName: r?.terminee == true ? "checkmark" : "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(width: 32, height: 32).background(.black.opacity(0.5), in: Circle()) }
+                        .overlay { Image(systemName: r?.terminee == true ? "checkmark" : "play.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.craie).frame(width: 32, height: 32).background(.black.opacity(0.5), in: Circle()) }
                         .overlay(alignment: .bottom) { if let r, !r.terminee { Barre(valeur: r.avancement, hauteur: 3).padding(6) } }
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(e.numero). \(e.titre)").font(.subheadline.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
-                        if let t = e.duree { Text(t.dureeLisible).font(.caption).foregroundStyle(.white.opacity(0.55)) }
+                        if let t = e.duree { Text(t.dureeLisible).font(.caption).foregroundStyle(.craie.opacity(0.55)) }
                     }
                     Spacer(minLength: 0)
                 }
-                if !e.resume.isEmpty { Text(e.resume).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(2).multilineTextAlignment(.leading) }
-            }.foregroundStyle(.white).opacity(r?.terminee == true ? 0.6 : 1).contentShape(Rectangle())
+                if !e.resume.isEmpty { Text(e.resume).font(.footnote).foregroundStyle(.craie.opacity(0.62)).lineLimit(2).multilineTextAlignment(.leading) }
+            }.foregroundStyle(.craie).opacity(r?.terminee == true ? 0.6 : 1).contentShape(Rectangle())
         }
         .buttonStyle(Enfonce()).accessibilityIdentifier("episode-\(e.id)")
         .contextMenu {
@@ -241,7 +241,7 @@ private struct LogoTitre: View {
     let titre: String
     @State private var i: UIImage?
     var body: some View {
-        Group { if let i { Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 250, maxHeight: 96, alignment: .bottomLeading) } else { Text(titre).font(.system(size: 34, weight: .black, design: .rounded)).lineLimit(3) } }
+        Group { if let i { Image(uiImage: i).resizable().scaledToFit().frame(maxWidth: 250, maxHeight: 96, alignment: .bottomLeading) } else { Text(titre).font(.titre(34)).lineLimit(3) } }
             .shadow(color: .black.opacity(0.5), radius: 8).accessibilityElement().accessibilityLabel(titre).accessibilityIdentifier("titre-fiche")
             .task { i = await Images.partage.charger(image, 760) }
     }
@@ -254,8 +254,8 @@ struct PortraitPersonne: View {
             VStack(spacing: 6) {
                 Affiche(image: personne.photo, titre: "", graine: personne.id, cote: 92, titreVisible: false).frame(width: 82, height: 82).clipShape(Circle())
                 Text(personne.nom).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-                Text(personne.role).font(.caption2).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
-            }.frame(width: 90).foregroundStyle(.white)
+                Text(personne.role).font(.caption2).foregroundStyle(.craie.opacity(0.55)).lineLimit(1)
+            }.frame(width: 90).foregroundStyle(.craie)
         }.buttonStyle(Enfonce())
     }
 }
@@ -267,7 +267,7 @@ struct PersonneView: View {
         ScrollView {
             VStack(spacing: 18) {
                 Affiche(image: personne.photo, titre: "", graine: personne.id, cote: 180, titreVisible: false).frame(width: 150, height: 150).clipShape(Circle())
-                Text(personne.nom).font(.system(size: 28, weight: .black, design: .rounded))
+                Text(personne.nom).font(.titre(28))
                 if let l = oeuvres {
                     if l.isEmpty { Vide(icone: "film", titre: "Rien d'autre", texte: "Aucun autre titre dans ton abonnement.") }
                     else { GrilleOeuvres(oeuvres: l, rayon: "personne-\(personne.id)").padding(.horizontal, 14) }

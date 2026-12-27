@@ -94,10 +94,10 @@ struct WidgetTele: Widget {
         } dynamicIsland: { c in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(.top, 4).padding(.horizontal, 8).padding(.bottom, 4) }
-            } compactLeading: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
+            } compactLeading: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color.paille) }
             compactTrailing: { ResteTele(etat: c.state) }
-            minimal: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
-            .keylineTint(.ilotTurquoise)
+            minimal: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color.paille) }
+            .keylineTint(.paille)
         }.supplementalActivityFamilies([.small])
     }
 }
@@ -109,9 +109,9 @@ struct WidgetTelechargement: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { VueActiviteTelechargement(etat: c.state.vue(ancien: c.isStale)).padding(.top, 4).padding(.horizontal, 8).padding(.bottom, 4) }
             } compactLeading: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
-            compactTrailing: { ResteTelechargement(etat: c.state.vue(ancien: c.isStale)).foregroundStyle(c.state.etape == .erreur ? .orange : .ilotTurquoise) }
+            compactTrailing: { ResteTelechargement(etat: c.state.vue(ancien: c.isStale)).foregroundStyle(c.state.etape == .erreur ? .alerte : .paille) }
             minimal: { AnneauTelechargement(etat: c.state.vue(ancien: c.isStale)) }
-            .keylineTint(.ilotTurquoise).widgetURL(URL(string: "aura://telechargements"))
+            .keylineTint(.paille).widgetURL(URL(string: "aura://telechargements"))
         }.supplementalActivityFamilies([.small])
     }
 }
@@ -122,6 +122,6 @@ private struct EcranActivite<A: View, B: View>: View {
     @ViewBuilder let montre: B
     var body: some View {
         Group { if famille == .small { montre.padding(8) } else { iphone.padding(16) } }
-            .activityBackgroundTint(Color(red: 0.05, green: 0.05, blue: 0.08)).activitySystemActionForegroundColor(.white)
+            .activityBackgroundTint(Color.nuit).activitySystemActionForegroundColor(.craie)
     }
 }

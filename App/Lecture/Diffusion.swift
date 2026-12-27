@@ -88,7 +88,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         // Voir BoutonsVolume : le module les prendrait aussi dans les autres applis.
         o.physicalVolumeButtonsWillControlDeviceVolume = false
         o.disableAnalyticsLogging = true
-        // Par défaut, Google coupe la liaison dès qu'on quitte l'appli. Aura reste éveillée pendant une diffusion : la liaison aussi.
+        // Par défaut, Google coupe la liaison dès qu'on quitte l'appli. Lucarne reste éveillée pendant une diffusion : la liaison aussi.
         o.suspendSessionsWhenBackgrounded = false
         GCKCastContext.setSharedInstanceWith(o)
         GCKCastContext.sharedInstance().useDefaultExpandedMediaControls = false
@@ -270,7 +270,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             i.streamType = media.enDirect ? .live : .buffered
             if e.decoupe { i.hlsSegmentFormat = .FMP4; i.hlsVideoSegmentFormat = .FMP4 }
             else if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
-            if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Aura", languageCode: "fr", customData: nil)].compactMap { $0 } }
+            if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Lucarne", languageCode: "fr", customData: nil)].compactMap { $0 } }
             i.metadata = Self.habillage(media)
             let r = GCKMediaLoadRequestDataBuilder()
             r.mediaInformation = i.build()
@@ -389,7 +389,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 affichage = Task { await avant?.value; await Veilleuse.redessiner(silences) { await a.update(c) } }; return
             }
             if case .erreur = etat, let a = activite, var e = montre {
-                e.avis = "Lecture impossible, ouvre Aura"; activite = nil; montre = nil
+                e.avis = "Lecture impossible, ouvre Lucarne"; activite = nil; montre = nil
                 let c = ActivityContent(state: e, staleDate: nil), avant = affichage
                 affichage = Task { await avant?.value; await Veilleuse.redessiner { await a.end(c, dismissalPolicy: .after(.now.addingTimeInterval(300))) } }; return
             }
