@@ -112,7 +112,7 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test7Noir() {
         let app = ouvrir(["-noir"]); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
         onglet(app, "Direct"); app.buttons["chaine-9002"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(24); photo("35-noir")
+        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(24); for _ in 0..<30 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; photo("35-noir")
         app.buttons["Options"].firstMatch.tap(); app.buttons["Infos de lecture"].firstMatch.tap(); sleep(2); photo("36-infos")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'VLC' AND label CONTAINS 'image affichée'")).firstMatch.exists, "VLC n'a pas pris la suite")
     }
@@ -130,7 +130,8 @@ final class ParcoursTests: XCTestCase {
         for n in ["Allow", "Autoriser"] where accueil.buttons[n].exists { accueil.buttons[n].tap(); sleep(1) }
         // Le bouton doit changer dès l'appui, pas seulement la télé.
         let pause = accueil.buttons["Pause"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 8)); pause.tap(); sleep(2); photo("57-verrou-pause"); sleep(6); photo("58-verrou-pause")
+        if !pause.waitForExistence(timeout: 8) { accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.2, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85))) }
+        XCTAssertTrue(pause.waitForExistence(timeout: 12)); pause.tap(); sleep(2); photo("57-verrou-pause"); sleep(6); photo("58-verrou-pause")
         let change = accueil.buttons["Lecture"].firstMatch.waitForExistence(timeout: 8)
         app.activate(); sleep(3); photo("59-retour")
         XCTAssertTrue(change)

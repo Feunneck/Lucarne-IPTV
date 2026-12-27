@@ -59,7 +59,7 @@ struct TelechargementsView: View {
             if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Lucarne dans l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).barrePleine("Téléchargements")
+        .scrollContentBackground(.hidden).interrupteurs().barrePleine("Téléchargements")
     }
     static func taille(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
     private func ligne(_ x: Telecharge) -> some View {

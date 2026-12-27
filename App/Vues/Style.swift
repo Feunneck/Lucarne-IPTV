@@ -13,6 +13,8 @@ extension View {
         overlay { RoundedRectangle(cornerRadius: rayon, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
     }
     /// Titre en petit, et barre pleine dès que le contenu passe dessous.
+    /// Le vert des volets, sur les listes de réglages seulement : posé plus haut, ce style bloquerait les cases des menus.
+    func interrupteurs() -> some View { toggleStyle(SwitchToggleStyle(tint: .volet)) }
     func barrePleine(_ titre: String = "") -> some View { modifier(BarrePleine(titre: titre)) }
     func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)) }
 }

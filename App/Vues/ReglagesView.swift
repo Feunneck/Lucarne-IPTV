@@ -93,7 +93,7 @@ struct ReglagesView: View {
                 Button(magasin.demo ? "Quitter la démonstration" : "Se déconnecter", role: .destructive) { confirmer = true }
             } footer: { Text("Lucarne ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).barrePleine("Réglages")
+        .scrollContentBackground(.hidden).interrupteurs().barrePleine("Réglages")
         .task { await rappels.actualiser() }
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
@@ -132,7 +132,7 @@ struct CategoriesView: View {
             Section { ForEach(l) { c in Toggle(c.nom, isOn: Binding(get: { !magasin.estMasquee(type, c) }, set: { magasin.masquer(type, [c], !$0) })) } }.listRowBackground(Color.carte)
         }
         .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "FR, sport, cinéma…").autocorrectionDisabled()
-        .scrollContentBackground(.hidden).background { FondLucarne() }.barrePleine(titre)
+        .scrollContentBackground(.hidden).background { FondLucarne() }.interrupteurs().barrePleine(titre)
     }
 }
 
@@ -147,7 +147,7 @@ struct RangeesView: View {
             } footer: { Text("Fais glisser pour changer l'ordre.") }.listRowBackground(Color.carte)
             Button("Rétablir l'ordre d'origine") { magasin.ranger(Rangee.lire(nil)) }.listRowBackground(Color.carte)
         }
-        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).barrePleine("Accueil")
+        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).interrupteurs().barrePleine("Accueil")
     }
 }
 
