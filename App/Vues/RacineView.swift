@@ -201,7 +201,7 @@ struct GrilleView: View {
         let v = magasin.vitrine
         let nom = (type == .films ? v.films.first { $0.id == rayon }?.categorie : v.series.first { $0.id == rayon }?.categorie)?.nom ?? ""
         ScrollView { GrilleTriee(type: type, rayon: rayon, prefixe: "grille-", tri: tri, filtre: $filtre).padding(.bottom, 24) }
-            .navigationTitle(nom).barrePleine()
+            .barrePleine(nom)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { MenuTri(type: type, tri: $tri, filtre: $filtre, barre: true) } }
     }
 }
@@ -222,6 +222,6 @@ struct MaListeView: View {
         ScrollView {
             if magasin.oeuvresListe.isEmpty { Vide(icone: "plus.circle", titre: "Ta liste est vide", texte: "Touche « Ma liste » sur un film ou une série pour le retrouver ici.").padding(.top, 60) }
             else { GrilleOeuvres(oeuvres: magasin.oeuvresListe, rayon: "liste").padding(.horizontal, 14).padding(.bottom, 24) }
-        }.navigationTitle("Ma liste").barrePleine()
+        }.barrePleine("Ma liste")
     }
 }

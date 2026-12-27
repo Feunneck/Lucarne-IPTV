@@ -152,7 +152,7 @@ struct Illustration: View {
                 c.fill(disque, with: .color(clair))
                 if g % 3 == 1 {
                     let ombre = Path(ellipseIn: CGRect(x: centre.x - r * 0.55, y: centre.y - r * 1.1, width: 2 * r, height: 2 * r))
-                    c.drawLayer { l in l.clip(to: disque); l.fill(ombre, with: .color(moyen)) }
+                    c.fill(ombre, with: .color(moyen))
                 }
                 for k in 0..<3 {
                     let base = t.height * (0.56 + Double(k) * 0.13), a = t.height * (0.11 - Double(k) * 0.02)

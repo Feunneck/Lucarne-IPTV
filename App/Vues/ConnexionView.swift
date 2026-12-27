@@ -15,7 +15,7 @@ struct ConnexionView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                SceneToit(seuil: 0.66).frame(height: 330).padding(.horizontal, -24).padding(.bottom, -46)
+                SceneToit(seuil: 0.72, plafond: 0.26).frame(height: 360).padding(.horizontal, -24).padding(.bottom, -46)
                 VStack(spacing: 4) {
                     Text("lucarne").font(.titre(46)).accessibilityLabel("Lucarne")
                     Text("Connecte ton abonnement Xtream").foregroundStyle(.secondary)

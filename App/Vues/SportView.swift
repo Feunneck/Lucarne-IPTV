@@ -52,7 +52,7 @@ private struct Blason: View {
     var body: some View {
         Group {
             if let i { Image(uiImage: i).resizable().scaledToFit() }
-            else { Text(nom.prefix(3).uppercased()).font(.system(size: taille * 0.31, weight: .heavy)).frame(width: taille, height: taille).background(Color(hue: Double(nom.unicodeScalars.reduce(0) { $0 &+ Int($1.value) * 37 } % 360) / 360, saturation: 0.5, brightness: 0.5), in: Circle()) }
+            else { Text(nom.prefix(3).uppercased()).font(.system(size: taille * 0.31, weight: .heavy)).frame(width: taille, height: taille).background(Color.enseigne(nom.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }), in: Circle()) }
         }.frame(width: taille, height: taille).accessibilityHidden(true).task(id: image) { if let image { i = await Images.partage.charger(image, 200) } }
     }
 }

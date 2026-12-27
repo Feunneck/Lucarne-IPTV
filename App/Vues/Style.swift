@@ -13,14 +13,17 @@ extension View {
         overlay { RoundedRectangle(cornerRadius: rayon, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
     }
     /// Titre en petit, et barre pleine dès que le contenu passe dessous.
-    func barrePleine() -> some View { modifier(BarrePleine()) }
+    func barrePleine(_ titre: String = "") -> some View { modifier(BarrePleine(titre: titre)) }
     func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)) }
 }
 
 private struct BarrePleine: ViewModifier {
+    let titre: String
     @State private var defile = false
     func body(content: Content) -> some View {
-        content.navigationBarTitleDisplayMode(.inline)
+        content.navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
+            // Une barre au fond imposé ignore la police réglée pour toute l'appli.
+            .toolbar { if !titre.isEmpty { ToolbarItem(placement: .principal) { Text(titre).font(.titre(18)).lineLimit(1).accessibilityAddTraits(.isHeader) } } }
             .toolbarBackground(Color.nuit, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 8 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
     }

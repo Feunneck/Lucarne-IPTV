@@ -129,6 +129,8 @@ struct SceneToit: View, Animatable {
     var queue = 0.0
     /// Hauteur, dans la vue, du bas de la lucarne.
     var seuil = 0.55
+    /// Taille du dessin, en points par unité, au plus.
+    var plafond = 0.62
     var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
         get { .init(lumiere, .init(rangs, queue)) }
         set { lumiere = newValue.first; rangs = newValue.second.first; queue = newValue.second.second }
@@ -136,7 +138,7 @@ struct SceneToit: View, Animatable {
     var body: some View {
         Canvas { c, t in
             // Les trois rangées éclairées tiennent toujours sous la lucarne.
-            let k = min(t.width / 1010, t.height * seuil / 840, 0.62), x = t.width / 2 / k, haut = 796 - t.height * seuil / k
+            let k = min(t.width / 1010, t.height * seuil / 840, plafond), x = t.width / 2 / k, haut = 796 - t.height * seuil / k
             var d = c; d.scaleBy(x: k, y: k); d.translateBy(x: x - 500, y: -haut)
             let l = DessinLucarne(lumiere: lumiere, rangs: rangs, queue: queue)
             l.toit(d, x: (500 - x)...(500 + x), y: haut...(haut + t.height / k)); l.poser(d)

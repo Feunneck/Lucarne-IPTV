@@ -93,9 +93,8 @@ struct ReglagesView: View {
                 Button(magasin.demo ? "Quitter la démonstration" : "Se déconnecter", role: .destructive) { confirmer = true }
             } footer: { Text("Lucarne ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("Réglages").barrePleine()
+        .scrollContentBackground(.hidden).barrePleine("Réglages")
         .task { await rappels.actualiser() }
-        .toggleStyle(SwitchToggleStyle(tint: .volet))
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
             Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
@@ -133,7 +132,7 @@ struct CategoriesView: View {
             Section { ForEach(l) { c in Toggle(c.nom, isOn: Binding(get: { !magasin.estMasquee(type, c) }, set: { magasin.masquer(type, [c], !$0) })) } }.listRowBackground(Color.carte)
         }
         .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "FR, sport, cinéma…").autocorrectionDisabled()
-        .scrollContentBackground(.hidden).background { FondLucarne() }.navigationTitle(titre).barrePleine()
+        .scrollContentBackground(.hidden).background { FondLucarne() }.barrePleine(titre)
     }
 }
 
@@ -148,7 +147,7 @@ struct RangeesView: View {
             } footer: { Text("Fais glisser pour changer l'ordre.") }.listRowBackground(Color.carte)
             Button("Rétablir l'ordre d'origine") { magasin.ranger(Rangee.lire(nil)) }.listRowBackground(Color.carte)
         }
-        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).navigationTitle("Accueil").barrePleine()
+        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).barrePleine("Accueil")
     }
 }
 
@@ -172,7 +171,7 @@ struct ServiceView: View {
             } footer: { if let i = infos, let a = i.connexionsActives, let m = i.connexionsMax, a >= m, m > 0 { Text("Tous tes écrans sont pris : arrête la lecture sur un autre appareil si une chaîne refuse de démarrer.") } }.listRowBackground(Color.carte)
             Button("Vérifier à nouveau") { Task { await verifier() } }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("État du service").barrePleine().task { await verifier() }
+        .scrollContentBackground(.hidden).barrePleine("État du service").task { await verifier() }
     }
     private func ligne(_ n: String, _ ok: Bool?, _ t: String) -> some View {
         LabeledContent { HStack { if ok == nil { ProgressView() } else { Text(t).multilineTextAlignment(.trailing); Image(systemName: ok! ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok! ? .menthe : .alerte) } } } label: { Text(n) }

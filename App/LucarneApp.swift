@@ -59,7 +59,7 @@ struct LucarneApp: App {
                 Button("Tout garder", role: .cancel) {}
             } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
             .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation)
-            .preferredColorScheme(.dark).tint(Color.paille)
+            .preferredColorScheme(.dark).tint(Color.paille).toggleStyle(SwitchToggleStyle(tint: .volet))
             .environment(\.locale, Locale(identifier: "fr_FR"))
             .task {
                 guard !pret else { return }

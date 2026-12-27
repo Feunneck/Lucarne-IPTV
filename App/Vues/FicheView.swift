@@ -46,7 +46,7 @@ struct FicheView: View {
         // Une fois le titre passé, la barre devient pleine : rien ne se lit plus derrière l'heure.
         .toolbarBackground(Color.nuit, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 330 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
-        .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.headline).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
+        .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.titre(18)).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
         .task { await charger() }
         .task(id: Reseau.partage.enLigne) { await enrichir() }

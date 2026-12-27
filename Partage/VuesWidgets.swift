@@ -5,7 +5,7 @@ import WidgetKit
 /// Les widgets tels qu'ils s'affichent, partagés avec la page « Widgets » de l'appli.
 enum TailleWidget { case petit, moyen, grand, ligne }
 
-struct FondWidget: View { var body: some View { Color.nuit } }
+struct FondWidget: View { var body: some View { Color.carte } }
 
 struct ImageWidget: View {
     let nom: String?
@@ -17,7 +17,7 @@ struct ImageWidget: View {
             if ajustee { Image(uiImage: i).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit() }
             else { Color.clear.overlay { Image(uiImage: i).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill() }.clipped() }
         } else {
-            Color.paysage(graine).0
+            Color.paysage(graine).1
                 .overlay(alignment: .bottomLeading) { Text(titre).font(.system(size: 12, weight: .bold)).foregroundStyle(.craie).lineLimit(3).minimumScaleFactor(0.7).padding(7) }
         }
     }
@@ -34,7 +34,7 @@ private struct Titre: View {
     let texte: String
     let icone: String
     var body: some View {
-        HStack(spacing: 6) { Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paille); Text(texte).font(.titre(14.5)); Spacer(minLength: 0); Sigle(taille: 24).padding(.vertical, -4) }.foregroundStyle(.craie)
+        HStack(spacing: 6) { Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paille); Text(texte).font(.titre(14.5)); Spacer(minLength: 0); Sigle(taille: 26).padding(.vertical, -5) }.foregroundStyle(.craie)
     }
 }
 private struct Rien: View {
