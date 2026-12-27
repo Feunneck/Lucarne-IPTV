@@ -278,7 +278,7 @@ struct LecteurView: View {
     private func messageErreur(_ m: String) -> some View {
         VStack(spacing: 10) {
             Text(m).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-            Button("Réessayer") { lecteur.reessayer() }.buttonStyle(.borderedProminent).tint(.paille).foregroundStyle(Color.nuit)
+            BoutonLecture(texte: "Réessayer", icone: "arrow.clockwise") { lecteur.reessayer() }.frame(width: 190)
         }.padding(16).frame(maxWidth: 320).background(Color.carte.opacity(0.95), in: RoundedRectangle(cornerRadius: 18)).zIndex(2)
     }
     private func rond(_ icone: String, _ nom: String, _ t: CGFloat = 40, _ action: @escaping () -> Void) -> some View {

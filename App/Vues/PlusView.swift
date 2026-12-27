@@ -131,7 +131,7 @@ struct EchangeView: View {
             Section {
                 switch reseau.etape {
                 case .envoi(let c, let a):
-                    Label("Sur la TV : Réglages › « Recevoir d'un autre appareil », choisis « Lucarne iPhone », puis tape ce code.", systemImage: "2.circle.fill")
+                    Label("Sur la TV : Réglages › « Recevoir d'un autre appareil », choisis « Aura iPhone », puis tape ce code.", systemImage: "2.circle.fill")
                     Text(c).font(.system(size: 46, weight: .black).monospacedDigit()).kerning(8).frame(maxWidth: .infinity).foregroundStyle(Color.paille)
                     LabeledContent("Adresse, si la TV ne trouve pas l'iPhone", value: a).font(.footnote)
                 case .envoye: Label("La TV a tout reçu. Les deux appareils sont à jour.", systemImage: "checkmark.circle.fill").foregroundStyle(.menthe)

@@ -31,16 +31,20 @@ private struct Jauge: View {
     }
 }
 private struct Titre: View {
+    /// Teinté ou transparent, iOS aplatit les couleurs : le dessin deviendrait une tache.
+    @Environment(\.widgetRenderingMode) private var rendu
     let texte: String
     let icone: String
     var body: some View {
-        HStack(spacing: 6) { Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paille); Text(texte).font(.titre(14.5)); Spacer(minLength: 0); Sigle(taille: 26).padding(.vertical, -5) }.foregroundStyle(.craie)
+        HStack(spacing: 6) { Image(systemName: icone).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.paille); Text(texte).font(.titre(14.5)); Spacer(minLength: 0); if rendu == .fullColor { Sigle(taille: 26).padding(.vertical, -5) } }.foregroundStyle(.craie)
     }
 }
 private struct Rien: View {
+    var ligne = false
+    @Environment(\.widgetRenderingMode) private var rendu
     let texte: String
     var body: some View {
-        VStack(spacing: 6) { Sigle(taille: 44, lumiere: 0); Text(texte).font(.caption).multilineTextAlignment(.center).foregroundStyle(.craie.opacity(0.7)) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 6) { if !ligne, rendu == .fullColor { Sigle(taille: 44, lumiere: 0) }; Text(texte).font(.caption).multilineTextAlignment(.center).foregroundStyle(.craie.opacity(0.7)) }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 private func lien(_ s: String) -> URL { URL(string: s) ?? URL(string: "aura://accueil")! }
@@ -87,7 +91,7 @@ struct VueReprendre: View {
     let cartes: [ContenuWidgets.Carte]
     let taille: TailleWidget
     var body: some View {
-        if cartes.isEmpty { Rien(texte: taille == .ligne ? "Rien à reprendre" : "Ce que tu commences dans Lucarne apparaîtra ici.").padding(taille == .ligne ? 0 : 12) }
+        if cartes.isEmpty { Rien(ligne: taille == .ligne, texte: taille == .ligne ? "Rien à reprendre" : "Ce que tu commences dans Lucarne apparaîtra ici.").padding(taille == .ligne ? 0 : 12) }
         else {
             switch taille {
             case .ligne:
@@ -135,7 +139,7 @@ struct VueDirect: View {
     let taille: TailleWidget
     let date: Date
     var body: some View {
-        if chaines.isEmpty { Rien(texte: "Ajoute des chaînes favorites dans Lucarne.").padding(taille == .ligne ? 0 : 12) }
+        if chaines.isEmpty { Rien(ligne: taille == .ligne, texte: "Ajoute des chaînes favorites dans Lucarne.").padding(taille == .ligne ? 0 : 12) }
         else {
             switch taille {
             case .ligne:

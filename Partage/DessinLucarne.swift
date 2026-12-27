@@ -36,6 +36,7 @@ struct DessinLucarne {
     var queue = 0.0
     /// Pour les toutes petites tailles : moins de traits, plus épais.
     var simple = false
+    var avecQueue = true
 
     private static let encre = Color(red: 12 / 255, green: 22 / 255, blue: 19 / 255)
     private static let socle = Trace.lire("M484 104H516L526 140H474Z"), eclat = Trace.lire("M486 84C486 77 491 72 498 72")
@@ -77,10 +78,11 @@ struct DessinLucarne {
         let k = simple ? 1.18 : 1.0
         h.translateBy(x: (simple ? 622 : 628) - 1156 * k, y: 690 - 1301 * k); h.scaleBy(x: k, y: k)
         h.fill(Self.chat, with: .color(Self.encre))
-        if !simple {
+        if !simple, avecQueue { trainer(c) }
+    }
+    func trainer(_ c: GraphicsContext) {
             var q = c; q.translateBy(x: 695, y: 668); q.rotate(by: .degrees(queue)); q.translateBy(x: -695, y: -668)
             q.stroke(Self.traine, with: .color(Self.encre), style: .init(lineWidth: 18, lineCap: .round, lineJoin: .round))
-        }
     }
     /// Le toit, rangée par rangée, dans le repère de l'icône : le bas de la lucarne est à 796.
     func toit(_ c: GraphicsContext, x: ClosedRange<Double>, y: ClosedRange<Double>) {
@@ -105,7 +107,7 @@ struct DessinLucarne {
         }
     }
     /// La lucarne posée sur le toit, comme dans l'icône.
-    func poser(_ c: GraphicsContext) { var l = c; l.translateBy(x: 500, y: 796); l.scaleBy(x: 1.1, y: 1.1); l.translateBy(x: -500, y: -752); dessiner(l) }
+    static func place(_ c: GraphicsContext) -> GraphicsContext { var l = c; l.translateBy(x: 500, y: 796); l.scaleBy(x: 1.1, y: 1.1); l.translateBy(x: -500, y: -752); return l }
 }
 
 /// La lucarne seule : en-tête, widgets, attente.
@@ -122,8 +124,8 @@ struct Sigle: View, Animatable {
         }.frame(width: taille, height: taille).accessibilityHidden(true)
     }
 }
-/// Le toit et sa lucarne, sur toute la largeur.
-struct SceneToit: View, Animatable {
+/// Le toit et sa lucarne, sur toute la largeur. La queue du chat a sa propre feuille : quand elle bouge, le toit n'est pas redessiné.
+struct SceneToit: View {
     var lumiere = 1.0
     var rangs = 3.0
     var queue = 0.0
@@ -131,19 +133,38 @@ struct SceneToit: View, Animatable {
     var seuil = 0.55
     /// Taille du dessin, en points par unité, au plus.
     var plafond = 0.62
-    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
-        get { .init(lumiere, .init(rangs, queue)) }
-        set { lumiere = newValue.first; rangs = newValue.second.first; queue = newValue.second.second }
+    var body: some View {
+        ZStack { Toit(lumiere: lumiere, rangs: rangs, seuil: seuil, plafond: plafond); Traine(queue: queue, seuil: seuil, plafond: plafond) }
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: min(0.97, seuil + 0.13)), .init(color: .clear, location: min(1, seuil + 0.27))], startPoint: .top, endPoint: .bottom) }
+            .accessibilityHidden(true)
     }
+    /// Les trois rangées éclairées tiennent toujours sous la lucarne.
+    fileprivate static func repere(_ c: GraphicsContext, _ t: CGSize, _ seuil: Double, _ plafond: Double) -> (GraphicsContext, ClosedRange<Double>, ClosedRange<Double>) {
+        let k = min(t.width / 1010, t.height * seuil / 840, plafond), x = t.width / 2 / k, haut = 796 - t.height * seuil / k
+        var d = c; d.scaleBy(x: k, y: k); d.translateBy(x: x - 500, y: -haut)
+        return (d, (500 - x)...(500 + x), haut...(haut + t.height / k))
+    }
+}
+private struct Toit: View, Animatable {
+    var lumiere: Double, rangs: Double
+    let seuil: Double, plafond: Double
+    var animatableData: AnimatablePair<Double, Double> { get { .init(lumiere, rangs) } set { lumiere = newValue.first; rangs = newValue.second } }
     var body: some View {
         Canvas { c, t in
-            // Les trois rangées éclairées tiennent toujours sous la lucarne.
-            let k = min(t.width / 1010, t.height * seuil / 840, plafond), x = t.width / 2 / k, haut = 796 - t.height * seuil / k
-            var d = c; d.scaleBy(x: k, y: k); d.translateBy(x: x - 500, y: -haut)
-            let l = DessinLucarne(lumiere: lumiere, rangs: rangs, queue: queue)
-            l.toit(d, x: (500 - x)...(500 + x), y: haut...(haut + t.height / k)); l.poser(d)
+            guard t.width > 1, t.height > 1 else { return }
+            let (d, x, y) = SceneToit.repere(c, t, seuil, plafond), l = DessinLucarne(lumiere: lumiere, rangs: rangs, avecQueue: false)
+            l.toit(d, x: x, y: y); l.dessiner(DessinLucarne.place(d))
         }
-        .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: min(0.97, seuil + 0.13)), .init(color: .clear, location: min(1, seuil + 0.27))], startPoint: .top, endPoint: .bottom) }
-        .accessibilityHidden(true)
+    }
+}
+private struct Traine: View, Animatable {
+    var queue: Double
+    let seuil: Double, plafond: Double
+    var animatableData: Double { get { queue } set { queue = newValue } }
+    var body: some View {
+        Canvas { c, t in
+            guard t.width > 1, t.height > 1 else { return }
+            DessinLucarne(queue: queue).trainer(DessinLucarne.place(SceneToit.repere(c, t, seuil, plafond).0))
+        }
     }
 }
