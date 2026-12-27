@@ -3,7 +3,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-@main struct AuraWidgets: WidgetBundle {
+@main struct LucarneWidgets: WidgetBundle {
     var body: some Widget { WidgetNouveautes(); WidgetReprendre(); WidgetDirect(); WidgetTele(); WidgetTelechargement() }
 }
 private extension WidgetFamily {

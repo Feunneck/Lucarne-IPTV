@@ -4,14 +4,14 @@ import Foundation
 enum DecodeurSon {
     /// `instants` : premier échantillon de chaque paquet, à 48 kHz. Rend l'instant du premier échantillon obtenu et les échantillons, gauche et droite alternés.
     static func stereo(_ p: Matroska.Piste, _ paquets: [(Data, Int64?)]) -> (debut: Int64, sons: [Float])? {
-        let s = p.prive.withUnsafeBytes { aura_son_ouvrir(p.codec, Int32(p.frequence), Int32(p.canaux), $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count)) }
+        let s = p.prive.withUnsafeBytes { lucarne_son_ouvrir(p.codec, Int32(p.frequence), Int32(p.canaux), $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count)) }
         guard let s else { return nil }
-        defer { aura_son_fermer(s) }
+        defer { lucarne_son_fermer(s) }
         var debut: Int64?, l: [Float] = []
         l.reserveCapacity(48_000 * 2 * 12)
         for (d, t) in paquets {
             var sortie: UnsafePointer<Float>?
-            let n = Int(d.withUnsafeBytes { aura_son_decoder(s, $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count), &sortie) })
+            let n = Int(d.withUnsafeBytes { lucarne_son_decoder(s, $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count), &sortie) })
             guard n > 0, let sortie else { continue }
             if let debut, let t {
                 // Les heures du MKV sont arrondies : seul un vrai trou est comblé par du silence.

@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import XCTest
-@testable import Aura
+@testable import Lucarne
 
 /// Un faux fournisseur, pour vérifier le relais de bout en bout sans réseau.
 final class FauxServeur: URLProtocol {
@@ -32,7 +32,7 @@ final class FauxServeur: URLProtocol {
     override func stopLoading() {}
 }
 
-final class AuraTests: XCTestCase {
+final class LucarneTests: XCTestCase {
     /// Le dessin de la lucarne, la police et le contraste des boutons ; les images servent à la relecture.
     @MainActor func testIdentite() throws {
         let t = Trace.lire("M10 20H110V70L10 70C10 60 10 30 10 20Z")
@@ -417,7 +417,7 @@ final class AuraTests: XCTestCase {
         XCTAssertEqual(plan.map(\.decoupe), [true, false])
     }
     @MainActor func testBoutonsVolume() {
-        XCTAssertTrue(BoutonsVolume.pourLaTele(actif: true, verrouille: false, autreSon: true), "Aura à l'écran")
+        XCTAssertTrue(BoutonsVolume.pourLaTele(actif: true, verrouille: false, autreSon: true), "Lucarne à l'écran")
         XCTAssertFalse(BoutonsVolume.pourLaTele(actif: false, verrouille: false, autreSon: false), "une autre appli garde ses boutons")
         XCTAssertTrue(BoutonsVolume.pourLaTele(actif: false, verrouille: true, autreSon: false)); XCTAssertFalse(BoutonsVolume.pourLaTele(actif: false, verrouille: true, autreSon: true))
     }
@@ -450,7 +450,7 @@ final class AuraTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: bon.get(), encoding: .utf8), "<tv></tv>")
         let refus = await Magasin.chargerGrille(URL(string: "http://faux.test/refus.php")!, c) { _ in }
         guard case .failure(let e) = refus else { return XCTFail("Un refus passe pour une réussite") }
-        XCTAssertEqual(e as? ErreurAura, .serveur(403))
+        XCTAssertEqual(e as? ErreurLucarne, .serveur(403))
         // Arrêter rend la main tout de suite.
         let t = Task { await Magasin.chargerGrille(URL(string: "http://10.255.255.1/xmltv.php")!, .ephemeral) { _ in } }
         try await Task.sleep(for: .milliseconds(300)); t.cancel()

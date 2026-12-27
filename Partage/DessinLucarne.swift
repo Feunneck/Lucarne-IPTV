@@ -27,7 +27,7 @@ enum Trace {
 }
 
 /// La lucarne, dessinée dans un carré de 1000 unités. Mêmes tracés que l'icône.
-struct Lucarne {
+struct DessinLucarne {
     /// Lumière de la fenêtre, de 0 à 1.
     var lumiere = 1.0
     /// Rangées d'ardoises éclairées, de 0 à 3.
@@ -118,7 +118,7 @@ struct Sigle: View, Animatable {
             let simple = taille < 28, cadre = simple ? CGRect(x: 150, y: 80, width: 700, height: 660) : CGRect(x: 140, y: 40, width: 720, height: 750)
             let k = min(t.width / cadre.width, t.height / cadre.height)
             var d = c; d.translateBy(x: (t.width - cadre.width * k) / 2 - cadre.minX * k, y: (t.height - cadre.height * k) / 2 - cadre.minY * k); d.scaleBy(x: k, y: k)
-            Lucarne(lumiere: lumiere, simple: simple).dessiner(d)
+            DessinLucarne(lumiere: lumiere, simple: simple).dessiner(d)
         }.frame(width: taille, height: taille).accessibilityHidden(true)
     }
 }
@@ -138,7 +138,7 @@ struct SceneToit: View, Animatable {
             // Les trois rangées éclairées tiennent toujours sous la lucarne.
             let k = min(t.width / 1010, t.height * seuil / 840, 0.62), x = t.width / 2 / k, haut = 796 - t.height * seuil / k
             var d = c; d.scaleBy(x: k, y: k); d.translateBy(x: x - 500, y: -haut)
-            let l = Lucarne(lumiere: lumiere, rangs: rangs, queue: queue)
+            let l = DessinLucarne(lumiere: lumiere, rangs: rangs, queue: queue)
             l.toit(d, x: (500 - x)...(500 + x), y: haut...(haut + t.height / k)); l.poser(d)
         }
         .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: min(0.97, seuil + 0.13)), .init(color: .clear, location: min(1, seuil + 0.27))], startPoint: .top, endPoint: .bottom) }

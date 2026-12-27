@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/logo.png" width="112" alt="">
+  <img src="docs/logo.png" width="128" alt="La fenêtre allumée d'une lucarne, un chat assis sur le rebord">
 </p>
 
-<h1 align="center">Aura</h1>
+<h1 align="center">Lucarne</h1>
 
 <p align="center">Lecteur IPTV pour iPhone, compatible Xtream Codes.</p>
 
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Feunneck/aura-ios/raw/resultats/Aura.ipa">Télécharger l'IPA</a> ·
+  <a href="https://github.com/Feunneck/aura-ios/raw/resultats/Lucarne.ipa">Télécharger l'IPA</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#compiler">Compiler</a> ·
   <a href="https://github.com/Feunneck/aura-ios/issues">Signaler un bug</a>
@@ -25,7 +25,7 @@
 </p>
 
 > [!NOTE]
-> Aura est un lecteur. Il n'y a ni chaîne, ni playlist, ni abonnement dedans : il faut le tien.
+> Lucarne est un lecteur. Il n'y a ni chaîne, ni playlist, ni abonnement dedans : il faut le tien.
 
 ## Fonctionnalités
 
@@ -59,7 +59,7 @@ Les captures viennent du mode démo, avec des titres et des chaînes inventés.
 
 iOS 18 minimum. L'appli n'est pas sur l'App Store, elle s'installe avec [AltStore](https://altstore.io) :
 
-1. Télécharge [Aura.ipa](https://github.com/Feunneck/aura-ios/raw/resultats/Aura.ipa).
+1. Télécharge [Lucarne.ipa](https://github.com/Feunneck/aura-ios/raw/resultats/Lucarne.ipa).
 2. Dans AltStore, va dans *My Apps*, touche *+* et ouvre le fichier.
 3. Choisis *Keep App Extensions* si AltStore pose la question. Sans ça, pas de widgets.
 
@@ -69,6 +69,8 @@ Pas d'abonnement sous la main ? L'écran de connexion a un mode démo.
 
 ## Compiler
 
+Lucarne s'appelait Aura jusqu'à la version 0.9. L'identifiant technique (`io.aura.lecteur`) n'a pas changé : la mise à jour s'installe par-dessus et garde tout.
+
 Il faut un Mac avec Xcode et [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
@@ -77,7 +79,7 @@ cd aura-ios
 # décompresser MobileVLCKit.xcframework dans Vendor/ (lien dans .github/workflows/compiler.yml)
 Decodeur/ffmpeg.sh
 xcodegen generate
-open Aura.xcodeproj
+open Lucarne.xcodeproj
 ```
 
 Sans Mac, fais un fork et active les Actions dessus : GitHub compile l'appli à chaque push et dépose l'IPA sur la branche `resultats`.
@@ -96,6 +98,6 @@ Deux limites à connaître :
 
 ## Crédits
 
-[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB.
+[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB. Titres composés en [Young Serif](https://github.com/noirblancrouge/YoungSerif) (licence OFL).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

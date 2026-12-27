@@ -1,5 +1,5 @@
 import XCTest
-@testable import Aura
+@testable import Lucarne
 
 /// Tout ce qui ne dépend pas de l'iPhone : lecture du serveur, regroupement, recherche, adresses.
 final class ModeleTests: XCTestCase {
@@ -106,8 +106,8 @@ final class ModeleTests: XCTestCase {
     func testInfos() throws {
         let i = try Lecture.infos(json(#"{"user_info":{"auth":1,"status":"Active","exp_date":"1800000000","max_connections":"1","active_cons":0,"allowed_output_formats":["m3u8","ts"]}}"#))
         XCTAssertEqual(i.connexionsMax, 1); XCTAssertEqual(i.expiration, Date(timeIntervalSince1970: 1_800_000_000)); XCTAssertEqual(i.formats, ["m3u8", "ts"])
-        XCTAssertThrowsError(try Lecture.infos(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurAura, .identifiants) }
-        XCTAssertThrowsError(try Lecture.infos(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurAura, .compteInactif("Expired")) }
+        XCTAssertThrowsError(try Lecture.infos(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .identifiants) }
+        XCTAssertThrowsError(try Lecture.infos(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .compteInactif("Expired")) }
     }
     func testGuide() {
         let t = Data("Journal de l'été".utf8).base64EncodedString()
@@ -166,8 +166,8 @@ final class ModeleTests: XCTestCase {
         for (h, oui) in [("192.168.1.20", true), ("10.0.0.4", true), ("172.20.1.1", true), ("127.0.0.1", true), ("::1", true), ("fe80::1%en0", true), ("::ffff:192.168.0.3", true), ("8.8.8.8", false), ("172.32.0.1", false), ("100.64.0.2", false), ("2a01:cb00::1", false), ("192.168.1", false), ("", false)] { XCTAssertEqual(Voisinage.admet(h), oui, h) }
     }
     func testCompteEtPersonnes() throws {
-        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurAura, .identifiants) }
-        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurAura, .compteInactif("Expired")); XCTAssertTrue($0.localizedDescription.contains("terme")) }
+        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .identifiants) }
+        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .compteInactif("Expired")); XCTAssertTrue($0.localizedDescription.contains("terme")) }
         let f = Tmdb.fiche(json(#"{"recommendations":{"results":[{"id":7},{"id":7},{"id":9,"media_type":"tv"}]}}"#), serie: true); XCTAssertEqual(f.proches, [Tmdb.Ref(serie: true, id: 7), Tmdb.Ref(serie: true, id: 9)])
         let p = Tmdb.personnes(json(#"{"results":[{"id":1,"name":"Une Actrice","profile_path":"/a.jpg","known_for":[{"title":"Le Film"}]},{"id":2,"name":"Sans photo"}]}"#)); XCTAssertEqual(p.map(\.nom), ["Une Actrice"]); XCTAssertEqual(p[0].role, "Le Film")
     }

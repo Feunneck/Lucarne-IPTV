@@ -31,7 +31,7 @@ final class Delegue: NSObject, UIApplicationDelegate, UNUserNotificationCenterDe
 }
 
 @main
-struct AuraApp: App {
+struct LucarneApp: App {
     @UIApplicationDelegateAdaptor(Delegue.self) private var delegue
     @State private var magasin = Magasin()
     @State private var lecteur = Lecteur()

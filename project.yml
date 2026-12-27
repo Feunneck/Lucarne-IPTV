@@ -1,4 +1,4 @@
-name: Aura
+name: Lucarne
 options:
   bundleIdPrefix: io.aura
   deploymentTarget: {iOS: "18.0"}
@@ -12,22 +12,22 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
-  Aura:
+  Lucarne:
     type: application
     platform: iOS
     sources: [App, Partage, {path: Decodeur, excludes: ["*.sh", "*.c"]}]
     dependencies:
       - {package: GoogleCast, product: GoogleCastDynamic}
       - {framework: Vendor/MobileVLCKit.xcframework, embed: true}
-      - {framework: Vendor/SonAura.xcframework, embed: false}
-      - {target: AuraWidgets, embed: true}
+      - {framework: Vendor/SonLucarne.xcframework, embed: false}
+      - {target: LucarneWidgets, embed: true}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.aura.lecteur
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CODE_SIGN_ENTITLEMENTS: Aura.entitlements
-        SWIFT_OBJC_BRIDGING_HEADER: Decodeur/Aura-Bridging.h
+        CODE_SIGN_ENTITLEMENTS: Lucarne.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Decodeur/Lucarne-Bridging.h
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     info:
       path: App/Info.plist
@@ -50,14 +50,14 @@ targets:
         NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et échanger tes favoris avec Aura TV.
         NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp]
         NSFaceIDUsageDescription: Pour afficher les catégories adultes.
-  AuraWidgets:
+  LucarneWidgets:
     type: app-extension
     platform: iOS
     sources: [Widgets, Partage, App/Polices]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.aura.lecteur.widgets
-        CODE_SIGN_ENTITLEMENTS: Aura.entitlements
+        CODE_SIGN_ENTITLEMENTS: Lucarne.entitlements
         SKIP_INSTALL: YES
     info:
       path: Widgets/Info.plist
@@ -68,19 +68,19 @@ targets:
         CFBundleDevelopmentRegion: fr
         UIAppFonts: [YoungSerif-Regular.ttf]
         NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
-  AuraTests:
+  LucarneTests:
     type: bundle.unit-test
     platform: iOS
     sources: [Tests]
-    dependencies: [{target: Aura}]
+    dependencies: [{target: Lucarne}]
     settings: {base: {GENERATE_INFOPLIST_FILE: YES}}
-  AuraUITests:
+  LucarneUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
-    dependencies: [{target: Aura}]
+    dependencies: [{target: Lucarne}]
     settings: {base: {GENERATE_INFOPLIST_FILE: YES}}
 schemes:
-  Aura:
-    build: {targets: {Aura: all, AuraTests: [test], AuraUITests: [test]}}
-    test: {targets: [AuraTests, AuraUITests]}
+  Lucarne:
+    build: {targets: {Lucarne: all, LucarneTests: [test], LucarneUITests: [test]}}
+    test: {targets: [LucarneTests, LucarneUITests]}

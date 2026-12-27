@@ -1,4 +1,4 @@
-#include "aura_son.h"
+#include "lucarne_son.h"
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/log.h>
@@ -7,7 +7,7 @@
 #include <libswresample/swresample.h>
 #include <string.h>
 
-struct AuraSon {
+struct LucarneSon {
     AVCodecContext *c;
     SwrContext *r;
     AVFrame *f;
@@ -25,24 +25,24 @@ static enum AVCodecID trouver(const char *n) {
     for (size_t i = 0; i < sizeof l / sizeof *l; i++) if (!strncmp(n, l[i].nom, strlen(l[i].nom))) return l[i].id;
     return AV_CODEC_ID_NONE;
 }
-int aura_son_connu(const char *n) { enum AVCodecID i = trouver(n); return i != AV_CODEC_ID_NONE && avcodec_find_decoder(i) != NULL; }
+int lucarne_son_connu(const char *n) { enum AVCodecID i = trouver(n); return i != AV_CODEC_ID_NONE && avcodec_find_decoder(i) != NULL; }
 
-AuraSon *aura_son_ouvrir(const char *codec, int frequence, int canaux, const uint8_t *prive, int taille) {
+LucarneSon *lucarne_son_ouvrir(const char *codec, int frequence, int canaux, const uint8_t *prive, int taille) {
     av_log_set_level(AV_LOG_QUIET);
     const AVCodec *d = avcodec_find_decoder(trouver(codec));
     if (!d) return NULL;
-    AuraSon *s = av_mallocz(sizeof *s);
+    LucarneSon *s = av_mallocz(sizeof *s);
     if (!s) return NULL;
     s->c = avcodec_alloc_context3(d); s->f = av_frame_alloc(); s->p = av_packet_alloc();
-    if (!s->c || !s->f || !s->p) { aura_son_fermer(s); return NULL; }
+    if (!s->c || !s->f || !s->p) { lucarne_son_fermer(s); return NULL; }
     s->c->sample_rate = frequence; s->c->thread_count = 1;
     av_channel_layout_default(&s->c->ch_layout, canaux);
     if (taille > 0 && taille < 1 << 20 && (s->c->extradata = av_mallocz(taille + AV_INPUT_BUFFER_PADDING_SIZE))) { memcpy(s->c->extradata, prive, taille); s->c->extradata_size = taille; }
-    if (avcodec_open2(s->c, d, NULL) < 0) { aura_son_fermer(s); return NULL; }
+    if (avcodec_open2(s->c, d, NULL) < 0) { lucarne_son_fermer(s); return NULL; }
     return s;
 }
 
-static int regler(AuraSon *s) {
+static int regler(LucarneSon *s) {
     AVFrame *f = s->f;
     if (s->r && s->frequence == f->sample_rate && s->format == f->format && !av_channel_layout_compare(&s->plan, &f->ch_layout)) return 0;
     swr_free(&s->r);
@@ -60,7 +60,7 @@ static int regler(AuraSon *s) {
     return av_channel_layout_copy(&s->plan, &f->ch_layout);
 }
 
-int aura_son_decoder(AuraSon *s, const uint8_t *paquet, int taille, const float **sortie) {
+int lucarne_son_decoder(LucarneSon *s, const uint8_t *paquet, int taille, const float **sortie) {
     if (taille <= 0 || av_new_packet(s->p, taille) < 0) return -1;
     memcpy(s->p->data, paquet, taille);
     int e = avcodec_send_packet(s->c, s->p), n = 0;
@@ -84,13 +84,13 @@ int aura_son_decoder(AuraSon *s, const uint8_t *paquet, int taille, const float 
     return e == AVERROR(EAGAIN) || e == AVERROR_EOF ? n : (n ? n : -1);
 }
 
-void aura_son_fermer(AuraSon *s) {
+void lucarne_son_fermer(LucarneSon *s) {
     if (!s) return;
     avcodec_free_context(&s->c); swr_free(&s->r); av_frame_free(&s->f); av_packet_free(&s->p); av_channel_layout_uninit(&s->plan);
     av_free(s->tampon); av_free(s);
 }
 
-int aura_aac_encoder(const float *sons, int images, uint8_t *sortie, int place, int *tailles) {
+int lucarne_aac_encoder(const float *sons, int images, uint8_t *sortie, int place, int *tailles) {
     av_log_set_level(AV_LOG_QUIET);
     const AVCodec *d = avcodec_find_encoder(AV_CODEC_ID_AAC);
     AVCodecContext *c = d ? avcodec_alloc_context3(d) : NULL;

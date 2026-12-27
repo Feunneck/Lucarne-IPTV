@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-enum ErreurAura: LocalizedError, Equatable {
+enum ErreurLucarne: LocalizedError, Equatable {
     case identifiants, compteInactif(String), serveur(Int), reponse, reseau(String)
 
     var errorDescription: String? {
@@ -85,11 +85,11 @@ struct SourceXtream: Source {
         do { (donnees, reponse) = try await Self.session.data(from: adresse(action, plus)) }
         catch is CancellationError { throw CancellationError() }
         catch let e as URLError where e.code == .cancelled { throw CancellationError() }
-        catch { throw ErreurAura.reseau(error.localizedDescription) }
+        catch { throw ErreurLucarne.reseau(error.localizedDescription) }
         let code = (reponse as? HTTPURLResponse)?.statusCode ?? 200
-        if code == 401 || code == 403 { throw ErreurAura.identifiants }
-        guard (200..<300).contains(code) else { throw ErreurAura.serveur(code) }
-        guard let json = try? JSONSerialization.jsonObject(with: donnees, options: .fragmentsAllowed) else { throw ErreurAura.reponse }
+        if code == 401 || code == 403 { throw ErreurLucarne.identifiants }
+        guard (200..<300).contains(code) else { throw ErreurLucarne.serveur(code) }
+        guard let json = try? JSONSerialization.jsonObject(with: donnees, options: .fragmentsAllowed) else { throw ErreurLucarne.reponse }
         return json
     }
 
@@ -152,9 +152,9 @@ enum Lecture {
     static func annee(_ v: Any?) -> Int? { texte(v).flatMap { Int($0.prefix(4)) }.flatMap { (1900...2100).contains($0) ? $0 : nil } }
 
     static func infos(_ json: Any) throws -> InfosCompte {
-        guard let racine = json as? [String: Any], let u = racine["user_info"] as? [String: Any] else { throw ErreurAura.reponse }
-        guard entier(u["auth"]) != 0 else { throw ErreurAura.identifiants }
-        if let etat = texte(u["status"]), etat.lowercased() != "active" { throw ErreurAura.compteInactif(etat) }
+        guard let racine = json as? [String: Any], let u = racine["user_info"] as? [String: Any] else { throw ErreurLucarne.reponse }
+        guard entier(u["auth"]) != 0 else { throw ErreurLucarne.identifiants }
+        if let etat = texte(u["status"]), etat.lowercased() != "active" { throw ErreurLucarne.compteInactif(etat) }
         return InfosCompte(expiration: entier(u["exp_date"]).flatMap { $0 <= 0 ? nil : Date(timeIntervalSince1970: Double($0)) },
                            connexionsMax: entier(u["max_connections"]), connexionsActives: entier(u["active_cons"]),
                            formats: (u["allowed_output_formats"] as? [Any])?.compactMap { texte($0)?.lowercased() } ?? [],
@@ -165,7 +165,7 @@ enum Lecture {
         if let d = json as? [String: Any], d["user_info"] == nil { return d.values.compactMap { $0 as? [String: Any] } }
         // Un compte refusé ou terminé répond par sa fiche au lieu de la liste : on dit laquelle des deux.
         _ = try infos(json)
-        throw ErreurAura.reponse
+        throw ErreurLucarne.reponse
     }
     static func categories(_ json: Any) throws -> [Categorie] {
         let l = try liste(json)

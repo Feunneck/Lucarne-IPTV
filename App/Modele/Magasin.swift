@@ -154,7 +154,7 @@ final class Magasin {
             let i = try await source.infos()
             guard compte == abonnement else { return }
             infos = i; if compteEnPanne { compteEnPanne = false; erreur = nil }
-        } catch let e as ErreurAura {
+        } catch let e as ErreurLucarne {
             switch e { case .compteInactif, .identifiants: if compte == abonnement { compteEnPanne = true; erreur = e.localizedDescription }; default: break }
         } catch {}
     }
@@ -204,7 +204,7 @@ final class Magasin {
     func occupation() async -> (texte: String, sur: Bool)? {
         guard !demo, let source else { return nil }
         do { return Self.occupation(try await source.infos()).map { ($0, false) } }
-        catch let e as ErreurAura { if case .compteInactif = e { return (e.localizedDescription, true) }; return e == .identifiants ? (e.localizedDescription, true) : nil }
+        catch let e as ErreurLucarne { if case .compteInactif = e { return (e.localizedDescription, true) }; return e == .identifiants ? (e.localizedDescription, true) : nil }
         catch { return nil }
     }
     nonisolated static func occupation(_ i: InfosCompte) -> String? {
@@ -469,9 +469,9 @@ final class Magasin {
             await withCheckedContinuation { suite in
                 let t = s.downloadTask(with: u) { f, r, e in
                     suivi.finir()
-                    if let e { suite.resume(returning: .failure(ErreurAura.reseau(e.localizedDescription))); return }
+                    if let e { suite.resume(returning: .failure(ErreurLucarne.reseau(e.localizedDescription))); return }
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 200
-                    guard code == 200, let f else { suite.resume(returning: .failure(ErreurAura.serveur(code))); return }
+                    guard code == 200, let f else { suite.resume(returning: .failure(ErreurLucarne.serveur(code))); return }
                     // Le fichier provisoire disparaît dès la fin de cet appel.
                     let garde = URL.temporaryDirectory.appending(path: "grille-\(UUID().uuidString).xml")
                     do { try FileManager.default.moveItem(at: f, to: garde); suite.resume(returning: .success(garde)) } catch { suite.resume(returning: .failure(error)) }

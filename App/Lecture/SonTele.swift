@@ -15,7 +15,7 @@ enum SonTele {
             mix[2 * i] = max(-1, min(1, sons[j])); mix[2 * i + 1] = max(-1, min(1, sons[j + 1]))
         }
         var octets = [UInt8](repeating: 0, count: images * 1536), tailles = [Int32](repeating: 0, count: images)
-        let faites = Int(aura_aac_encoder(mix, Int32(images), &octets, Int32(octets.count), &tailles))
+        let faites = Int(lucarne_aac_encoder(mix, Int32(images), &octets, Int32(octets.count), &tailles))
         guard faites >= elan + rangs.count else { return nil }
         var place = 0, l: [Data] = []; l.reserveCapacity(rangs.count)
         for i in 0..<(elan + rangs.count) { let t = Int(tailles[i]); if i >= elan { l.append(Data(octets[place..<(place + t)])) }; place += t }

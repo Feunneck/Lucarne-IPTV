@@ -137,6 +137,8 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test7IlotTelechargement() {
         let app = ouvrir(["-ilot"]); sleep(6); XCTAssertTrue(app.exists)
         XCUIDevice.shared.press(.home); sleep(3); photo("54-ilot-telechargement")
+        // L'icône, telle qu'elle apparaît sur l'écran d'accueil puis dans les réglages de l'iPhone.
+        let pages = XCUIApplication(bundleIdentifier: "com.apple.springboard"); for _ in 0..<2 where !pages.icons["Lucarne"].firstMatch.isHittable { pages.swipeLeft(); sleep(1) }; photo("60-icone")
         let accueil = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.5); sleep(2); photo("55-ilot-ouvert")
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
