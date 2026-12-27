@@ -98,7 +98,7 @@ Deux limites à connaître :
 
 ## Crédits
 
-[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB. Titres composés en [Young Serif](https://github.com/noirblancrouge/YoungSerif) (licence OFL).
+[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB.
 
 Titres composés en [Young Serif](https://github.com/google/fonts/tree/main/ofl/youngserif) (licence OFL 1.1).
 
