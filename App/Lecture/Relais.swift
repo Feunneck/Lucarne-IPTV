@@ -43,6 +43,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Un MP4 chez le fournisseur, avec plus d'avance que n'en tiendrait la mémoire ; nil si le serveur ne le permet pas.
     func devancer(_ url: URL, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
+        file.sync { toutLacher() }
         let limite = Date().addingTimeInterval(15), reglages = reglages
         let f = await withCheckedContinuation { (s: CheckedContinuation<Flot?, Never>) in
             atelier.async { s.resume(returning: Flot(url, configuration: reglages) { Date() < limite }) }
@@ -56,6 +57,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Un MKV, téléchargé ou non, présenté en morceaux ; nil si ce fichier ne s'y prête pas.
     func decouper(_ url: URL, francais: Bool, ajout: String?, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
+        // Le film d'avant doit rendre la connexion : beaucoup d'abonnements n'en acceptent qu'une.
+        file.sync { toutLacher() }
         let limite = Date().addingTimeInterval(30), reglages = reglages
         let d = await withCheckedContinuation { (s: CheckedContinuation<Decoupage?, Never>) in
             atelier.async {
@@ -64,7 +67,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
                 d?.ajout = ajout
                 // Le premier morceau de chaque son est essayé tout de suite : mieux vaut changer de méthode ici que devant une télé muette.
                 // Et si la télé ne pouvait pas avancer dans ces morceaux, le fichier tel quel reste préférable quand son son est courant.
-                s.resume(returning: d.flatMap { $0.pret && ($0.reprises || !$0.sonsCourants) ? $0 : nil })
+                s.resume(returning: d.flatMap { $0.pret && $0.flot?.perdu != true && ($0.reprises || !$0.sonsCourants) ? $0 : nil })
             }
         }
         guard let d else { return nil }

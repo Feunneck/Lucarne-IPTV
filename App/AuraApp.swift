@@ -78,6 +78,7 @@ struct AuraApp: App {
                 telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture || diffusion.connecte && diffusion.media != nil }
                 telechargements.diagnostiquer = { await magasin.occupation() }
                 diffusion.langue = { (magasin.langue, magasin.sousTitres) }
+                diffusion.programmes = { await magasin.programmes($0) }
                 diffusion.enchaineVoulu = { magasin.enchainer }
                 diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
                 lecteur.pauseVoulue = { magasin.pauseDirect }

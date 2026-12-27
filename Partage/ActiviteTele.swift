@@ -14,15 +14,19 @@ struct ActiviteTele: ActivityAttributes {
         var duree: Double?
         /// Instant où la position a été relevée : la barre avance ensuite toute seule.
         var releve = Date.now
+        /// Départ de l'épisode suivant.
+        var suite: Date?
+        /// Émission en cours, en direct.
+        var emission: ClosedRange<Date>?
         var debut: Date { releve.addingTimeInterval(-position) }
     }
     var appareil: String
 }
 
 enum GesteTele: String, AppEnum {
-    case pause, reculer, avancer
+    case pause, reculer, avancer, annuler
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Commande"
-    static let caseDisplayRepresentations: [GesteTele: DisplayRepresentation] = [.pause: "Lecture ou pause", .reculer: "Reculer de 10 secondes", .avancer: "Avancer de 10 secondes"]
+    static let caseDisplayRepresentations: [GesteTele: DisplayRepresentation] = [.pause: "Lecture ou pause", .reculer: "Reculer de 10 secondes", .avancer: "Avancer de 10 secondes", .annuler: "Ne pas lancer la suite"]
     /// Posé par l'appli, qui tient la liaison avec la télé.
     @MainActor static var agir: ((GesteTele) -> Void)?
 }
@@ -49,7 +53,7 @@ struct VueActiviteTele: View {
                 Image(systemName: "tv.and.mediabox").font(.title3.weight(.semibold)).foregroundStyle(LinearGradient(colors: [Color(red: 0.49, green: 0.36, blue: 0.96), Color(red: 0.24, green: 0.84, blue: 0.80)], startPoint: .leading, endPoint: .trailing))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(etat.titre).font(.headline).lineLimit(1)
-                    Text(etat.charge ? "Chargement sur \(appareil)" : "\(etat.detail.isEmpty ? "" : etat.detail + " · ")Sur \(appareil)").font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    (etat.suite.map { Text("Épisode suivant dans ") + Text(timerInterval: .now...max(.now, $0), countsDown: true, showsHours: false) } ?? Text(etat.charge ? "Chargement sur \(appareil)" : "\(etat.detail.isEmpty ? "" : etat.detail + " · ")Sur \(appareil)")).font(.caption).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 BoutonsTele(etat: etat)
@@ -62,9 +66,11 @@ struct BoutonsTele: View {
     let etat: ActiviteTele.ContentState
     var body: some View {
         HStack(spacing: 6) {
+            if etat.suite != nil { Button(intent: CommandeTele(.annuler)) { Text("Annuler").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.14), in: Capsule()) }.buttonStyle(.plain) } else {
             if etat.duree != nil { bouton(.reculer, "gobackward.10", "Reculer de 10 secondes") }
             bouton(.pause, etat.enPause ? "play.fill" : "pause.fill", etat.enPause ? "Lecture" : "Pause")
             if etat.duree != nil { bouton(.avancer, "goforward.10", "Avancer de 10 secondes") }
+            }
         }
     }
     private func bouton(_ g: GesteTele, _ i: String, _ n: String) -> some View {
@@ -105,6 +111,8 @@ struct BarreActivite: View {
                 if etat.enPause || etat.charge { ProgressView(value: min(1, max(0, etat.position / d))) }
                 else { ProgressView(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }) }
             }.tint(Color(red: 0.24, green: 0.84, blue: 0.80))
+        } else if let e = etat.emission {
+            ProgressView(timerInterval: e, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(Color(red: 0.24, green: 0.84, blue: 0.80))
         }
     }
 }

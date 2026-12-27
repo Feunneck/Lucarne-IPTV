@@ -16,7 +16,7 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Rend faux dès que plus personne n'attend le résultat.
     var voulu: () -> Bool = { true }
     /// La lecture du film a commencé : on prend de l'avance au lieu de lire par petits bouts.
-    var continu = false { didSet { verrou.withLock { regler() } } }
+    var continu: Bool { get { verrou.withLock { suivre } } set { verrou.withLock { suivre = newValue; regler() } } }
     var recus: Int { verrou.withLock { total } }
     /// Le lecteur attend le fournisseur : le retard ne vient pas de la télé.
     var aSec: Bool { verrou.withLock { attend } }
@@ -30,10 +30,12 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var tache: URLSessionDataTask?
     private var position = 0, limite = 0, lecture = 0, total = 0
     private var echecs = 0, pasAvant = Date.distantPast, dernier = Date()
-    private var attend = false
+    private var attend = false, suivre = false
     private var mort = false, ferme = false
     private var haut = 200_000_000
-    private static let bout = 1_000_000, arriere = 160_000_000
+    /// Ce qui reste derrière la lecture, pour le son et les petits retours en arrière.
+    private var arriere: Int { min(160_000_000, haut) }
+    private static let bout = 1_000_000
 
     /// Bloque le temps de la première réponse : jamais sur la file principale.
     init?(_ u: URL, configuration: URLSessionConfiguration = .ephemeral, voulu: @escaping () -> Bool = { true }) {
@@ -76,10 +78,10 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             if taille > 0, presente(r) { break }
             var m = fin(r.lowerBound)
             // Le lecteur saute par-dessus des images qu'il voudra juste après : on repart de ce qui est déjà là.
-            if continu, let z = zones.last(where: { $0.upperBound <= m }), m - z.upperBound < 6_000_000 { m = z.upperBound }
+            if suivre, let z = zones.last(where: { $0.upperBound <= m }), m - z.upperBound < 6_000_000 { m = z.upperBound }
             if tache == nil || !(position <= m && m < limite && m - position < 6_000_000) {
                 // La connexion en cours lit trop loin d'ici : elle cède la place.
-                if let t = tache { t.cancel(); tache = nil; if continu { pasAvant = max(pasAvant, Date().addingTimeInterval(0.25)) } }
+                if let t = tache { t.cancel(); tache = nil; if suivre { pasAvant = max(pasAvant, Date().addingTimeInterval(0.25)) } }
                 if Date() >= pasAvant { demander(m) }
             }
             _ = verrou.wait(until: Date().addingTimeInterval(0.1))
@@ -99,7 +101,7 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard !ferme, !mort, taille == 0 || m < taille else { return }
         // On s'arrête là où la suite est déjà connue.
         let suite = zones.first { $0.lowerBound > m }?.lowerBound ?? (taille > 0 ? taille : .max)
-        limite = continu ? suite : min(suite, m + Self.bout)
+        limite = suivre ? suite : min(suite, m + Self.bout)
         position = m
         var r = URLRequest(url: url)
         r.setValue(limite == taille || limite == .max ? "bytes=\(m)-" : "bytes=\(m)-\(limite - 1)", forHTTPHeaderField: "Range")
@@ -109,11 +111,14 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     /// Entretient l'avance et rend la place des passages déjà vus.
     private func regler() {
-        guard continu, !ferme, !mort, taille > 0 else { return }
+        guard suivre, !ferme, !mort, taille > 0 else { return }
         let f = fin(lecture)
         if tache == nil, f < taille, f - lecture < haut * 2 / 3, Date() >= pasAvant { demander(f) }
-        let bas = lecture - Self.arriere, loin = lecture + haut + 40_000_000
+        let bas = lecture - arriere, loin = lecture + haut + 40_000_000
         guard zones.contains(where: { $0.lowerBound < bas - 16_000_000 || $0.upperBound > loin + 16_000_000 }) else { return }
+        garder(bas, loin)
+    }
+    private func garder(_ bas: Int, _ loin: Int) {
         zones = zones.flatMap { z -> [Range<Int>] in
             let a = max(z.lowerBound, min(z.upperBound, bas)), b = max(a, min(z.upperBound, loin))
             vider(z.lowerBound..<a); if b < z.upperBound { vider(b..<z.upperBound) }
@@ -162,13 +167,21 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard t === tache, taille > 0 else { return }
         total += d.count; dernier = Date(); echecs = 0
         let n = min(d.count, limite - position)
-        var ecrits = 0
-        d.withUnsafeBytes { b in while ecrits < n { let k = pwrite(fichier, b.baseAddress! + ecrits, n - ecrits, off_t(position + ecrits)); if k <= 0 { break }; ecrits += k } }
+        var ecrits = 0, serre = false
+        d.withUnsafeBytes { b in
+            while ecrits < n {
+                let k = pwrite(fichier, b.baseAddress! + ecrits, n - ecrits, off_t(position + ecrits))
+                if k > 0 { ecrits += k; continue }
+                // iPhone plein : on rend ce qui est déjà vu, on réduit l'avance, et on réessaie une fois.
+                guard !serre else { break }
+                serre = true; haut = 24_000_000; garder(lecture - 8_000_000, lecture + haut)
+            }
+        }
         ajouter(position..<(position + ecrits)); position += ecrits
         if ecrits < n { mort = true; t.cancel(); tache = nil } // plus de place
         else if position >= limite { if n < d.count { t.cancel(); tache = nil } }
         // Assez d'avance : la connexion est rendue à l'abonnement jusqu'à ce qu'il en faille d'autre.
-        else if continu, position - lecture > haut { t.cancel(); tache = nil }
+        else if suivre, position - lecture > haut { t.cancel(); tache = nil }
         verrou.broadcast()
     }
     private func ajouter(_ r: Range<Int>) {
@@ -181,7 +194,7 @@ final class Flot: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         verrou.lock(); defer { verrou.unlock() }
         guard t === tache else { return }
         if e != nil || position < limite { echouer(0.4) } else { tache = nil; verrou.broadcast() }
-        guard continu, !ferme else { return }
+        guard suivre, !ferme else { return }
         // Une coupure pendant que la télé lit son avance : on n'attend pas qu'elle réclame la suite.
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.05 + max(0, pasAvant.timeIntervalSinceNow)) { [weak self] in guard let self else { return }; self.verrou.withLock { if self.echecs < 6 { self.regler() } } }
     }
