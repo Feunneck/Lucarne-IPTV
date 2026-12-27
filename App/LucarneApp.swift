@@ -104,6 +104,9 @@ struct LucarneApp: App {
                 }
                 await magasin.demarrer()
                 Chrono.ouvert = Chrono.depuisLancement
+                #if targetEnvironment(simulator)
+                if magasin.demo { telechargements.adresse = { _ in nil } }
+                #endif
                 telechargements.relancer()
                 withAnimation(.easeOut(duration: 0.3)) { pret = true }
                 Delegue.ouvrirRappel = { id, match in
