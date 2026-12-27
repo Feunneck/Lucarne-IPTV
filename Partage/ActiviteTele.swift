@@ -25,25 +25,32 @@ struct ActiviteTele: ActivityAttributes {
     var appareil: String
 }
 
-enum GesteTele: String, AppEnum {
+enum GesteTele {
     case pause, reculer, avancer, annuler
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Commande"
-    static let caseDisplayRepresentations: [GesteTele: DisplayRepresentation] = [.pause: "Lecture ou pause", .reculer: "Reculer de 10 secondes", .avancer: "Avancer de 10 secondes", .annuler: "Ne pas lancer la suite"]
     /// Posé par l'appli, qui tient la liaison avec la télé.
     @MainActor static var agir: (@MainActor (GesteTele) async -> Void)?
-}
-struct CommandeTele: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Commander la télé"
-    static let isDiscoverable = false
-    @Parameter(title: "Commande") var geste: GesteTele
-    init() {}
-    init(_ g: GesteTele) { geste = g }
-    @MainActor func perform() async throws -> some IntentResult {
-        if let agir = GesteTele.agir { await agir(geste) }
+    @MainActor static func faire(_ g: GesteTele) async {
+        if let agir { await agir(g) }
         // Aura a été fermée : plus personne ne tient la télé, ces boutons n'ont plus de sens.
         else { for a in Activity<ActiviteTele>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
-        return .result()
     }
+}
+// Une commande par bouton : iOS perd parfois en route un geste passé en paramètre.
+struct PauseTele: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Lecture ou pause sur la télé", isDiscoverable = false
+    func perform() async throws -> some IntentResult { await GesteTele.faire(.pause); return .result() }
+}
+struct ReculerTele: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Reculer de 10 secondes sur la télé", isDiscoverable = false
+    func perform() async throws -> some IntentResult { await GesteTele.faire(.reculer); return .result() }
+}
+struct AvancerTele: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Avancer de 10 secondes sur la télé", isDiscoverable = false
+    func perform() async throws -> some IntentResult { await GesteTele.faire(.avancer); return .result() }
+}
+struct AnnulerTele: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Ne pas lancer l'épisode suivant", isDiscoverable = false
+    func perform() async throws -> some IntentResult { await GesteTele.faire(.annuler); return .result() }
 }
 
 struct VueActiviteTele: View {
@@ -68,15 +75,15 @@ struct BoutonsTele: View {
     let etat: ActiviteTele.ContentState
     var body: some View {
         HStack(spacing: 2) {
-            if etat.suite != nil { Button(intent: CommandeTele(.annuler)) { Text("Annuler").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.14), in: Capsule()) }.buttonStyle(.plain) } else {
-            if etat.duree != nil { bouton(.reculer, "gobackward.10", "Reculer de 10 secondes") }
-            bouton(.pause, etat.enPause ? "play.fill" : "pause.fill", etat.enPause ? "Lecture" : "Pause")
-            if etat.duree != nil { bouton(.avancer, "goforward.10", "Avancer de 10 secondes") }
+            if etat.suite != nil { Button(intent: AnnulerTele()) { Text("Annuler").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 38).background(.white.opacity(0.14), in: Capsule()) }.buttonStyle(.plain) } else {
+            if etat.duree != nil { bouton(ReculerTele(), "gobackward.10", "Reculer de 10 secondes") }
+            bouton(PauseTele(), etat.enPause ? "play.fill" : "pause.fill", etat.enPause ? "Lecture" : "Pause")
+            if etat.duree != nil { bouton(AvancerTele(), "goforward.10", "Avancer de 10 secondes") }
             }
         }
     }
-    private func bouton(_ g: GesteTele, _ i: String, _ n: String) -> some View {
-        Button(intent: CommandeTele(g)) { Image(systemName: i).font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(n)
+    private func bouton(_ g: some LiveActivityIntent, _ i: String, _ n: String) -> some View {
+        Button(intent: g) { Image(systemName: i).font(.system(size: 18, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(n)
     }
 }
 /// Le temps restant, qu'iOS décompte tout seul dans l'îlot.
@@ -88,7 +95,7 @@ struct ResteTele: View {
         else if etat.charge { Image(systemName: "ellipsis").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
         else if let d = etat.duree, d > etat.position {
             // Sans largeur fixe, un compte à rebours étirerait l'îlot sur tout l'écran.
-            Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: true, showsHours: true).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ilotTurquoise).multilineTextAlignment(.trailing).frame(width: d - etat.position >= 3600 ? 50 : 38)
+            Text(timerInterval: etat.debut...etat.debut.addingTimeInterval(d), countsDown: true, showsHours: true).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(Color.ilotTurquoise).multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.7).frame(width: d - etat.position >= 3600 ? 56 : 40)
         } else { Image(systemName: "dot.radiowaves.left.and.right").font(.caption2).foregroundStyle(Color.ilotTurquoise) }
     }
 }
@@ -103,8 +110,8 @@ struct VueMontreTele: View {
             }
             Spacer(minLength: 0)
             if etat.avis != nil || etat.charge && etat.suite == nil { ProgressView() }
-            else if etat.suite != nil { Button(intent: CommandeTele(.annuler)) { Image(systemName: "xmark").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Annuler la suite") }
-            else { Button(intent: CommandeTele(.pause)) { Image(systemName: etat.enPause ? "play.fill" : "pause.fill").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(etat.enPause ? "Lecture" : "Pause") }
+            else if etat.suite != nil { Button(intent: AnnulerTele()) { Image(systemName: "xmark").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Annuler la suite") }
+            else { Button(intent: PauseTele()) { Image(systemName: etat.enPause ? "play.fill" : "pause.fill").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(etat.enPause ? "Lecture" : "Pause") }
         }.foregroundStyle(.white)
     }
 }
