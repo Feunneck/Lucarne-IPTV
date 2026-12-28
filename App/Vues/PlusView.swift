@@ -134,7 +134,7 @@ struct LienTeleView: View {
                 } header: { Text("Reliée") } footer: { Text("Tes reprises, tes favoris, ta liste et tes épisodes vus passent d'un appareil à l'autre tout seuls, quand Lucarne est ouvert sur les deux. Fais glisser vers la gauche pour ne plus la relier.") }.listRowBackground(Color.carte)
             }
             Section {
-                Label("Sur la télé, ouvre Lucarne, puis Réglages, Sauvegarde et « Relier un iPhone ».", systemImage: "1.circle.fill")
+                Label("Sur la télé, ouvre Lucarne, puis Réglages, Sauvegarde et « Relier un iPhone ».", systemImage: "tv")
                 if lien.trouvees.isEmpty { HStack(spacing: 12) { ProgressView(); Text("Recherche de la télé sur ce Wi-Fi…").foregroundStyle(.secondary) } }
                 ForEach(lien.trouvees) { t in
                     Button { choisie = t } label: { HStack { Image(systemName: "tv"); Text(t.nom); Spacer(); if cible == t { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }.foregroundStyle(.craie)
