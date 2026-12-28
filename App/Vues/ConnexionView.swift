@@ -17,7 +17,7 @@ struct ConnexionView: View {
             VStack(spacing: 22) {
                 SceneToit(seuil: 0.72, plafond: 0.26).frame(height: 360).padding(.horizontal, -24).padding(.bottom, -46)
                 VStack(spacing: 4) {
-                    Text("lucarne").font(.titre(46)).accessibilityLabel("Lucarne")
+                    Text("Lucarne").font(.titre(46)).foregroundStyle(.craie)
                     Text("Connecte ton abonnement Xtream").foregroundStyle(.secondary)
                 }
                 VStack(spacing: 12) {

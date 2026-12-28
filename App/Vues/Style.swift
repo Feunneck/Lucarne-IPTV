@@ -16,7 +16,7 @@ extension View {
     func interrupteurs() -> some View { toggleStyle(SwitchToggleStyle(tint: .volet)) }
     /// Titre en petit, et barre pleine dès que le contenu passe dessous.
     func barrePleine(_ titre: String = "") -> some View { modifier(BarrePleine(titre: titre)) }
-    func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)) }
+    func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)).foregroundStyle(Color.craie) }
 }
 
 private struct BarrePleine: ViewModifier {
@@ -25,7 +25,7 @@ private struct BarrePleine: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
             // Une barre au fond imposé ignore la police réglée pour toute l'appli.
-            .toolbar { if !titre.isEmpty { ToolbarItem(placement: .principal) { Text(titre).font(.titre(18)).lineLimit(1).accessibilityAddTraits(.isHeader) } } }
+            .toolbar { if !titre.isEmpty { ToolbarItem(placement: .principal) { Text(titre).font(.titre(18)).foregroundStyle(.craie).lineLimit(1).accessibilityAddTraits(.isHeader) } } }
             .toolbarBackground(Color.nuit, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 8 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
     }
@@ -59,7 +59,7 @@ struct Ouverture: View {
         ZStack(alignment: .bottom) {
             Color.nuit
             SceneToit(lumiere: lumiere, rangs: rangs, queue: queue)
-            Text("lucarne").font(.titre(54)).foregroundStyle(.craie).padding(.bottom, 84)
+            Text("Lucarne").font(.titre(54)).foregroundStyle(.craie).padding(.bottom, 84)
         }.ignoresSafeArea()
         .onAppear {
             if calme { lumiere = 1; rangs = 3; return }

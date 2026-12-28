@@ -49,7 +49,7 @@ final class LucarneTests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: "/tmp/captures", withIntermediateDirectories: true)
         func rendre(_ nom: String, _ v: some View) throws { let r = ImageRenderer(content: v.environment(\.colorScheme, .dark)); r.scale = 2; try XCTUnwrap(r.uiImage?.pngData()).write(to: URL(fileURLWithPath: "/tmp/captures/\(nom).png")) }
         for (n, l, r) in [("00-ouverture-debut", 0.0, 0.0), ("00-ouverture-milieu", 1.0, 1.4), ("00-ouverture-fin", 1.0, 3.0)] {
-            try rendre(n, ZStack(alignment: .bottom) { Color.nuit; SceneToit(lumiere: l, rangs: r); Text("lucarne").font(.titre(54)).foregroundStyle(.craie).padding(.bottom, 84) }.frame(width: 440, height: 956))
+            try rendre(n, ZStack(alignment: .bottom) { Color.nuit; SceneToit(lumiere: l, rangs: r); Text("Lucarne").font(.titre(54)).foregroundStyle(.craie).padding(.bottom, 84) }.frame(width: 440, height: 956))
         }
         try rendre("00-paysage", SceneToit().frame(width: 956, height: 440).background(Color.nuit))
         try rendre("00-sigles", HStack(spacing: 14) { ForEach([15.0, 22, 24, 32, 42, 88], id: \.self) { x in VStack { Sigle(taille: x); Sigle(taille: x, lumiere: 0) } }; Vide(icone: "magnifyingglass", titre: "Rien trouvé", texte: "Essaie un autre mot.").frame(width: 260) }.foregroundStyle(.craie).padding(20).background(Color.nuit))
