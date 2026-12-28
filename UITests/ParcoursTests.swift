@@ -64,7 +64,7 @@ final class ParcoursTests: XCTestCase {
         onglet(app, "Direct"); app.buttons["chaine-9002"].firstMatch.tap()
         XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); for _ in 0..<40 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(3)
         for _ in 0..<3 where !app.buttons["Enregistrer"].firstMatch.exists { reveiller(app, "Options"); app.buttons["Options"].firstMatch.tap(); sleep(2) }
-        app.buttons["Enregistrer"].firstMatch.tap(); sleep(2); photo("52-enregistrer")
+        app.buttons["Enregistrer"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(2); photo("52-enregistrer")
         app.buttons["Jusqu'à ce que j'arrête"].firstMatch.tap()
         for _ in 0..<40 where !app.buttons["enregistrement"].exists { sleep(1) }; sleep(20); reveiller(app, "enregistrement"); photo("53-enregistrement")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "On ne voit plus la chaîne pendant l'enregistrement")
