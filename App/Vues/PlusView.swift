@@ -50,13 +50,16 @@ struct TelechargementsView: View {
     var body: some View {
         @Bindable var t = telechargements
         List {
-            if t.liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode pour le regarder sans connexion.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            if t.liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode, ou « Enregistrer » dans les options d'une chaîne.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             else {
                 Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
             if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
+            Section {
+                Picker("Épisodes d'avance", selection: $t.avance) { Text("Aucun").tag(0); Text("1 par série").tag(1); Text("2 par série").tag(2); Text("3 par série").tag(3) }.accessibilityIdentifier("avance")
+            } header: { Text("Séries en cours") } footer: { Text("Lucarne prépare la suite des séries que tu regardes : toujours en Wi-Fi, après tes propres téléchargements, et seulement s'il reste plus de 6 Go. Un épisode préparé s'efface une fois vu ; ceux que tu télécharges toi-même restent.") }.listRowBackground(Color.carte)
             Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Lucarne dans l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).interrupteurs().barrePleine("Téléchargements")
@@ -66,7 +69,11 @@ struct TelechargementsView: View {
         HStack(spacing: 13) {
             Button { lire(x) } label: {
                 HStack(spacing: 13) {
-                    Affiche(image: x.episode?.image ?? x.image, titre: "", graine: x.oeuvre?.graine ?? 1, cote: 90, titreVisible: false).frame(width: 58, height: 78).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Group {
+                        // Le logo d'une chaîne rempli comme une affiche serait coupé.
+                        if x.enregistrement == true { Image(systemName: "record.circle").font(.system(size: 24, weight: .light)).foregroundStyle(Color.tomate).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.mousse) }
+                        else { Affiche(image: x.episode?.image ?? x.image, titre: "", graine: x.oeuvre?.graine ?? 1, cote: 90, titreVisible: false) }
+                    }.frame(width: 58, height: 78).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(x.titre).font(.subheadline.weight(.bold)).lineLimit(2)
                         if !x.sousTitre.isEmpty { Text(x.sousTitre).font(.caption).foregroundStyle(.craie.opacity(0.6)).lineLimit(1) }
@@ -78,10 +85,11 @@ struct TelechargementsView: View {
             }.buttonStyle(.plain).allowsHitTesting(x.etat == .fini).accessibilityIdentifier("telechargement-\(x.id)")
             if x.etat == .fini { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Color.paille).accessibilityHidden(true) } else { BoutonTelecharger(id: x.id, lancer: {}, petit: true) }
         }.padding(.vertical, 3)
+        .contextMenu { if x.prepare { Button("Garder même après l'avoir vu", systemImage: "pin") { telechargements.garder(x.id) } }; Button("Supprimer", systemImage: "trash", role: .destructive) { telechargements.retirer(x.id) } }
     }
     private func etat(_ x: Telecharge) -> String {
         switch x.etat {
-        case .fini: Self.taille(x.total); case .encours: enCours(x); case .attente: telechargements.bloque ? "Reprendra après ta lecture" : telechargements.suspendu ? "En pause" : "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
+        case .fini: (x.prepare ? "Préparé pour toi · " : "") + (x.duree.map { Int($0).dureeLisible + " · " } ?? "") + Self.taille(x.total); case .encours: enCours(x); case .attente: x.prepare ? "Sera préparé en Wi-Fi" : telechargements.bloque ? "Reprendra après ta lecture" : telechargements.suspendu ? "En pause" : "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
         }
     }
     private func enCours(_ x: Telecharge) -> String {
@@ -95,6 +103,7 @@ struct TelechargementsView: View {
     private func lire(_ x: Telecharge) {
         let j = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)
         if x.id.hasPrefix(Telecharge.ancien), let f = x.film, let v = x.version, let u = telechargements.local(x.id) { j.fichier(Media(id: x.id, titre: x.titre, sousTitre: x.sousTitre, image: x.image, contexte: .film(f, v), flux: Magasin.locaux(u))) }
+        else if x.enregistrement == true, let u = telechargements.local(x.id) { j.fichier(Media(id: x.id, titre: x.titre, sousTitre: x.sousTitre, image: x.image, contexte: .externe(direct: false), flux: Magasin.locaux(u))) }
         else if let f = x.film { j.film(f, x.version) }
         else if let s = x.serie, let e = x.episode {
             // La suite, ce sont les autres épisodes gardés sur l'iPhone, si le serveur n'est pas joignable.

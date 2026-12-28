@@ -13,6 +13,7 @@ struct LecteurView: View {
     @State private var compte: Int?
     @State private var enchaine: Task<Void, Never>?
     @State private var chercheSousTitres = false
+    @State private var finirPrise = false
     @State private var details = false
     /// Liste rapide des chaînes, à droite de l'image en largeur.
     @State private var liste = false
@@ -69,6 +70,7 @@ struct LecteurView: View {
             enchaine = t
             await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
         }
+        .confirmationDialog("Arrêter l'enregistrement ?", isPresented: $finirPrise, titleVisibility: .visible) { Button("Arrêter et garder", role: .destructive) { lecteur.arreterEnregistrement() }; Button("Continuer", role: .cancel) {} } message: { Text("Tu le retrouveras dans tes téléchargements.") }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
         .sheet(isPresented: $details) { InfosLecture() }
         .sheet(isPresented: $chercheSousTitres) { if let m = media { ChercherSousTitres(media: m) } }
@@ -183,7 +185,7 @@ struct LecteurView: View {
         }
         HStack {
             if lecteur.enDiffere {
-                Button { lecteur.revenirAuDirect() } label: { HStack(spacing: 6) { Circle().fill(.white.opacity(0.5)).frame(width: 7, height: 7); Text("Revenir au direct").font(.caption.weight(.heavy)) }.padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40) }.buttonStyle(.plain).accessibilityIdentifier("revenir")
+                if lecteur.prise != nil { signePrise } else { boutonDirect }
             } else if direct { HStack(spacing: 6) { Circle().fill(Color.tomate).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)) } }
             menuVersions
             Spacer()
@@ -194,7 +196,7 @@ struct LecteurView: View {
     /// En largeur : tout tient sur une ligne, dans un panneau lisible sur n'importe quelle image.
     private var basLarge: some View {
         HStack(spacing: 13) {
-            if lecteur.enDiffere { boutonDirect } else if direct { signeDirect }
+            if lecteur.prise != nil { signePrise } else if lecteur.enDiffere { boutonDirect } else if direct { signeDirect }
             if direct, !liste || lecteur.duree == nil { menuVersions }
             if lecteur.duree != nil { Defilement(couche: true) { touche += 1 } }
             else if direct, let p = actuel {
@@ -218,6 +220,29 @@ struct LecteurView: View {
     private var boutonDirect: some View {
         Button { lecteur.revenirAuDirect() } label: { HStack(spacing: 6) { Circle().fill(.white.opacity(0.5)).frame(width: 7, height: 7); Text("Revenir au direct").font(.caption.weight(.heavy)).fixedSize() }.padding(.horizontal, 11).frame(height: 30).background(.white.opacity(0.18), in: Capsule()).frame(minHeight: 40) }.buttonStyle(.plain).accessibilityIdentifier("revenir")
     }
+    /// Depuis combien de temps on enregistre ; un appui propose d'arrêter.
+    private var signePrise: some View {
+        Button { finirPrise = true } label: {
+            HStack(spacing: 6) { Circle().fill(Color.tomate).frame(width: 8, height: 8); if let p = lecteur.prise { Text(p.debut, style: .timer).font(.caption.monospacedDigit().weight(.heavy)).fixedSize() }; Image(systemName: "stop.fill").font(.system(size: 9)) }
+                .padding(.horizontal, 11).frame(height: 30).background(Color.tomate.opacity(0.28), in: Capsule()).frame(minHeight: 40).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Arrêter l'enregistrement").accessibilityIdentifier("enregistrement")
+    }
+    @ViewBuilder private var menuEnregistrer: some View {
+        if lecteur.prise != nil { Button("Arrêter l'enregistrement", systemImage: "stop.circle", role: .destructive) { lecteur.arreterEnregistrement() } }
+        else if direct, lecteur.enregistrable {
+            Menu("Enregistrer", systemImage: "record.circle") {
+                // Les émissions débordent souvent : cinq minutes de marge.
+                if let g = actuel { let f = g.fin.addingTimeInterval(300); Button("Jusqu'à la fin de l'émission, \(f.heure)") { enregistrer(f) } }
+                ForEach([30, 60, 120], id: \.self) { n in Button("Pendant \((n * 60).dureeLisible)") { enregistrer(.now.addingTimeInterval(Double(n) * 60)) } }
+                Button("Jusqu'à ce que j'arrête") { enregistrer(nil) }
+            }
+        } else if direct, lecteur.etat == .lecture { Button("Enregistrement impossible ici", systemImage: "record.circle") {}.disabled(true) }
+    }
+    private func enregistrer(_ fin: Date?) {
+        guard let m = media, let p = m.poste else { return }
+        let quand = Date.now.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "fr_FR")))
+        lecteur.enregistrer(.init(titre: actuel?.titre ?? p.nom, sousTitre: "\(p.nom) · \(quand)", image: p.logo), jusque: fin)
+    }
     private func simple(_ icone: String, _ nom: String, _ f: @escaping () -> Void) -> some View {
         Button { f(); touche += 1 } label: { Image(systemName: icone).font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(Enfonce()).accessibilityLabel(nom)
     }
@@ -231,7 +256,7 @@ struct LecteurView: View {
     }
     /// La qualité en cours, toujours visible : un appui propose les autres.
     @ViewBuilder private var menuVersions: some View {
-        if let p = media?.poste, direct, p.variantes.count > 1 {
+        if let p = media?.poste, direct, lecteur.prise == nil, p.variantes.count > 1 {
             Menu { ChoixQualite(poste: p) } label: { pilule((lecteur.auto ? "Auto · " : "") + (lecteur.flux?.qualite ?? "Qualité")) }.accessibilityIdentifier("qualite").accessibilityLabel("Qualité")
         } else if case .film(let f, let v) = media?.contexte, f.versions.count > 1 {
             Menu { ForEach(f.versions) { x in Button { jouer.changer(f, x) } label: { if x == v { Label(x.nom, systemImage: "checkmark") } else { Text(x.nom) } } } } label: { pilule(v.nom) }.accessibilityIdentifier("qualite").accessibilityLabel("Version")
@@ -258,6 +283,7 @@ struct LecteurView: View {
                 ForEach([15, 30, 60, 90], id: \.self) { n in Button("Arrêter dans \(n) min") { lecteur.programmerArret(n) } }
                 if let f = lecteur.finMinuteur { Button("Annuler l'arrêt de \(f.heure)", role: .destructive) { lecteur.programmerArret(nil) } }
             }
+            menuEnregistrer
             if let p = media?.poste, direct, p.archive > 0, let g = actuel, g.debutServeur != nil { Button("Depuis le début", systemImage: "backward.end") { jouer.rediffusion(p, g) } }
             if let p = media?.poste { Button("Programme de la chaîne", systemImage: "calendar") { fiche = p } }
             if lecteur.pip.possible { Button("Fenêtre flottante", systemImage: "pip.enter") { lecteur.pip.demarrer { lecteur.presente = false } } }

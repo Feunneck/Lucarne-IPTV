@@ -131,7 +131,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     // MARK: connexion
 
     private func ouverte(_ s: GCKCastSession) {
-        connecte = true; appareilId = s.device.deviceID; appareil = s.device.friendlyName ?? "la télé"; volume = s.currentDeviceVolume
+        connecte = true; appareilId = s.device.deviceID; UserDefaults.standard.set(appareilId, forKey: Self.cleTele); appareil = s.device.friendlyName ?? "la télé"; volume = s.currentDeviceVolume
         s.remoteMediaClient?.add(self)
         surConnexion?()
         // Après une coupure : la télé joue encore, on reprend la main ; elle est revenue à son accueil, on relance au même endroit.
@@ -201,6 +201,24 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     nonisolated func sessionManager(_ g: GCKSessionManager, didEnd s: GCKCastSession, withError e: Error?) { let c = e != nil; MainActor.assumeIsolated { fermee(coupure: c) } }
     nonisolated func sessionManager(_ g: GCKSessionManager, didFailToStart s: GCKCastSession, withError e: Error) { MainActor.assumeIsolated { fermee() } }
     nonisolated func sessionManager(_ g: GCKSessionManager, session s: GCKSession, didReceiveDeviceVolume v: Float, muted m: Bool) { MainActor.assumeIsolated { volume = v } }
+    private static let cleTele = "derniereTele"
+    /// Retrouve la dernière télé utilisée, ou la seule du Wi-Fi. Une appli tout juste ouverte met quelques secondes à la voir.
+    func rejoindre() async -> Bool {
+        if connecte { return true }
+        let c = GCKCastContext.sharedInstance(), d = c.discoveryManager, voulue = UserDefaults.standard.string(forKey: Self.cleTele)
+        d.startDiscovery()
+        for i in 0..<40 {
+            let l = (0..<d.deviceCount).map { d.device(at: $0) }
+            if let t = l.first(where: { $0.deviceID == voulue }) ?? (i > 12 && l.count == 1 ? l.first : nil) {
+                guard c.sessionManager.startSession(with: t) else { return false }
+                for _ in 0..<60 where !connecte { try? await Task.sleep(for: .milliseconds(250)) }
+                return connecte
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            if connecte { return true }
+        }
+        return false
+    }
     func deconnecter() { GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true) }
 
     // MARK: envoi
@@ -268,7 +286,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             i.contentID = url.absoluteString
             i.contentType = e.type
             i.streamType = media.enDirect ? .live : .buffered
-            if e.decoupe { i.hlsSegmentFormat = .FMP4; i.hlsVideoSegmentFormat = .FMP4 }
+            if e.decoupe, e.url.pathExtension.lowercased() != "ts" { i.hlsSegmentFormat = .FMP4; i.hlsVideoSegmentFormat = .FMP4 }
             else if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
             if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Lucarne", languageCode: "fr", customData: nil)].compactMap { $0 } }
             i.metadata = Self.habillage(media)

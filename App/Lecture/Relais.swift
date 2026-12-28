@@ -16,7 +16,10 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var fichiers: [ObjectIdentifier: NWConnection] = [:]
     private var session: URLSession!
     private var decoupage: Decoupage?
+    private var bande: (fichier: URL, bande: Bande)?
     private var sousTitres: Data?
+    /// Serveurs qui ne savent pas reprendre au milieu d'un fichier : inutile de le leur redemander à chaque film.
+    private var sansReprise: Set<String> = []
     /// Film MP4 lu avec quelques minutes d'avance.
     private var flot: (url: URL, flot: Flot)?
     private weak var lien: NWConnection?
@@ -44,12 +47,13 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Un MP4 chez le fournisseur, avec plus d'avance que n'en tiendrait la mémoire ; nil si le serveur ne le permet pas.
     func devancer(_ url: URL, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
-        file.sync { toutLacher() }
+        let serveur = url.host ?? ""
+        guard file.sync(execute: { toutLacher(); return !sansReprise.contains(serveur) }) else { return nil }
         let limite = Date().addingTimeInterval(15), reglages = reglages
         let f = await withCheckedContinuation { (s: CheckedContinuation<Flot?, Never>) in
             atelier.async { s.resume(returning: Flot(url, configuration: reglages) { Date() < limite }) }
         }
-        guard let f else { return nil }
+        guard let f else { if !Task.isCancelled { file.sync { _ = sansReprise.insert(serveur) } }; return nil }
         guard !Task.isCancelled else { f.fermer(); return nil }
         f.debit(1_200_000)
         let c = file.sync { flot?.flot.fermer(); flot = (url, f); return Manifeste.chemin(jeton, guichet.numero(url), url) }
@@ -60,6 +64,11 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard let port = await demarrer() else { return nil }
         // Le film d'avant doit rendre la connexion : beaucoup d'abonnements n'en acceptent qu'une.
         file.sync { toutLacher() }
+        if url.isFileURL, url.pathExtension.lowercased() == "ts" {
+            guard let b = Bande.lire(url) else { return nil }
+            let j = file.sync { bande = (url, b); return jeton }
+            return URL(string: "http://\(hote):\(port)/\(j)/d/film.m3u8")
+        }
         let limite = Date().addingTimeInterval(30), reglages = reglages
         let d = await withCheckedContinuation { (s: CheckedContinuation<Decoupage?, Never>) in
             atelier.async {
@@ -173,7 +182,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if k.lien.state != .cancelled { k.lien.cancel() }
     }
     private func toutLacher() {
-        decoupage?.fermer(); decoupage = nil; flot?.flot.fermer(); flot = nil
+        decoupage?.fermer(); decoupage = nil; bande = nil; flot?.flot.fermer(); flot = nil
         for k in Array(clients.values) + Array(enPause.values) { lacher(k) }
         clients = [:]; enPause = [:]
         for c in fichiers.values { c.cancel() }
@@ -198,13 +207,13 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
     func couper() { file.async { self.toutLacher() } }
     private func servirMorceau(_ c: NWConnection, _ film: Bool, _ nom: String, tete seule: Bool) {
-        let d = decoupage, s = sousTitres, n = ObjectIdentifier(c)
+        let d = decoupage, b = bande, s = sousTitres, n = ObjectIdentifier(c)
         fichiers[n] = c
         c.stateUpdateHandler = { [weak self] e in switch e { case .failed, .cancelled: self?.fichiers[n] = nil; default: break } }
         atelier.async { [weak self] in
             // Après une avance rapide, la télé a déjà raccroché sur les morceaux d'avant.
             guard let self, self.file.sync(execute: { self.fichiers[n] != nil }) else { return }
-            let r = film ? d?.reponse(nom) { [weak self] in self?.file.sync { self?.fichiers[n] != nil } ?? false } : s.map { ("text/vtt", $0) }
+            let r = film ? b != nil ? b.flatMap { b in nom.hasSuffix(".m3u8") ? ("application/x-mpegURL", Data(b.bande.liste().utf8)) : Int(nom.dropLast(3)).flatMap { b.bande.morceau($0, de: b.fichier) }.map { ("video/mp2t", $0) } } : d?.reponse(nom) { [weak self] in self?.file.sync { self?.fichiers[n] != nil } ?? false } : s.map { ("text/vtt", $0) }
             self.file.async {
                 guard self.fichiers[n] != nil else { c.cancel(); return }
                 guard let r else { self.repondre(c, 404, ["Content-Length": "0"]); return }

@@ -340,6 +340,80 @@ final class LucarneTests: XCTestCase {
         let (_, refus) = try await URLSession.shared.data(from: u.deletingLastPathComponent().deletingLastPathComponent().appending(path: "x/1.ts"))
         XCTAssertEqual((refus as? HTTPURLResponse)?.statusCode, 404)
     }
+    /// Un enregistrement : assemblé dans l'ordre, repris après une coupure, et relu morceau par morceau par la télé.
+    func testEnregistrement() async throws {
+        FauxServeur.reponses = ["/live/e.m3u8": (200, "application/x-mpegURL", Data("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:4,\nb7.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:3.5,\nb8.ts\n#EXTINF:4,\nb9.ts\n".utf8)),
+                                "/live/b7.ts": (200, "video/mp2t", Data("sept".utf8)), "/live/b8.ts": (200, "video/mp2t", Data("huit!".utf8)), "/live/b9.ts": (200, "video/mp2t", Data("neuf".utf8)),
+                                "/live/p.m3u8": (200, "application/x-mpegURL", Data("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:4,\nb7.ts\n".utf8))]
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
+        func copier(_ nom: String, _ d: Double, garder: Bool = true) async throws -> Enregistreur {
+            let e = Enregistreur(URL(string: "http://faux.test/live/\(nom).m3u8")!, configuration: c)
+            if garder { e.garder(.init(titre: "Journal", sousTitre: "Aurore 1", image: nil)) }
+            e.demarrer(); for _ in 0..<50 where e.duree < d { try await Task.sleep(for: .milliseconds(100)) }
+            return e
+        }
+        let cible = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).ts")
+        let e = try await copier("e", 11), dossier = try XCTUnwrap(e.cloturer())
+        XCTAssertEqual(Enregistreur.lireFiche(dossier)?.titre, "Journal"); XCTAssertTrue(Enregistreur.restes().contains { $0.lastPathComponent == dossier.lastPathComponent })
+        // Coupé en plein assemblage : le début est déjà écrit, et la moitié du morceau suivant aussi.
+        try Data("septhu".utf8).write(to: dossier.appending(path: "sortie")); try FileManager.default.removeItem(at: dossier.appending(path: "0.ts"))
+        let b = try XCTUnwrap(Enregistreur.assembler(dossier, vers: cible))
+        XCTAssertEqual(try String(contentsOf: cible, encoding: .utf8), "septhuit!neuf"); XCTAssertEqual(b.duree, 11.5, accuracy: 0.01); XCTAssertFalse(FileManager.default.fileExists(atPath: dossier.path))
+        let l = try XCTUnwrap(Bande.lire(cible)); XCTAssertEqual(l.morceau(1, de: cible), Data("huit!".utf8)); XCTAssertNil(l.morceau(3, de: cible)); XCTAssertTrue(l.liste().contains("0.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:3.500,\n1.ts"))
+        // Une simple pause ne laisse rien ; une chaîne protégée le dit.
+        let pause = try await copier("e", 4, garder: false); XCTAssertNil(pause.cloturer())
+        let protegee = try await copier("p", 4); XCTAssertTrue(protegee.refuse); XCTAssertNil(protegee.cloturer())
+        // Rangé avec les téléchargements, il part vers la télé en morceaux, et disparaît en entier.
+        let e2 = try await copier("e", 11), d2 = try XCTUnwrap(e2.cloturer()), place = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("4000 200000 0\n".utf8).write(to: d2.appending(path: "index.txt")); try Data(count: 200_000).write(to: d2.appending(path: "0.ts"))
+        try await verifierRangement(d2, place)
+    }
+    @MainActor private func verifierRangement(_ d: URL, _ place: URL) async throws {
+        let t = Telechargements(dossier: place, configuration: .ephemeral)
+        t.accueillir(d); for _ in 0..<50 where t.liste.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        let x = try XCTUnwrap(t.liste.first); XCTAssertEqual(x.titre, "Journal"); XCTAssertEqual(x.duree, 4000); XCTAssertEqual(x.enregistrement, true)
+        let u = try XCTUnwrap(t.local(x.id)), m = Media(id: x.id, titre: x.titre, sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u))
+        XCTAssertEqual(m.flux.map(\.moteur), [.vlc]); XCTAssertEqual(EnvoiTele.plan(m).first?.decoupe, true)
+        let r = Relais(), a = await r.decouper(u, francais: true, ajout: nil, hote: "127.0.0.1"), liste = try XCTUnwrap(a)
+        let (l, _) = try await URLSession.shared.data(from: liste); XCTAssertTrue(String(decoding: l, as: UTF8.self).contains("0.ts"))
+        let (o, h) = try await URLSession.shared.data(from: liste.deletingLastPathComponent().appending(path: "0.ts")); XCTAssertEqual(o.count, 200_000); XCTAssertEqual((h as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "video/mp2t")
+        r.arreter(); t.retirer(x.id); XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: place.path), ["liste.json"])
+    }
+    /// La suite d'une série se prépare, passe après le reste, et s'efface une fois vue.
+    @MainActor func testPreparation() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let s = m.vitrine.seriesRecentes[0], l = try await m.details(.serie(s)).episodes
+        XCTAssertEqual(Preparation.suite(l, apres: l[0], nombre: 2).map(\.id), [l[1].id, l[2].id]); XCTAssertEqual(Preparation.suite(l, apres: l.last!, nombre: 3), []); XCTAssertEqual(Preparation.suite(l, apres: l[0], nombre: 0), [])
+        m.noter(m.media(s, l[0], l), 2900, 3000); XCTAssertEqual(m.seriesEnCours(depuis: 21, nombre: 5).map(\.0.id), [s.id])
+        XCTAssertEqual(FicheView.dernierVu(l, m.derniere(serie: s))?.id, l[0].id); m.noter(m.media(s, l[1], l), 900, 3000); XCTAssertEqual(FicheView.dernierVu(l, m.derniere(serie: s))?.id, l[0].id); XCTAssertNil(FicheView.dernierVu(l, nil))
+        UserDefaults.standard.removeObject(forKey: "telechargements.refus")
+        let t = Telechargements(dossier: URL.temporaryDirectory.appending(path: UUID().uuidString), configuration: .ephemeral); t.bloquer(true)
+        func media(_ e: Episode) -> Media { var x = m.media(s, e, l); x.flux = [Flux(url: URL(string: "http://faux.test/x.mp4")!, moteur: .natif, format: .mp4)]; return x }
+        let k = l.prefix(4).map { s.cleEpisode($0.saison, $0.numero) }
+        t.ajouter(media(l[1]), prepare: true); t.ajouter(media(l[2]), prepare: true); t.ajouter(media(l[3]))
+        // Rien n'est touché tant que c'est voulu, pas vu, ou en train d'être lu.
+        t.menage(voulus: Set(k), vu: { _ in false }, occupe: { _ in false }); XCTAssertEqual(t.liste.count, 3)
+        t.menage(voulus: Set(k), vu: { _ in true }, occupe: { $0 == k[1] }); XCTAssertEqual(t.liste.map(\.id), [k[1], k[3]], "Un téléchargement demandé à la main ne s'efface jamais seul")
+        t.garder(k[1]); t.menage(voulus: [], vu: { _ in true }, occupe: { _ in false }); XCTAssertEqual(t.liste.count, 2)
+        t.ajouter(media(l[2]), prepare: true); t.retirer(k[2]); XCTAssertTrue(t.refus.contains(k[2])); t.ajouter(media(l[2])); XCTAssertFalse(t.refus.contains(k[2]))
+    }
+    /// La liste d'une version d'avant, sans les nouveaux champs, se relit entière.
+    @MainActor func testAncienneListe() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let f = m.vitrine.filmsRecents[0], t = Telecharge(id: f.cleListe, titre: f.titre, sousTitre: "", image: nil, film: f, version: f.versions[0], fichier: "x.mp4", octets: 5, total: 5, etat: .fini)
+        var j = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(t)) as? [String: Any]); for k in ["auto", "enregistrement", "duree"] { j[k] = nil }
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: [j]).write(to: d.appending(path: "liste.json")); try Data(count: 5).write(to: d.appending(path: "x.mp4"))
+        XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.map(\.titre), [f.titre])
+    }
+    func testSiriEtChat() {
+        let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }
+        for (q, r) in [("tf1", "TF1"), ("TF 1", "TF1"), ("france2", "France 2"), ("bein sport 1", nil), ("bein sports 1", "beIN SPORTS 1"), ("l'equipe", "L'Équipe")] as [(String, String?)] { XCTAssertEqual(ChainesSiri.chercher(q, l).first?.nom, r, q) }
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Paris")!
+        func t(_ m: Int, _ j: Int, _ h: Int) -> Date { c.date(from: DateComponents(year: 2027, month: m, day: j, hour: h))! }
+        XCTAssertEqual(Humeur.du(t(3, 4, 3), match: true, calendrier: c), .dort); XCTAssertEqual(Humeur.du(t(12, 24, 21), calendrier: c), .noel); XCTAssertEqual(Humeur.du(t(12, 24, 21), match: true, calendrier: c), .match); XCTAssertEqual(Humeur.du(t(6, 1, 21), calendrier: c), .eveille)
+        XCTAssertTrue(Lecteur.toujoursVLC("avvvv", depuis: .now)); XCTAssertFalse(Lecteur.toujoursVLC("aavvv", depuis: .now)); XCTAssertFalse(Lecteur.toujoursVLC("vvvv", depuis: .now)); XCTAssertFalse(Lecteur.toujoursVLC("vvvvv", depuis: .now.addingTimeInterval(-8 * 86400)))
+    }
     func testBornes() {
         XCTAssertEqual(ServeurLocal.bornes("Range: bytes=0-", 10), 0..<10); XCTAssertEqual(ServeurLocal.bornes("range: bytes=-3", 10), 7..<10); XCTAssertEqual(ServeurLocal.bornes("Range: bytes=8-99", 10), 8..<10); XCTAssertNil(ServeurLocal.bornes("Range: bytes=12-", 10))
     }

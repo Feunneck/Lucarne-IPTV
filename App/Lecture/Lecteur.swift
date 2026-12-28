@@ -85,16 +85,27 @@ final class Lecteur {
     private(set) var journal: [String] = []
     private static let cleVLC = "chainesVLC"
     private var chainesVLC: [Int] { UserDefaults.standard.array(forKey: Self.cleVLC) as? [Int] ?? [] }
+    /// Qui a fini par montrer l'image, chaîne après chaîne : « a » pour Apple, « v » pour VLC. Oublié chaque semaine.
+    private static let cleGagnants = "lecteursGagnants"
+    static func toujoursVLC(_ s: String, depuis t: Date, a: Date = .now) -> Bool { a.timeIntervalSince(t) < 7 * 86400 && s.count >= 5 && s.suffix(5).filter { $0 == "v" }.count >= 4 }
+    private func gagnant(_ c: String) {
+        let d = UserDefaults.standard, t = d.object(forKey: Self.cleGagnants + ".date") as? Date ?? .distantPast
+        if t.timeIntervalSinceNow < -7 * 86400 { d.set(Date.now, forKey: Self.cleGagnants + ".date"); d.set(c, forKey: Self.cleGagnants) }
+        else { d.set(String(((d.string(forKey: Self.cleGagnants) ?? "") + c).suffix(5)), forKey: Self.cleGagnants) }
+    }
+    /// Chez certains fournisseurs, aucune chaîne ne passe par le lecteur d'Apple : inutile de le découvrir à chaque nouvelle chaîne.
+    private var fournisseurVLC: Bool { let d = UserDefaults.standard; return Self.toujoursVLC(d.string(forKey: Self.cleGagnants) ?? "", depuis: d.object(forKey: Self.cleGagnants + ".date") as? Date ?? .distantPast) }
+    static func oublierFournisseur() { for k in [cleGagnants, cleGagnants + ".date", cleVLC] { UserDefaults.standard.removeObject(forKey: k) } }
     /// Une chaîne que le lecteur d'Apple ne sait pas afficher commence directement par VLC.
     private func ordonner(_ l: [Flux]) -> [Flux] {
-        let v = Set(chainesVLC), q4 = memoire.quatreKVLC
-        guard !v.isEmpty || q4 else { return l }
+        let v = Set(chainesVLC), q4 = memoire.quatreKVLC, tout = fournisseurVLC
+        guard !v.isEmpty || q4 || tout else { return l }
         var r: [Flux] = [], i = 0
         while i < l.count {
             var j = i
             while j < l.count, l[j].chaine == l[i].chaine { j += 1 }
             let g = l[i..<j]
-            r += l[i].chaine.map(v.contains) == true || q4 && l[i].qualite == "4K" && l[i].chaine != nil ? g.filter { $0.moteur == .vlc } + g.filter { $0.moteur != .vlc } : Array(g)
+            r += l[i].chaine.map(v.contains) == true || tout && l[i].chaine != nil || q4 && l[i].qualite == "4K" && l[i].chaine != nil ? g.filter { $0.moteur == .vlc } + g.filter { $0.moteur != .vlc } : Array(g)
             i = j
         }
         return r
@@ -110,8 +121,9 @@ final class Lecteur {
             if !imageVue {
                 imageVue = true; sansImage = false
                 if let f = flux, f.qualite == "4K", let c = f.chaine, f.moteur == .natif || c == aProuver { memoire.noter4K(c, apple: f.moteur == .natif) }
+                if media?.enDirect == true, flux?.moteur == .natif { gagnant("a") }
                 // VLC affiche ce qu'Apple ne montrait pas : la prochaine fois, on commence par lui.
-                if flux?.moteur == .vlc, let c = aProuver, c == flux?.chaine { UserDefaults.standard.set(Array(([c] + chainesVLC.filter { $0 != c }).prefix(400)), forKey: Self.cleVLC); aProuver = nil }
+                if flux?.moteur == .vlc, let c = aProuver, c == flux?.chaine { gagnant("v"); UserDefaults.standard.set(Array(([c] + chainesVLC.filter { $0 != c }).prefix(400)), forKey: Self.cleVLC); aProuver = nil }
                 let d = m.definition; noterJournal("image affichée" + (d.width > 0 ? " en \(Int(d.width)) × \(Int(d.height))" : "")) }
             return
         }
@@ -149,6 +161,16 @@ final class Lecteur {
     @ObservationIgnored private var retard = 0.0
     @ObservationIgnored private let veilleuse = Veilleuse()
     @ObservationIgnored var pauseVoulue: () -> Bool = { true }
+
+    // Enregistrement du direct.
+    struct Prise: Equatable { let titre: String; let debut: Date; let fin: Date? }
+    /// On regarde ce que l'iPhone enregistre, à quelques secondes du direct : l'abonnement n'a souvent qu'une connexion.
+    private(set) var prise: Prise?
+    /// Reçoit le dossier d'un enregistrement terminé, quelle que soit la façon dont il s'est arrêté.
+    @ObservationIgnored var livrer: (URL) -> Void = { _ in }
+    @ObservationIgnored private var reprisesDiffere = 0
+    private var copiable: Flux? { media?.flux.first { $0.chaine == flux?.chaine && $0.format == .hls } }
+    var enregistrable: Bool { media?.enDirect == true && copiable != nil && !pip.actif && !exterieur && (etat == .lecture || enDiffere) }
 
     // Sous-titres ajoutés par Lucarne.
     private(set) var repliques: [Replique] = []
@@ -380,6 +402,18 @@ final class Lecteur {
     }
     private func echec(_ motif: String?) {
         // Le différé est arrivé au bout, ou n'a pas marché : on revient au direct sans rien demander.
+        // Pendant un enregistrement, un accroc de lecture ne doit pas arrêter la copie : on se remet simplement à la regarder.
+        if enDiffere, prise != nil, let e = differe, !e.arrete, reprisesDiffere < 6 {
+            reprisesDiffere += 1
+            let p = position
+            couper(); etat = .attente; info = "Reconnexion…"; demarrerHorloge()
+            suite = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let u = await e.adresse(), !Task.isCancelled, let self, self.differe === e else { return }
+                self.lancerDiffere(u, a: max(0, min(p, e.duree - 12)))
+            }
+            return
+        }
         if enDiffere { couper(); terminerDiffere(); etat = .attente; info = "Retour au direct…"; bientot(0.6); return }
         if let motif { dernierMotif = motif; noterJournal(motif) } else if garde?.isCancelled == false, moteur != nil { noterJournal("arrêt du flux") }
         if media?.enDirect != true, aLu { depart = position }
@@ -462,12 +496,12 @@ final class Lecteur {
     // MARK: pause du direct
 
     /// Rend faux quand ce n'est pas possible : la pause est alors une pause ordinaire, qui reprendra au direct.
-    private func pauserDirect() -> Bool {
-        guard media?.enDirect == true, !enDiffere, etat == .lecture, pauseVoulue(), !pip.actif, (moteur as? MoteurApple)?.enExterieur != true, let m = moteur,
-              let f = media?.flux.first(where: { $0.chaine == flux?.chaine && $0.format == .hls }) else { return false }
+    private func pauserDirect(garder: Enregistreur.Fiche? = nil) -> Bool {
+        guard media?.enDirect == true, !enDiffere, etat == .lecture, pauseVoulue() || garder != nil, !pip.actif, (moteur as? MoteurApple)?.enExterieur != true, let m = moteur, let f = copiable else { return false }
         retard = m.retard
         couper()
         let e = Enregistreur(f.url)
+        if let garder { e.garder(garder) }
         differe = e; enDiffere = true; position = 0; duree = nil; info = nil; etat = .pause
         // iOS endormirait l'appli, et l'enregistrement avec, dès que l'écran s'éteint.
         veilleuse.allumer()
@@ -493,6 +527,26 @@ final class Lecteur {
             self.lancerDiffere(u, a: max(0, (e.debutDirect ?? 0) - self.retard - 2))
         }
     }
+    /// Garde la chaîne sur l'iPhone jusqu'à l'heure dite, ou jusqu'à ce qu'on l'arrête.
+    func enregistrer(_ f: Enregistreur.Fiche, jusque fin: Date?) {
+        guard prise == nil, enregistrable else { return }
+        reprisesDiffere = 0
+        if enDiffere { differe?.garder(f) } else {
+            guard pauserDirect(garder: f) else { return }
+            reprendreDiffere(); info = "L'enregistrement démarre…"
+        }
+        prise = Prise(titre: f.titre, debut: .now, fin: fin)
+    }
+    func arreterEnregistrement() {
+        guard prise != nil else { return }
+        // En pause au moment prévu : on range sans relancer le son dans la pièce.
+        if etat == .pause { arreter() } else { reessayer(); info = "Enregistrement terminé. Retour au direct…" }
+    }
+    private func surveillerPrise(_ e: Enregistreur) {
+        guard let p = prise else { return }
+        if e.refuse { reessayer(); info = "Cette chaîne est protégée : impossible de l'enregistrer." }
+        else if e.arrete || p.fin.map({ $0 <= .now }) == true { arreterEnregistrement() }
+    }
     private func lancerDiffere(_ u: URL, a p: Double) {
         langueReglee = false; demarre = false; sain = 0; position = p
         let m: any Moteur
@@ -506,7 +560,8 @@ final class Lecteur {
     func revenirAuDirect() { guard enDiffere else { return }; reessayer(); info = "Retour au direct…" }
     private func terminerDiffere() {
         guard enDiffere else { return }
-        differe?.arreter(); differe = nil; enDiffere = false; ferme = Self.temps; duree = nil; position = 0
+        if prise != nil, let d = differe?.cloturer() { livrer(d) } else { differe?.arreter() }
+        prise = nil; differe = nil; enDiffere = false; ferme = Self.temps; duree = nil; position = 0
         veilleuse.eteindre()
         // La veilleuse partage le son avec les autres applis ; un film le garde pour lui.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -590,13 +645,14 @@ final class Lecteur {
                 if let e = self.differe, self.tic % 2 == 0 {
                     let d = e.duree
                     if d > 0, d != self.duree { self.duree = d }
+                    self.surveillerPrise(e); if Task.isCancelled { return }
                     if self.moteur == nil { self.position = max(0, (e.debutDirect ?? 0) - self.retard - 2); if e.arrete { self.veilleuse.eteindre() } }
                 }
                 guard self.etat == .lecture, let m = self.moteur else { continue }
                 self.voirImage(m)
                 if Task.isCancelled { return }
                 // Vingt secondes sans incident : les relances repartent de zéro.
-                self.sain += 1; if self.sain == 40 { self.relances = 0 }
+                self.sain += 1; if self.sain == 40 { self.relances = 0; self.reprisesDiffere = 0 }
                 if !self.enDiffere {
                     let d = self.media?.enDirect == true ? nil : m.duree
                     if d != self.duree { self.duree = d; self.annoncer() }

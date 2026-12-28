@@ -25,6 +25,12 @@ struct Telecharge: Codable, Identifiable, Hashable, Sendable {
     /// Le serveur sait-il reprendre au milieu ? nil tant qu'il n'a pas répondu.
     var plage: Bool?
     var ajout = Date.now
+    /// Épisode préparé par Lucarne : en Wi-Fi seulement, après le reste, et effacé une fois vu.
+    /// Facultatifs, comme tout ce qui s'ajoute ici : la liste d'une version d'avant doit rester lisible.
+    var auto: Bool?
+    var enregistrement: Bool?
+    var duree: Double?
+    var prepare: Bool { auto == true }
     var avancement: Double { etat == .fini ? 1 : total > 0 ? min(1, Double(octets) / Double(total)) : 0 }
     var oeuvre: Oeuvre? { film.map(Oeuvre.film) ?? serie.map(Oeuvre.serie) }
 }
@@ -44,7 +50,14 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         UserDefaults.standard.set(wifiSeul, forKey: "telechargements.wifi")
         recommencer()
     } }
-    var attendWifi: Bool { wifiSeul && Reseau.partage.cellulaire }
+    var attendWifi: Bool { (wifiSeul || courant.flatMap(trouver)?.prepare == true) && Reseau.partage.cellulaire }
+    /// Épisodes d'avance gardés pour chaque série en cours ; 0 : aucun.
+    var avance: Int { didSet { if avance != oldValue { UserDefaults.standard.set(avance, forKey: "telechargements.avance") } } }
+    /// Épisodes préparés que l'utilisateur a supprimés : on ne les lui remet pas.
+    @ObservationIgnored private(set) var refus: Set<String> { didSet { UserDefaults.standard.set(Array(refus), forKey: "telechargements.refus") } }
+    static let reserve: Int64 = 6_000_000_000
+    /// Une mesure ratée compte comme « pas de place » : on n'a rien demandé à l'utilisateur.
+    var placePourPreparer: Bool { let l = libre; return l != .max && l > Self.reserve }
     /// Une lecture par internet est en cours : la file attend.
     private(set) var bloque = false
     /// Mise en pause depuis l'îlot : toute la file s'arrête, pas seulement le titre en cours.
@@ -86,6 +99,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     init(dossier: URL = URL.applicationSupportDirectory.appending(path: "Telechargements"), configuration: URLSessionConfiguration? = nil, session: String = nomSession) {
         self.dossier = dossier
         wifiSeul = UserDefaults.standard.object(forKey: "telechargements.wifi") as? Bool ?? true
+        avance = min(3, max(0, UserDefaults.standard.object(forKey: "telechargements.avance") as? Int ?? 1))
+        refus = Set(UserDefaults.standard.stringArray(forKey: "telechargements.refus") ?? [])
         super.init()
         // Lisible iPhone verrouillé : la télé continue de lire le film téléchargé, et iOS de compléter les autres.
         try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
@@ -98,7 +113,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         // Resté affiché après une fermeture de l'appli : on le reprend au lieu d'en ouvrir un autre.
         if session == Self.nomSession, configuration == nil {
             activite = Activity<ActiviteTelechargement>.activities.first { $0.activityState == .active || $0.activityState == .stale }
-            suivi = activite == nil ? nil : (liste.first { [.encours, .pause, .attente].contains($0.etat) })?.id
+            suivi = activite == nil ? nil : (liste.first { !$0.prepare && [.encours, .pause, .attente].contains($0.etat) })?.id
             NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
                 let fini = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue
                 MainActor.assumeIsolated { self?.interrompre(fini) }
@@ -125,6 +140,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             for t in await fond.allTasks { if let n = t.taskDescription, let m = Self.lire(n), trouver(m.id) != nil, courant == nil || courant == m.id { courant = m.id; attendus[n] = 0; confiees[n] = t } else { t.cancel() } }
             for x in liste where x.etat == .encours && x.id != courant { changer(x.id) { $0.etat = .attente } }
             for x in liste where x.etat == .fini && !FileManager.default.fileExists(atPath: fichier(x).path) { changer(x.id) { $0.etat = .erreur; $0.motif = "Fichier disparu"; $0.octets = 0 } }
+            // Un enregistrement ne se redemande pas au serveur.
+            for x in liste where x.enregistrement == true && x.etat != .fini { retirer(x.id, menage: true) }
             // Laisse arriver ce qu'iOS a fini sans l'appli avant de relancer la file.
             try? await Task.sleep(for: .milliseconds(700))
             actif = UIApplication.shared.applicationState != .background
@@ -150,7 +167,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     func local(_ id: String) -> URL? { trouver(id).flatMap { $0.etat == .fini ? fichier($0) : nil } }
     var place: Int64 { liste.reduce(0) { $0 + ($1.etat == .fini ? $1.total : $1.octets) } }
 
-    func ajouter(_ m: Media) {
+    func ajouter(_ m: Media, prepare: Bool = false) {
+        if !prepare { refus.remove(m.id); if trouver(m.id)?.prepare == true { garder(m.id); return } }
         guard trouver(m.id) == nil, let f = m.flux.first(where: { !$0.url.isFileURL }) else { return }
         let nom = String(m.id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }.suffix(90))
         var t = Telecharge(id: m.id, titre: m.titre, sousTitre: m.sousTitre, image: m.image, fichier: nom + "." + (f.url.pathExtension.isEmpty ? "mp4" : f.url.pathExtension))
@@ -160,13 +178,21 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         case .episode(let s, let e, _): t.serie = s; t.episode = e
         default: return
         }
-        effacer(t); suspendu = false
+        effacer(t)
+        if prepare { t.auto = true } else {
+            suspendu = false
+            // Ce qu'on demande passe devant ce que Lucarne prépare.
+            if let c = courant, trouver(c)?.prepare == true { arreter(); changer(c) { $0.etat = .attente } }
+        }
         liste.append(t); enregistrer(); avancer()
     }
-    func retirer(_ id: String) {
+    /// L'épisode préparé devient un téléchargement comme les autres : il ne s'effacera plus tout seul.
+    func garder(_ id: String) { changer(id) { $0.auto = nil }; avancer() }
+    func retirer(_ id: String, menage: Bool = false) {
         guard let t = trouver(id) else { return }
+        if t.prepare, !menage { refus.insert(id) }
         if courant == id { arreter() }
-        effacer(t); try? FileManager.default.removeItem(at: fichier(t))
+        effacer(t); try? FileManager.default.removeItem(at: fichier(t)); try? FileManager.default.removeItem(at: Bande.voisin(fichier(t)))
         liste.removeAll { $0.id == id }; enregistrer(); avancer(); montrer()
     }
     func basculer(_ id: String, file: Bool = false) {
@@ -207,7 +233,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     @ObservationIgnored var sursis = 20.0
     private func veiller() -> Bool {
-        guard sursis > 0, courant != nil, attendus.isEmpty, !bloque, !attendWifi, autreSon() || veilleuse.tenir() else { return false }
+        // Un épisode préparé n'est pas pressé : iOS s'en charge, sans tenir l'appli éveillée.
+        guard sursis > 0, courant.flatMap(trouver)?.prepare == false, attendus.isEmpty, !bloque, !attendWifi, autreSon() || veilleuse.tenir() else { return false }
         eveille = true; montrer(true)
         veille?.cancel()
         veille = Task {
@@ -260,7 +287,9 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         courant = nil
     }
     private func avancer() {
-        guard pret, !bloque, !suspendu, courant == nil, let x = liste.first(where: { $0.etat == .attente && $0.id == prefere }) ?? liste.first(where: { $0.etat == .attente }), let u = adresse(x) else { return }
+        guard pret, !bloque, !suspendu, courant == nil else { return }
+        let file = liste.filter { $0.etat == .attente && !($0.prepare && (Reseau.partage.cellulaire || !placePourPreparer)) }
+        guard let x = file.first(where: { $0.id == prefere && !$0.prepare }) ?? file.first(where: { !$0.prepare }) ?? file.first(where: { $0.id == prefere }) ?? file.first, let u = adresse(x) else { return }
         prefere = nil
         guard libre > max(500_000_000, x.total - x.octets + 300_000_000) else { changer(x.id) { $0.etat = .erreur; $0.motif = "Plus assez de place sur l'iPhone" }; avancer(); return }
         courant = x.id
@@ -269,9 +298,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         recoller(x) { x in self.poursuivre(x, u) }
     }
     private func poursuivre(_ x: Telecharge, _ u: URL) { if complet(x) { finir(x) } else if actif || eveille { demander(x, u) } else { confier(x, u) } }
-    private func requete(_ u: URL, _ plage: String?) -> URLRequest {
+    private func requete(_ u: URL, _ plage: String?, _ x: Telecharge) -> URLRequest {
         var r = URLRequest(url: u)
-        r.allowsCellularAccess = !wifiSeul; r.allowsExpensiveNetworkAccess = !wifiSeul
+        let mobile = !wifiSeul && !x.prepare
+        r.allowsCellularAccess = mobile; r.allowsExpensiveNetworkAccess = mobile
         if let plage { r.setValue("bytes=" + plage, forHTTPHeaderField: "Range") }
         return r
     }
@@ -285,6 +315,39 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     /// Une panne passagère n'a pas à être relancée épisode par épisode.
     private func reprendreInterrompus() { for x in liste where x.etat == .erreur && x.motif == Self.interrompu { changer(x.id) { $0.etat = .attente; $0.motif = nil } } }
     func toutRelancer() { suspendu = false; for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
+
+    /// On vient de quitter le Wi-Fi, ou d'y revenir.
+    func reseauChange() { if courant.flatMap(trouver)?.prepare == true, Reseau.partage.cellulaire { recommencer() } else { avancer() } }
+    /// Efface les épisodes préparés qui ont servi, ou qui ne serviront plus. `occupe` : en train d'être lu, ici ou sur la télé.
+    func menage(voulus: Set<String>, vu: (String) -> Bool, occupe: (String) -> Bool) {
+        for x in liste where x.prepare && !occupe(x.id) {
+            let vieux = x.etat == .fini && !voulus.contains(x.id) && x.ajout < .now.addingTimeInterval(-21 * 86400)
+            if vu(x.id) || x.etat == .erreur || vieux || (x.etat != .fini && !voulus.contains(x.id)) { retirer(x.id, menage: true) }
+        }
+    }
+
+    // MARK: enregistrements du direct
+
+    /// Assemble un enregistrement et le range avec le reste.
+    func accueillir(_ d: URL) {
+        guard let f = Enregistreur.lireFiche(d), trouver("direct-" + f.id) == nil else { return }
+        let nom = "direct-\(f.id).ts", cible = dossier.appending(path: nom)
+        let app = UIApplication.shared
+        var garde = UIBackgroundTaskIdentifier.invalid
+        garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
+        Task {
+            // Une dernière écriture peut être en route.
+            try? await Task.sleep(for: .milliseconds(400))
+            let b = await Task.detached(priority: .utility) { Enregistreur.assembler(d, vers: cible) }.value
+            if let b, b.duree >= 10, trouver("direct-" + f.id) == nil {
+                let n = Self.taille(cible)
+                var t = Telecharge(id: "direct-" + f.id, titre: f.titre, sousTitre: f.sousTitre, image: f.image, fichier: nom, octets: n, total: n, etat: .fini)
+                t.ajout = f.debut; t.enregistrement = true; t.duree = b.duree
+                liste.insert(t, at: 0); enregistrer()
+            } else if b != nil { try? FileManager.default.removeItem(at: cible); try? FileManager.default.removeItem(at: Bande.voisin(cible)) }
+            if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid }
+        }
+    }
 
     // MARK: le disque
 
@@ -352,7 +415,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         let t = tour
         mesure = (Self.temps, 0)
         // Demander une plage dès le début dit tout de suite si le serveur sait reprendre.
-        tache = ecrivain.lancer(requete(u, "\(n)-" + (suivant.map { "\($0 - 1)" } ?? "")), vers: partie(x), depuis: n) { [weak self] e in
+        tache = ecrivain.lancer(requete(u, "\(n)-" + (suivant.map { "\($0 - 1)" } ?? ""), x), vers: partie(x), depuis: n) { [weak self] e in
             DispatchQueue.main.async { MainActor.assumeIsolated { if let self, self.tour == t, let x = self.trouver(x.id) { self.recevoir(e, x, u) } } }
         }
         if tache == nil { echouer(x.id, "Enregistrement impossible") }
@@ -410,7 +473,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     private func confier(_ x: Telecharge, _ u: URL) {
         func tache(_ plage: String?, _ a: Int64, _ b: Int64) {
-            let t = fond.downloadTask(with: requete(u, plage)), n = "\(x.id)|\(a)|\(b)"
+            let t = fond.downloadTask(with: requete(u, plage, x)), n = "\(x.id)|\(a)|\(b)"
             // Le serveur compte encore un moment la connexion que l'appli vient de fermer.
             t.earliestBeginDate = .now.addingTimeInterval(4)
             t.taskDescription = n; attendus[n] = 0; confiees[n] = t; t.resume()
@@ -468,8 +531,9 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func montrer(_ toutDeSuite: Bool = false) {
         // Les essais et une deuxième file ne touchent pas à l'écran de l'iPhone.
         guard pret || activite != nil, fond.configuration.identifier == Self.nomSession else { return }
-        let file = liste.filter { $0.etat == .attente && $0.id != courant }
-        if let c = courant { suivi = c } else if suivi.flatMap(trouver).map({ $0.etat == .fini || $0.etat == .erreur }) == true, let s = file.first { suivi = s.id }
+        let file = liste.filter { $0.etat == .attente && $0.id != courant && !$0.prepare }
+        // Rien ne s'affiche pour un épisode préparé : personne ne l'attend.
+        if let c = courant, trouver(c)?.prepare != true { suivi = c } else if suivi.flatMap(trouver).map({ $0.etat == .fini || $0.etat == .erreur }) == true, let s = file.first { suivi = s.id }
         guard let id = suivi, let x = trouver(id) else {
             if let a = activite { activite = nil; montre = nil; Task { await Veilleuse.redessiner { await a.end(nil, dismissalPolicy: .immediate) } } }
             return
@@ -505,14 +569,15 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
 
     /// Un autre fournisseur : ses numéros de films ne sont pas les mêmes. Les fichiers restent, sans se confondre avec les siens.
     func archiver() {
-        suspendu = false
+        suspendu = false; refus = []
+        for x in liste where x.prepare { retirer(x.id, menage: true) }
         if let id = courant { arreter(); changer(id) { $0.etat = .attente } }
         for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
         enregistrer()
     }
     /// Déconnexion : on efface tout sauf les films déjà complets.
     func oublier() {
-        arreter()
+        arreter(); refus = []
         fond.getAllTasks { l in for t in l { t.cancel() } }
         for x in liste where x.etat != .fini { effacer(x); try? FileManager.default.removeItem(at: fichier(x)) }
         liste.removeAll { $0.etat != .fini }; enregistrer(); montrer()

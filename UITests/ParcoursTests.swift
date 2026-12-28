@@ -58,6 +58,24 @@ final class ParcoursTests: XCTestCase {
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
     }
+    /// Enregistrer une chaîne tout en la regardant, arrêter, puis relire ce qui a été gardé.
+    @MainActor func test9Enregistrer() {
+        let app = ouvrir(["-chat=match"]); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40)); sleep(1); photo("51-chat-match")
+        onglet(app, "Direct"); app.buttons["chaine-9002"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); for _ in 0..<40 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(3)
+        for _ in 0..<3 where !app.buttons["Enregistrer"].firstMatch.exists { reveiller(app, "Options"); app.buttons["Options"].firstMatch.tap(); sleep(2) }
+        app.buttons["Enregistrer"].firstMatch.tap(); sleep(2); photo("52-enregistrer")
+        app.buttons["Jusqu'à ce que j'arrête"].firstMatch.tap()
+        for _ in 0..<40 where !app.buttons["enregistrement"].exists { sleep(1) }; sleep(20); reveiller(app, "enregistrement"); photo("53-enregistrement")
+        XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "On ne voit plus la chaîne pendant l'enregistrement")
+        app.buttons["enregistrement"].firstMatch.tap(); sleep(1); photo("54-arreter"); app.buttons["Arrêter et garder"].firstMatch.tap(); sleep(8)
+        XCTAssertFalse(app.buttons["enregistrement"].exists)
+        arreter(app); onglet(app, "Accueil"); app.buttons["Téléchargements"].firstMatch.tap(); sleep(2); photo("55-enregistre")
+        let l = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'telechargement-direct-'")).firstMatch
+        XCTAssertTrue(l.waitForExistence(timeout: 15), "L'enregistrement n'est pas rangé"); l.tap()
+        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); for _ in 0..<25 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(3); photo("56-relecture")
+        XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "L'enregistrement ne se relit pas")
+    }
     @MainActor func test3Films() {
         let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
         onglet(app, "Films"); photo("08-films")
@@ -89,11 +107,12 @@ final class ParcoursTests: XCTestCase {
         if !app.staticTexts["Démonstration.FR"].firstMatch.exists, app.buttons["Chercher des sous-titres"].firstMatch.exists { app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2) }
         photo("28-sous-titres")
         app.staticTexts["Démonstration.FR"].firstMatch.tap(); sleep(3); photo("29-sous-titres-poses")
-        arreter(app)
+        arreter(app); photo("58-rappel")
         app.buttons["saison-entiere"].firstMatch.tap(); sleep(1); photo("50-saison"); XCTAssertTrue(app.buttons["Télécharger"].firstMatch.exists, "La saison ne se télécharge pas"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); sleep(1)
         app.swipeUp(); sleep(1); photo("14-episodes")
         onglet(app, "Accueil"); app.buttons["Téléchargements"].firstMatch.tap(); sleep(2); photo("30-telechargements"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.buttons["Réglages"].firstMatch.tap(); sleep(2)
+        app.buttons["Siri et Raccourcis"].firstMatch.tap(); sleep(2); photo("57-siri"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.buttons["Widgets de l'écran d'accueil"].firstMatch.tap(); sleep(2); photo("31-widgets"); app.swipeUp(); sleep(1); photo("32-widgets-bas"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
         onglet(app, "Recherche")

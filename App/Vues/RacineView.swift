@@ -13,6 +13,7 @@ enum Etape: Hashable {
     case telechargements
     case echange
     case widgets
+    case siri
 }
 
 struct RacineView: View {
@@ -38,7 +39,7 @@ struct RacineView: View {
         // Un mini-lecteur oublié en pause garderait la seule connexion de l'abonnement.
         .task(id: "\(lecteur.mini)-\(lecteur.etat)-\(lecteur.enDiffere)") {
             // Le direct en pause s'enregistre : on lui laisse son heure et demie.
-            let limite: Double? = switch lecteur.etat { case .pause: lecteur.enDiffere ? 5400 : 600; case .erreur: 120; default: nil }
+            let limite: Double? = switch lecteur.etat { case .pause: lecteur.prise != nil ? nil : lecteur.enDiffere ? 5400 : 600; case .erreur: 120; default: nil }
             guard lecteur.mini, let limite else { return }
             try? await Task.sleep(for: .seconds(limite))
             if !Task.isCancelled { lecteur.arreter() }
@@ -83,6 +84,7 @@ struct Pile<C: View>: View {
                         case .telechargements: TelechargementsView()
                         case .echange: EchangeView()
                         case .widgets: WidgetsView()
+                        case .siri: SiriView()
                         }
                     }
                     .background { FondLucarne() }

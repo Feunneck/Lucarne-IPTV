@@ -202,7 +202,7 @@ struct Episode: Codable, Identifiable, Hashable, Sendable {
     var leger: Episode { Episode(id: id, saison: saison, numero: numero, titre: titre, resume: "", image: image, duree: duree, format: format) }
 }
 
-struct Details: Sendable {
+struct Details: Codable, Sendable {
     var resume = ""
     var genre = ""
     var distribution = ""

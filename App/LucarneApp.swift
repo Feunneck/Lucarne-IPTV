@@ -43,6 +43,7 @@ struct LucarneApp: App {
     @State private var widgets: AlimenterWidgets?
     @State private var lienEnAttente: URL?
     @State private var pret = false
+    @State private var preparation = Preparation()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -52,6 +53,7 @@ struct LucarneApp: App {
                 else if magasin.connecte { RacineView().transition(.opacity) }
                 else { ConnexionView().transition(.opacity) }
             }
+            .overlay { if let t = magasin.recherche { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView(t).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
             .overlay { if magasin.restauration { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
             .alert(magasin.avis ?? "", isPresented: Binding(get: { magasin.avis != nil }, set: { if !$0 { magasin.avis = nil } })) { Button("OK") {} }
             .alert("Nouveau fournisseur ?", isPresented: Bindable(magasin).nouveauFournisseur) {
@@ -71,7 +73,7 @@ struct LucarneApp: App {
                 Enregistreur.nettoyer()
                 magasin.fichierLocal = { telechargements.local($0) }
                 magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
-                magasin.autreFournisseur = { telechargements.archiver() }
+                magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
                 telechargements.adresse = { magasin.adresse($0) }
                 lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
                 diffusion.avantReseau = { telechargements.bloquer(true) }
@@ -92,6 +94,8 @@ struct LucarneApp: App {
                 }
                 let w = AlimenterWidgets(magasin); widgets = w
                 magasin.apresChangement = { w.prevoir() }
+                lecteur.livrer = { telechargements.accueillir($0) }
+                Commande.agir = { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
                 magasin.occupe = { lecteur.media != nil || diffusion.connecte && diffusion.media != nil }
                 lecteur.autoVoulue = { magasin.autoQualite }
                 lecteur.langue = { (magasin.langue, magasin.sousTitres) }
@@ -132,12 +136,16 @@ struct LucarneApp: App {
                 if ProcessInfo.processInfo.arguments.contains("-tele"), let f = magasin.vitrine.filmsRecents.first { diffusion.simuler(magasin.media(f)) }
                 if magasin.demo { telechargements.simuler(magasin.vitrine.filmsRecents.suffix(3).map { magasin.media($0) }, ilot: ProcessInfo.processInfo.arguments.contains("-ilot")) }
                 #endif
+                for d in Enregistreur.restes() { telechargements.accueillir(d) }
                 await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
+                ChainesSiri.garder(magasin)
                 await magasin.actualiserSiBesoin()
+                preparer()
             }
             .onChange(of: phase) {
-                if phase == .active, pret { Task { await magasin.actualiserSiBesoin() } }
+                if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }
                 if phase != .inactive { telechargements.premierPlan(phase == .active) }
+                if phase == .background, pret, magasin.connecte { ChainesSiri.garder(magasin) }
                 if phase == .background { finir(); Self.programmer() }
             }
             .onChange(of: Reseau.partage.enLigne) {
@@ -145,8 +153,11 @@ struct LucarneApp: App {
                 telechargements.relancer()
                 Task { if magasin.erreur != nil, !magasin.occupe() { await magasin.actualiser() } else { await magasin.actualiserSiBesoin() } }
             }
+            .onChange(of: Reseau.partage.cellulaire) { telechargements.reseauChange(); if !Reseau.partage.cellulaire { preparer() } }
+            .onChange(of: telechargements.avance) { preparer() }
+            .onChange(of: "\(lecteur.media?.id ?? "")|\(diffusion.media?.id ?? "")") { preparer() }
             .onChange(of: enLigne) { telechargements.bloquer(enLigne) }
-            .onChange(of: magasin.connecte) { if !magasin.connecte { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.oublier(); widgets?.vider() } }
+            .onChange(of: magasin.connecte) { if !magasin.connecte { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.oublier(); widgets?.vider(); ChainesSiri.oublier() } }
             .onOpenURL { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
             .onChange(of: lecteur.media == nil) { if lecteur.media == nil, pret { Task { await magasin.actualiserSiBesoin() } } }
         }
@@ -169,6 +180,15 @@ struct LucarneApp: App {
     }
     /// Une vidéo passe par l'abonnement : ici, ou sur la télé.
     private var enLigne: Bool { (lecteur.media != nil && (lecteur.flux ?? lecteur.media?.flux.first)?.url.isFileURL != true) || ((diffusion.connecte && diffusion.media != nil || diffusion.enSursis) && !diffusion.fichier) }
+    /// Prépare la suite des séries en cours, et efface ce qui a été vu.
+    private func preparer() {
+        guard pret else { return }
+        Task {
+            // La position de fin s'écrit juste après l'arrêt.
+            try? await Task.sleep(for: .seconds(1))
+            await preparation.passer(magasin, telechargements) { lecteur.media?.id == $0 || diffusion.media?.id == $0 }
+        }
+    }
     /// aura://fiche/film-123, aura://reprendre/serie-45, aura://chaine/678, aura://direct
     private func ouvrir(_ u: URL) {
         guard magasin.connecte, u.scheme == "aura" else { return }
@@ -180,9 +200,16 @@ struct LucarneApp: App {
             try? await Task.sleep(for: .milliseconds(250))
             await magasin.attendreTout()
             guard lecteur.media?.id == avant else { return }
+            // Demandé pour la télé : rien ne démarre sur l'iPhone si elle est introuvable.
+            if u.query() == "tele", !diffusion.connecte {
+                magasin.recherche = "Je cherche ta télé…"
+                let ok = await diffusion.rejoindre(); magasin.recherche = nil
+                guard ok else { magasin.avis = "Je n'ai pas trouvé ta télé. Vérifie qu'elle est allumée et que l'iPhone est sur le même Wi-Fi."; return }
+            }
             let o: Oeuvre? = id.hasPrefix("film") ? magasin.vitrine.filmParId[n].map(Oeuvre.film) : magasin.vitrine.serieParId[n].map(Oeuvre.serie)
             switch u.host() {
             case "chaine": if let p = magasin.vitrine.posteParChaine[n] { jouer.poste(p) }
+            case "reprendre" where id == "derniere": if let x = magasin.enCours.first { jouer.reprendre(x) } else { magasin.avis = "Tu n'as rien en cours pour le moment." }
             case "reprendre": if let x = magasin.enCours.first(where: { $0.oeuvre.id == id }) { jouer.reprendre(x) } else if let o { montrer(o) }
             case "fiche": if let o { montrer(o) }
             case "direct": navigation.onglet = 1

@@ -43,7 +43,9 @@ struct EnvoiTele: Hashable, Sendable {
     static func plan(_ m: Media, direct: Bool = false) -> [EnvoiTele] {
         var directs: [EnvoiTele] = [], relais: [EnvoiTele] = [], secours: [EnvoiTele] = [], aides: [EnvoiTele] = [], vus = Set<URL>()
         // Un fichier téléchargé passe devant : l'iPhone l'envoie par le Wi-Fi, sans toucher à internet.
-        let locaux = m.flux.first { $0.url.isFileURL && ($0.format == .mp4 || $0.format == .mkv) }.map { local($0) } ?? []
+        let locaux = m.flux.first { $0.url.isFileURL && ($0.format == .mp4 || $0.format == .mkv) }.map { local($0) }
+            // Un direct enregistré : la télé le reçoit morceau par morceau, comme elle aurait reçu la chaîne.
+            ?? m.flux.first { $0.url.isFileURL && $0.format == .ts }.map { [EnvoiTele(url: $0.url, type: "application/x-mpegURL", format: .hls, parIPhone: true, decoupe: true)] } ?? []
         for f in m.flux where !f.url.isFileURL && vus.insert(f.url).inserted {
             switch f.format {
             case .hls:

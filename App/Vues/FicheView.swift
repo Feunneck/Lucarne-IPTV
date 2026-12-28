@@ -21,6 +21,7 @@ struct FicheView: View {
     @State private var saga: [Oeuvre] = []
     @State private var proches: [Oeuvre] = []
     @State private var toute = false
+    @State private var rappelEntier = false
     private var resume: String { if let t = tmdb?.resume, !t.isEmpty { t } else if !d.resume.isEmpty { d.resume } else if case .serie(let s) = oeuvre { s.resume } else { "" } }
 
     var body: some View {
@@ -28,6 +29,7 @@ struct FicheView: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 entete
                 actions.padding(.horizontal, 18)
+                if case .serie(let s) = oeuvre { rappel(s) }
                 if !resume.isEmpty {
                     Text(resume).font(.body).foregroundStyle(.craie.opacity(0.88)).lineLimit(toutLire ? nil : 4).lineSpacing(2).padding(.horizontal, 18)
                         .onTapGesture { withAnimation(.snappy) { toutLire.toggle() } }
@@ -79,6 +81,8 @@ struct FicheView: View {
     private func charger() async {
         erreur = false
         magasin.visiter(oeuvre)
+        // Ce qu'on savait hier s'affiche tout de suite, le serveur complète.
+        if oeuvre.estSerie, details == nil, magasin.detailsConnus(oeuvre) == nil, let x = await magasin.ficheGardee(oeuvre) { details = x; if saison == nil, case .serie(let s) = oeuvre { saison = magasin.derniere(serie: s)?.episode?.saison ?? x.saisons.first } }
         do {
             let x = try await magasin.details(oeuvre)
             withAnimation(.easeOut(duration: 0.25)) { details = x }
@@ -151,6 +155,23 @@ struct FicheView: View {
         guard let r = magasin.derniere(serie: s), let vu = r.episode, let i = l.firstIndex(where: { $0.id == vu.id }) else { return (premier, "Lecture \(premier.code)") }
         if !r.terminee { return (l[i], "Reprendre \(l[i].code)") }
         return i + 1 < l.count ? (l[i + 1], "Lecture \(l[i + 1].code)") : (premier, "Revoir \(premier.code)")
+    }
+
+    /// De quoi se remettre dans l'histoire : le résumé du dernier épisode vu en entier, jamais celui qui vient.
+    @ViewBuilder private func rappel(_ s: Serie) -> some View {
+        if let e = Self.dernierVu(d.episodes, magasin.derniere(serie: s)), !e.resume.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(Color.menthe); Text("Où tu en étais").font(.subheadline.weight(.bold)); Spacer(); Text(e.code).font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.55)) }
+                Text(e.resume).font(.subheadline).foregroundStyle(.craie.opacity(0.82)).lineSpacing(2).lineLimit(rappelEntier ? nil : 3)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).surface(16, .white.opacity(0.06)).contentShape(Rectangle())
+            .onTapGesture { withAnimation(.snappy) { rappelEntier.toggle() } }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityIdentifier("rappel").padding(.horizontal, 18)
+        }
+    }
+    static func dernierVu(_ l: [Episode], _ r: Reprise?) -> Episode? {
+        guard let r, let vu = r.episode, let i = l.firstIndex(where: { ($0.saison, $0.numero) == (vu.saison, vu.numero) }) else { return nil }
+        return r.terminee ? l[i] : i > 0 && l[i - 1].saison > 0 ? l[i - 1] : nil
     }
 
     @ViewBuilder private var equipe: some View {

@@ -30,14 +30,15 @@
 ## Fonctionnalités
 
 * Une seule entrée par chaîne, même si le fournisseur la propose en SD, HD, FHD et 4K. La qualité se change dans le lecteur.
-* Guide des programmes, replay, pause du direct
+* Guide des programmes, replay, pause et enregistrement du direct
 * Films et séries avec reprise de lecture, épisodes vus et « Ma liste »
-* Téléchargements pour regarder hors ligne
+* Téléchargements pour regarder hors ligne. L'épisode suivant de tes séries se prépare tout seul en Wi-Fi et s'efface une fois vu.
 * Chromecast, AirPlay, image dans l'image et mini-lecteur
 * AVPlayer par défaut, VLC pour les formats qu'iOS ne lit pas
 * Sous-titres OpenSubtitles et saut du générique
 * Calendrier foot, rugby, basket et F1 avec la chaîne de diffusion, et rappels
 * Widgets pour l'écran d'accueil et l'écran verrouillé
+* Siri et Raccourcis : « Mets France 2 sur la télé avec Lucarne »
 * Affiches, notes et tendances via TMDB (clé gratuite à ajouter dans les réglages)
 
 <details>

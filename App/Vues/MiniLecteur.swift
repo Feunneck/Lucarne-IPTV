@@ -79,6 +79,7 @@ struct MiniLecteur: View {
     private func detail(_ m: Media, _ p: Programme?) -> String {
         if case .erreur(let e) = lecteur.etat { return e.contains("ailleurs") ? "Abonnement utilisé ailleurs" : e.contains("terme") ? "Abonnement terminé" : "Ne répond pas" }
         if lecteur.etat == .attente, let i = lecteur.info { return i }
+        if lecteur.prise != nil { return "Enregistrement en cours" }
         if lecteur.enDiffere { return lecteur.etat == .pause ? "Direct en pause" : "En différé" }
         if m.enDirect { return p == nil ? "En direct" : m.poste?.nom ?? m.titre }
         return m.sousTitre

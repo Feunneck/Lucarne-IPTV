@@ -133,7 +133,12 @@ final class Xmltv: NSObject, XMLParserDelegate {
                     if reste.starts(with: [0xEF, 0xBB, 0xBF]) { reste = Data(reste.dropFirst(3)) }
                     entete = reste.starts(with: Data("<?xml".utf8)) ? reste.range(of: Data("?>".utf8)).map { Data(reste[..<$0.upperBound]) } ?? Data() : Data()
                 }
-                guard let r = reste.range(of: coupe, options: .backwards) else { if !encore { entiere = entiere || reste.range(of: finTv) != nil }; return }
+                guard let r = reste.range(of: coupe, options: .backwards) else {
+                    if !encore { entiere = entiere || reste.range(of: finTv) != nil }
+                    // Trente mégaoctets sans un seul programme : ce n'est pas un guide.
+                    else if reste.count > 32 << 20 { encore = false }
+                    return
+                }
                 var bloc = Data(reste[..<r.upperBound]); reste = Data(reste[r.upperBound...])
                 if !encore || reste.count < 4096 { entiere = reste.range(of: finTv) != nil }
                 guard let i = bloc.range(of: Data("<programme".utf8)) else { return }

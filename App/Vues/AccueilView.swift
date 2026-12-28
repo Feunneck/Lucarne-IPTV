@@ -15,6 +15,7 @@ struct AccueilView: View {
     @Binding var onglet: Int
     @Environment(Lecteur.self) private var lecteur
     @Environment(Diffusion.self) private var diffusion
+    @Environment(SportMagasin.self) private var sport
     @State private var teinte = Teinte()
     @Environment(Telechargements.self) private var telechargements
     @State private var defile = false
@@ -61,9 +62,17 @@ struct AccueilView: View {
         }
     }
 
+    /// Le chat suit l'heure, la saison et les matchs du soir.
+    private var humeur: Humeur {
+        #if targetEnvironment(simulator)
+        if let h = ProcessInfo.processInfo.arguments.compactMap({ $0.hasPrefix("-chat=") ? Humeur(rawValue: String($0.dropFirst(6))) : nil }).first { return h }
+        #endif
+        let t = Horloge.partage.t
+        return Humeur.du(t, match: sport.matchs.contains { $0.discipline == .foot && ($0.enCours(t) || ($0.etat == .avenir && $0.debut > t && $0.debut < t.addingTimeInterval(3600))) })
+    }
     private var entete: some View {
         HStack(spacing: 10) {
-            Sigle(taille: 42)
+            Sigle(taille: 42, humeur: humeur)
             Text("Lucarne").font(.titre(29)).foregroundStyle(.craie).padding(.bottom, 3)
             Spacer()
             if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }

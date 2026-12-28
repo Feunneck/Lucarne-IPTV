@@ -189,6 +189,8 @@ final class Magasin {
     /// Vit ici et non dans l'écran : restaurer un compte remplace l'écran qui l'a demandé.
     private(set) var restauration = false
     var avis: String?
+    /// Ce qu'on est en train de chercher pour l'utilisateur, affiché par-dessus l'appli.
+    var recherche: String?
     func restaurerPuisDire(_ x: Data, _ mot: String, sansCompte: Bool = false) async -> Bilan {
         restauration = true
         let b = await restaurer(x, mot, sansCompte: sansCompte)
@@ -266,6 +268,8 @@ final class Magasin {
             reglages.set(!trous.isEmpty, forKey: cle("incomplet"))
             catalogue.date = trous.isEmpty ? .now : .now.addingTimeInterval(-5.5 * 3600)
             if !demo { ecrireCache(); await garderAccueil() }
+            // Les fiches ouvertes avant peuvent avoir gagné des épisodes.
+            fiches = [:]
         }
         if let i = try? await source.infos(), compte == abonnement { infos = i }
         await chargerTendances()
@@ -493,9 +497,49 @@ final class Magasin {
         let v = v ?? version(o), k = "\(o.estSerie ? "s" : "f")\(v.id)"
         if let d = fiches[k] { return d }
         guard let source else { return Details() }
-        let d = o.estSerie ? try await source.details(serie: v) : try await source.details(film: v)
-        fiches[k] = d
-        return d
+        if o.estSerie, let g = await garde(o, v), g.fraiche { fiches[k] = g.fiche; return g.fiche }
+        do {
+            let compte = abonnement, d = o.estSerie ? try await source.details(serie: v) : try await source.details(film: v)
+            guard compte == abonnement else { return d }
+            fiches[k] = d
+            // Une réponse sans épisode est une panne : elle n'efface pas ce qu'on savait.
+            if o.estSerie, !demo, !d.episodes.isEmpty { let u = Self.fichierFiche(v.id); Task.detached(priority: .utility) { try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true); try? JSONEncoder().encode(d).write(to: u, options: .atomic) } }
+            return d
+        } catch {
+            // Hors ligne ou serveur muet : la fiche d'hier vaut mieux qu'une erreur.
+            if o.estSerie, let g = await garde(o, v) { return g.fiche }
+            throw error
+        }
+    }
+    private nonisolated static func fichierFiche(_ id: Int) -> URL { URL.cachesDirectory.appending(path: "fiches/s\(id).json") }
+    /// La fiche d'une série gardée sur l'iPhone ; fraîche une demi-journée, sauf si le serveur annonce du nouveau.
+    private func garde(_ o: Oeuvre, _ v: Version) async -> (fiche: Details, fraiche: Bool)? {
+        guard !demo, case .serie(let s) = o else { return nil }
+        let u = Self.fichierFiche(v.id)
+        return await Task.detached(priority: .userInitiated) {
+            guard let x = try? Data(contentsOf: u), let d = try? JSONDecoder().decode(Details.self, from: x), !d.episodes.isEmpty else { return nil }
+            let quand = ((try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date) ?? .distantPast
+            return (d, quand.timeIntervalSinceNow > -12 * 3600 && Double(s.ajout) < quand.timeIntervalSince1970)
+        }.value
+    }
+    /// Ce qu'on sait déjà d'une série, sans attendre le serveur.
+    func ficheGardee(_ o: Oeuvre) async -> Details? { await garde(o, version(o))?.fiche }
+    /// Tous les épisodes d'une série, sans déranger le serveur pendant une lecture ; nil si on ne sait pas.
+    func episodes(_ s: Serie) async -> [Episode]? {
+        let o = Oeuvre.serie(s)
+        if let l = detailsConnus(o)?.episodes, !l.isEmpty { return l }
+        if occupe() || !Reseau.partage.enLigne { return await ficheGardee(o)?.episodes }
+        return (try? await details(o))?.episodes
+    }
+    /// Séries regardées récemment, la dernière d'abord, avec le dernier épisode touché.
+    func seriesEnCours(depuis jours: Double, nombre: Int) -> [(Serie, Reprise)] {
+        var vues = Set<Int>(), r: [(Serie, Reprise)] = []
+        for x in reprises.values.filter({ $0.serie != nil && $0.date > .now.addingTimeInterval(-jours * 86400) }).sorted(by: { $0.date > $1.date }) {
+            guard let i = x.serie, let s = vitrine.serieParId[i], vues.insert(s.id).inserted else { continue }
+            r.append((s, x))
+            if r.count == nombre { break }
+        }
+        return r
     }
     func detailsConnus(_ o: Oeuvre) -> Details? { fiches["\(o.estSerie ? "s" : "f")\(version(o).id)"] }
 
@@ -926,6 +970,7 @@ final class Magasin {
     }
     private func effacerCache() {
         for n in ["direct", "films", "series", "accueil"] { try? FileManager.default.removeItem(at: Self.fichier(n)) }
+        try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "fiches"))
         arreterGuide(); guideLocal.vider(); lireEtatGuide(); guideEssai = .distantPast
         for n in ["chaines.json", "catalogue-2.plist", "catalogue-3.plist"] { try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: n)) }
     }
