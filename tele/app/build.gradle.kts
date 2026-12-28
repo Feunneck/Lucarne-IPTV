@@ -15,10 +15,9 @@ android {
     defaultConfig {
         applicationId = "io.lucarne.tv"
         minSdk = 26
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.1"
+        versionCode = 3
+        versionName = "2.2"
         // Clés facultatives : ~/.gradle/gradle.properties ou -P. Sans elles, l'appli marche ; chacun saisit la sienne dans les Réglages.
         fun key(name: String) = "\"" + (project.findProperty(name) as String? ?: "").trim() + "\""
         buildConfigField("String", "TMDB_API_KEY", key("tmdbKey"))
@@ -26,18 +25,21 @@ android {
         buildConfigField("String", "APISPORTS_KEY", key("apiSportsKey"))
     }
 
-    // Une version par famille de boîtiers : la mémoire des SHIELD de 2 Go se gère autrement que celle d'un Google TV récent.
+    // Une version par famille de boîtiers ; ce qui change entre les deux est dans data/Boitier.kt.
     flavorDimensions += "boitier"
     productFlavors {
         create("shield") {
             dimension = "boitier"
             versionNameSuffix = " SHIELD"
+            // Le système de la SHIELD tube est en 32 bits, et la Pro accepte les deux.
+            ndk { abiFilters += "armeabi-v7a" }
             buildConfigField("boolean", "LIGHT", "false")
             buildConfigField("String", "DEVICE", "\"shield\"")
         }
         create("googletv") {
             dimension = "boitier"
             versionNameSuffix = " Google TV"
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
             buildConfigField("boolean", "LIGHT", "false")
             buildConfigField("String", "DEVICE", "\"googletv\"")
         }

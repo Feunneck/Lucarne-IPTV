@@ -3,7 +3,8 @@ package io.lucarne.tv.ui
 import android.os.Build
 
 object Gpu {
-    val light: Boolean = io.lucarne.tv.BuildConfig.LIGHT || weakSoc()
+    val light: Boolean get() = faible
+    private val faible by lazy { !io.lucarne.tv.data.Boitier.profil.halo || weakSoc() }
 
     private fun weakSoc(): Boolean = runCatching {
         val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else ""

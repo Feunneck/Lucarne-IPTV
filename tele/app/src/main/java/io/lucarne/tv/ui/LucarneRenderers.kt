@@ -35,3 +35,6 @@ class LucarneRenderersFactory(context: Context) : DefaultRenderersFactory(contex
         if (i >= 0) out[i] = ours else out.add(0, ours)
     }
 }
+
+/** Son décodé par l'appli d'abord ; ou l'appareil d'abord, qui laisse passer le Dolby tel quel si la télé ou la barre l'accepte. */
+fun modeSon(ctx: Context): Int = if (io.lucarne.tv.data.Boitier.sonDirect(ctx)) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER

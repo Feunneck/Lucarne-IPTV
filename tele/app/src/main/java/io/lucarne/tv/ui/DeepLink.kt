@@ -13,6 +13,11 @@ object DeepLink {
     /** Onglet d'accueil à afficher au prochain retour sur l'accueil (consommé une fois). */
     val homeTab = MutableStateFlow<Int?>(null)
 
+    fun recevoir(uri: Uri?) {
+        // lucarne://recherche : l'onglet Recherche, clavier prêt (loupe du menu)
+        if (uri?.scheme == "lucarne" && uri.host == "recherche") homeTab.value = TAB_SEARCH else route(uri)?.let { pending.value = it }
+    }
+
     /** Convertit un lien lucarne:// en route de navigation interne, ou null si inconnu. */
     fun route(uri: Uri?): String? {
         if (uri == null || uri.scheme != "lucarne") return null

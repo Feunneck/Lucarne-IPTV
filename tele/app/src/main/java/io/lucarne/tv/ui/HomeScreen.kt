@@ -80,7 +80,6 @@ fun HomeScreen(
 ) {
     val state by repo.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
-    LaunchedEffect(Unit) { DeepLink.homeTab.value?.let { tab = it; DeepLink.homeTab.value = null } }
     // ancien onglet Guide (numéro 2, gardé d'une ouverture à l'autre ou demandé) : le Direct en vue Guide
     LaunchedEffect(tab) { if (tab == 2) { repo.prefs.setLiveView(2); tab = TAB_LIVE }; if (tab == TAB_DISCOVER) tab = 0 }
     val alive = remember { mutableSetOf<Int>() }
@@ -104,6 +103,7 @@ fun HomeScreen(
         tab = i
         if (i == TAB_SEARCH) searchAutoFocus = true else focusTab = i
     }
+    LaunchedEffect(Unit) { DeepLink.homeTab.collect { it?.let { t -> goTab(t); DeepLink.homeTab.value = null } } }
     val reminderRestore by ReminderFocus.restore.collectAsState()
     // seulement quand la valeur change (avant : aussi à chaque retour sur l'écran, si un rappel avait été fermé dans la session)
     val restoreSeen = remember { reminderRestore }
@@ -186,7 +186,11 @@ fun HomeScreen(
                 // chaque onglet garde son état (catégorie choisie, place dans les listes) quand on passe à un autre ;
                 // Accueil, Films et Séries restent composés une fois ouverts, mais non placés (ni dessinés, ni focalisables)
                 is Repository.State.Ready -> {
-                    if (tab in KEEP_ALIVE) alive += tab
+                    if (tab in KEEP_ALIVE) {
+                        // du plus ancien au plus récent ; l'accueil ne part jamais, il rouvre à chaque retour
+                        alive -= tab; alive += tab
+                        while (alive.size > io.lucarne.tv.data.Boitier.profil.onglets) alive -= alive.firstOrNull { it != 0 && it != tab } ?: break
+                    }
                     val shown = (alive.filter { it in KEEP_ALIVE } + tab).distinct().sorted()
                     for (t in shown) androidx.compose.runtime.key(t) {
                         val active = t == tab

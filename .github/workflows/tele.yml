@@ -21,7 +21,7 @@ jobs:
         run: |
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testGoogletvDebugUnitTest :app:assembleGoogletvDebug
+          ./gradlew --no-daemon :app:testGoogletvDebugUnitTest :app:testShieldDebugUnitTest :menu:testDebugUnitTest :app:assembleGoogletvDebug :app:assembleShieldDebug :menu:assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
-        with: {name: rapports, path: tele/app/build/reports, retention-days: 3}
+        with: {name: rapports, path: "tele/*/build/reports", retention-days: 3}

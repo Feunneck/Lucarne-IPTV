@@ -1,5 +1,11 @@
 # Nouveautés
 
+## Télé 2.2 et menu 1.0 (28 décembre 2026)
+
+* Deux versions de l'appli télé : une pour le Google TV Streamer 4K, une pour la SHIELD tube
+* Le son Dolby et DTS peut partir tel quel vers une barre de son ou un ampli
+* Nouveau : le menu Lucarne, un écran d'accueil pour la télé avec les nouveautés, tes applis et Twitch
+
 ## 2.1 (28 décembre 2026)
 
 **iPhone**

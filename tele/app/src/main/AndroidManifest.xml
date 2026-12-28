@@ -16,6 +16,8 @@
     <!-- Mises à jour depuis la page GitHub : Android demande toujours l'accord -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries><package android:name="io.lucarne.menu" /></queries>
+
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 

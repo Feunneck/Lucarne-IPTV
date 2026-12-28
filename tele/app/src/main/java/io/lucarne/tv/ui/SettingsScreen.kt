@@ -220,6 +220,12 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
                     hz = !hz; RefreshMatch.setEnabled(ctx, hz)
                 }
             }
+            item {
+                var direct by remember { mutableStateOf(io.lucarne.tv.data.Boitier.sonDirect(ctx)) }
+                ListRow("Son Dolby et DTS : ${if (direct) "envoyé tel quel" else "décodé par Lucarne"}", secondary = if (direct) "Pour une barre de son ou un ampli compatible. Pas de son ? Reviens à « décodé par Lucarne »" else "Marche partout. Envoyé tel quel, il garde le Dolby pour une barre de son ou un ampli") {
+                    direct = !direct; io.lucarne.tv.data.Boitier.setSonDirect(ctx, direct)
+                }
+            }
             item { ListRow("Aperçu vidéo dans l'onglet Direct : ${if (preview) "activé" else "désactivé"}", secondary = "Désactive-le si l'appareil manque de souffle") { scope.launch { repo.prefs.setPreview(!preview) } } }
             item { ListRow("Épisode suivant automatique : ${if (autoNext) "oui" else "non"}") { scope.launch { repo.prefs.setAutoNext(!autoNext) } } }
             }
@@ -319,6 +325,7 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             if (cat == 6) {
             item { Spacer(Modifier.height(14.dp)); SetTitle("À propos", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { Info("Version", "Lucarne ${io.lucarne.tv.BuildConfig.VERSION_NAME} (${io.lucarne.tv.BuildConfig.VERSION_CODE})") }
+            if (io.lucarne.tv.data.Boitier.conseillee != io.lucarne.tv.BuildConfig.DEVICE) item { Info("Autre version conseillée", "Celle-ci est réglée pour ${io.lucarne.tv.data.Boitier.nom(io.lucarne.tv.BuildConfig.DEVICE)}. La version ${io.lucarne.tv.data.Boitier.nom(io.lucarne.tv.data.Boitier.conseillee)} convient mieux à cet appareil : cherche une mise à jour pour la recevoir.") }
             updates?.let { u ->
                 item {
                     var asked by remember { mutableStateOf(false) }

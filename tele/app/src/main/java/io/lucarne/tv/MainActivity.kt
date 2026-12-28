@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         if (createdAt == 0L) createdAt = android.os.SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         val app = application as LucarneApp
-        DeepLink.route(intent?.data)?.let { DeepLink.pending.value = it }
+        DeepLink.recevoir(intent?.data)
         setContent {
             LucarneTheme {
                 // marge d'écran (réglage) : la télé qui rogne les bords ne coupe plus l'interface ; 0 = plein écran, sans calque en plus
@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        DeepLink.route(intent.data)?.let { DeepLink.pending.value = it }
+        DeepLink.recevoir(intent.data)
     }
 }
 

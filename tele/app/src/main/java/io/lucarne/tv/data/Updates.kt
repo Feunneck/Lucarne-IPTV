@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import io.lucarne.tv.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,11 +33,12 @@ class Updates(private val ctx: Context, private val installed: Int) {
     /** Rend la version trouvée si elle n'a pas encore été annoncée. */
     suspend fun check(force: Boolean = false): Version? = withContext(Dispatchers.IO) {
         if (!force && (!enabled || System.currentTimeMillis() - sp.getLong("vu", 0) < 20 * 3600_000L)) return@withContext null
-        val v = runCatching { http.newCall(okhttp3.Request.Builder().url(BASE + "version.json").build()).execute().use { r -> if (r.isSuccessful) parse(r.body!!.string()) else null } }.getOrNull() ?: return@withContext null
+        val v = runCatching { http.newCall(okhttp3.Request.Builder().url(BASE + fiche(Boitier.conseillee)).build()).execute().use { r -> if (r.isSuccessful) parse(r.body!!.string()) else null } }.getOrNull() ?: return@withContext null
         sp.edit().putLong("vu", System.currentTimeMillis()).apply()
-        if (v.code <= installed) { _state.value = State.None; return@withContext null }
+        if (!utile(v.code, installed, BuildConfig.DEVICE, Boitier.conseillee)) { _state.value = State.None; return@withContext null }
         _state.value = State.Available(v)
-        if (sp.getInt("annonce", 0) >= v.code) null else { sp.edit().putInt("annonce", v.code).apply(); v }
+        val cle = "${v.code}-${Boitier.conseillee}"
+        if (sp.getString("annoncee", "") == cle) null else { sp.edit().putString("annoncee", cle).apply(); v }
     }
 
     suspend fun install(v: Version) = withContext(Dispatchers.IO) {
@@ -44,7 +46,7 @@ class Updates(private val ctx: Context, private val installed: Int) {
         _state.value = State.Loading(v, 0)
         val f = File(ctx.cacheDir, "maj.apk")
         try {
-            http.newCall(okhttp3.Request.Builder().url(BASE + "Lucarne-TV.apk").build()).execute().use { r ->
+            http.newCall(okhttp3.Request.Builder().url(BASE + apk(Boitier.conseillee)).build()).execute().use { r ->
                 if (!r.isSuccessful) throw java.io.IOException("GitHub répond ${r.code}")
                 val total = r.body!!.contentLength(); val d = MessageDigest.getInstance("SHA-256"); var got = 0L; val b = ByteArray(64 * 1024)
                 r.body!!.byteStream().use { i -> f.outputStream().use { o -> while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); d.update(b, 0, n); got += n
@@ -66,6 +68,11 @@ class Updates(private val ctx: Context, private val installed: Int) {
     companion object {
         const val BASE = "https://github.com/Feunneck/Lucarne-IPTV/raw/apk/"
         private val http by lazy { Http.shared.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build() }
+        /** Une version par boîtier, chacune avec sa fiche. */
+        fun apk(version: String) = if (version == "shield") "Lucarne-SHIELD.apk" else "Lucarne-GoogleTV.apk"
+        fun fiche(version: String) = if (version == "shield") "version-shield.json" else "version-googletv.json"
+        /** Plus récente, ou faite pour cet appareil alors que l'autre est installée. */
+        fun utile(code: Int, installe: Int, version: String, conseillee: String) = code > installe || (code == installe && version != conseillee)
         fun parse(t: String): Version? = runCatching { JSONObject(t).let { o -> Version(o.getInt("code"), o.getString("nom"), o.optString("notes"), o.getString("sha256").lowercase()) } }.getOrNull()?.takeIf { it.sha256.length == 64 }
     }
 }

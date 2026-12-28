@@ -30,6 +30,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
             android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().detectActivityLeaks().penaltyLog().build())
         }
         io.lucarne.tv.data.CrashLog.install(this)   // plantages gardés sur l'appareil (5 derniers), sans adresse ni compte
+        io.lucarne.tv.data.Boitier.init(this)
         prefs = Prefs(this)
         io.lucarne.tv.ui.HeroCache.init(this)   // vedette de l'accueil gardée sur le disque : changement de film immédiat
         io.lucarne.tv.data.QualityOrder.apply(this)   // ordre des qualités selon l'écran, avant les regroupements
@@ -60,15 +61,15 @@ class LucarneApp : Application(), ImageLoaderFactory {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val limit = if (prefs.lightDevice) android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN else android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE
-        val critical = io.lucarne.tv.BuildConfig.DEVICE == "shield" && level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-        if (level >= limit || critical) coil.Coil.imageLoader(this).memoryCache?.clear()
+        val limit = if (io.lucarne.tv.data.Boitier.profil.onglets <= 2) android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN else android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE
+        // Au-delà de UI_HIDDEN l'appli est derrière : on rend tout. À l'écran, Coil réduit déjà son cache ; le vider ferait saccader.
+        if (level >= limit) coil.Coil.imageLoader(this).memoryCache?.clear()
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient { io.lucarne.tv.data.Http.shared }   // le mode démo y dessine ses affiches
-        .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (prefs.lightDevice) 0.08 else if (Runtime.getRuntime().maxMemory() >= 400L shl 20) 0.3 else 0.15).build() }
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes((if (prefs.lightDevice) 150L else 400L) * 1024 * 1024).build() }
+        .memoryCache { MemoryCache.Builder(this).maxSizeBytes(minOf(io.lucarne.tv.data.Boitier.profil.images.toLong() shl 20, Runtime.getRuntime().maxMemory() * 3 / 10).toInt()).build() }
+        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(io.lucarne.tv.data.Boitier.profil.imagesDisque.toLong() shl 20).build() }
         .allowRgb565(prefs.lightDevice)
         .crossfade(if (prefs.lightDevice) 0 else 150)
         .components { add(PosterSize) }

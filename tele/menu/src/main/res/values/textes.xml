@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Menu Lucarne</string>
+    <string name="veille">La lucarne</string>
+    <string name="garde">Menu Lucarne à l\'accueil</string>
+    <string name="garde_texte">Ouvre le menu Lucarne quand tu appuies sur Accueil. Le service est seulement prévenu quand l\'accueil de Google s\'affiche : il ne lit ni l\'écran, ni ce que tu tapes.</string>
+</resources>

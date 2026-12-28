@@ -58,7 +58,7 @@ object GroupCache {
     private const val MAGIC = 0x41555247   // « AURG »
 
     fun stamp(cache: CatalogCache): String =
-        "r${Grouping.RULES}|${if (Grouping.prefer4k) "4k|" else ""}" + CatalogCache.PARTS.joinToString("|") { p -> cache.file(p).let { "${it.length()}:${it.lastModified()}" } }
+        "r${Grouping.RULES}|${if (Grouping.prefer4k) "4k|" else ""}${if (Grouping.av1) "" else "sans-av1|"}" + CatalogCache.PARTS.joinToString("|") { p -> cache.file(p).let { "${it.length()}:${it.lastModified()}" } }
 
     fun read(f: File, stamp: String): Precomputed? = runCatching {
         if (!f.exists()) return null

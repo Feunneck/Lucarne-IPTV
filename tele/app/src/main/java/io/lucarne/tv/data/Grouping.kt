@@ -20,12 +20,14 @@ object Grouping {
     /** Version des règles de regroupement : à augmenter à chaque changement ici (les regroupements enregistrés sont alors recalculés). */
     /** 4K avant FHD ; fixé au lancement, avant les regroupements. */
     @Volatile var prefer4k = false
+    /** L'appareil décode-t-il l'AV1 avec sa puce ? Sinon ces versions passent en dernier. */
+    @Volatile var av1 = true
 
-    const val RULES = 5
+    const val RULES = 6
 
     private val TAGS = listOf(
         "fhd\\+\\+", "fhd\\+", "hd\\+", "4k\\+", "uhd\\+", "4k", "uhd", "2160p", "1080p", "1080i", "720p", "576p", "480p", "fhd", "full hd", "fullhd", "hd", "sd", "hq", "lq",
-        "hdr", "hdr10", "hdr10\\+", "dolby vision", "dv", "hevc", "h265", "h\\.265", "x265", "h264", "h\\.264", "x264", "10bit", "10 bit",
+        "hdr", "hdr10", "hdr10\\+", "dolby vision", "dv", "hevc", "av1", "h265", "h\\.265", "x265", "h264", "h\\.264", "x264", "10bit", "10 bit",
         "multi", "vf", "vff", "vfq", "vfi", "vo", "vost", "vostfr", "vostf", "vosta", "subfrench", "truefrench", "true fr", "french", "fr",
         "eng", "english", "dubbed",
         "bluray", "blu-ray", "brrip", "bdrip", "webrip", "web-dl", "webdl", "hdtv", "dvdrip", "hdrip", "hdlight",
@@ -121,6 +123,7 @@ object Grouping {
     private val codecRegex = Regex("hdr|dolby vision|hevc|h265|h\\.265|x265|imax")
     private val vfRegex = Regex("(?<![\\p{L}\\p{N}])(vf|vff|vfq|french|truefrench|multi)(?![\\p{L}\\p{N}])")
     private val backupRegex = Regex("(?<![\\p{L}\\p{N}])(bkp|backup)(?![\\p{L}\\p{N}])")
+    private val av1Regex = Regex("(?<![\\p{L}\\p{N}])av1(?![\\p{L}\\p{N}])")
     private val threeDRegex = Regex("(?<![\\p{L}\\p{N}])3d(?![\\p{L}\\p{N}])")
 
     private fun quality(t: String): Int {
@@ -146,6 +149,7 @@ object Grouping {
         if (codecRegex.containsMatchIn(txt)) score += 1
         if (vfRegex.containsMatchIn(txt)) score += 5
         if (backupRegex.containsMatchIn(n)) score -= 3   // flux de secours après le principal
+        if (!av1 && av1Regex.containsMatchIn(txt)) score -= 60
         if (threeDRegex.containsMatchIn(txt)) score -= 20   // la 3D n'est jamais le meilleur choix par défaut
         if (country(name) == "FR") score += 100
         return score

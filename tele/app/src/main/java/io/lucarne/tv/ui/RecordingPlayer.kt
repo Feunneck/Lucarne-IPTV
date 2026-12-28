@@ -38,7 +38,7 @@ fun RecordingPlayer(recordings: Recordings, id: String, onExit: () -> Unit) {
     var playing by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
     val player = remember {
-        ExoPlayer.Builder(ctx, LucarneRenderersFactory(ctx).setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER).setEnableDecoderFallback(true))
+        ExoPlayer.Builder(ctx, LucarneRenderersFactory(ctx).setExtensionRendererMode(modeSon(ctx)).setEnableDecoderFallback(true))
             .setHandleAudioBecomingNoisy(true).build().apply {
                 setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(recordings.file(id))), if (rec.position in 15_000..(rec.durationMs - 30_000)) rec.position - 5_000 else 0L)
                 prepare(); playWhenReady = true

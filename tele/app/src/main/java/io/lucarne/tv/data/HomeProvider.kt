@@ -20,7 +20,12 @@ private fun appPrefs(ctx: android.content.Context): Prefs = runCatching { (ctx.a
 class HomeProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
-    private fun trusted(): Boolean = callingPackage.let { it == null || it == context?.packageName }
+    /** L'appli elle-même, ou le menu Lucarne : une appli signée avec une autre clé ne reçoit rien. */
+    private fun trusted(): Boolean {
+        val ctx = context ?: return false
+        val uid = android.os.Binder.getCallingUid(); val moi = android.os.Process.myUid()
+        return uid == moi || ctx.packageManager.checkSignatures(uid, moi) == android.content.pm.PackageManager.SIGNATURE_MATCH
+    }
 
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor {
         val cursor = MatrixCursor(arrayOf("key", "kind", "title", "subtitle", "image", "progress", "next", "uri"))

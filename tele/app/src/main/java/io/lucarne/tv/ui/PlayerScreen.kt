@@ -83,7 +83,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     val flowOwner = remember { io.lucarne.tv.data.StreamWatch.Owner("lecteur") }
     val player = remember {
         ExoPlayer.Builder(ctx, LucarneRenderersFactory(ctx)
-                .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                .setExtensionRendererMode(modeSon(ctx))
                 .setEnableDecoderFallback(true))
             // Replay : une adresse muette doit vite laisser la place à la suivante (5 s pour se connecter, 1 seule nouvelle tentative).
             // Avant : 3 nouvelles tentatives de 8 s par adresse, un vieux replay pouvait mettre ~1 min à démarrer (« ça charge puis plus rien »).
@@ -92,12 +92,12 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 .setTransferListener(io.lucarne.tv.data.StreamWatch.listener(flowOwner))))
                 .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(if (target is PlayerTarget.Timeshift) 1 else 3)))
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, if (repo.prefs.lightDevice) 30_000 else 50_000, if (target is PlayerTarget.Live) 800 else 1_500, if (target is PlayerTarget.Live) 2_500 else 3_000)
-                .setTargetBufferBytes(if (repo.prefs.lightDevice) (if (target is PlayerTarget.Timeshift) 64 shl 20 else 28 shl 20) else 96 shl 20)
+                .setBufferDurationsMs(15_000, io.lucarne.tv.data.Boitier.profil.tamponMs, if (target is PlayerTarget.Live) 800 else 1_500, if (target is PlayerTarget.Live) 2_500 else 3_000)
+                .setTargetBufferBytes(io.lucarne.tv.data.Boitier.profil.tampon shl 20)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 // replay : 20 s gardées derrière la position, un recul de 10 s se fait sans requête au serveur
-                // films et épisodes (hors appareil léger) : 12 s gardées derrière (comptées dans la cible en octets : plus, un film 4K ne se chargerait plus), « « 10 s » ne refait plus de requête
-                .setBackBuffer(if (target is PlayerTarget.Timeshift) 20_000 else if (!repo.prefs.lightDevice && target !is PlayerTarget.Live) 12_000 else 0, true).build())
+                // films et épisodes : 4 à 12 s gardées derrière (comptées dans la cible en octets : plus, un film 4K ne se chargerait plus), « « 10 s » ne refait plus de requête
+                .setBackBuffer(if (target is PlayerTarget.Timeshift) 20_000 else if (target !is PlayerTarget.Live) io.lucarne.tv.data.Boitier.recul((target as? PlayerTarget.Vod)?.let { catalog.vodById[it.id]?.name }) else 0, true).build())
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -133,7 +133,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         if (!isLive || client.demo) null else {
             val dir = java.io.File(ctx.cacheDir, "direct")
             val free = runCatching { ctx.cacheDir.usableSpace }.getOrDefault(0L)
-            val max = minOf(if (repo.prefs.lightDevice) 700L shl 20 else 2560L shl 20, free * 4 / 10)
+            val max = minOf(io.lucarne.tv.data.Boitier.profil.differe.toLong() shl 20, free * 4 / 10)
             if (max < 150L shl 20) null else LiveSession(dir, max, XtreamClient.USER_AGENT)
         }
     }

@@ -60,6 +60,9 @@ fun AppNav(prefs: Prefs, repo: Repository) {
         nav.navigate(route)
     }
 
+    // Loupe du menu : on remonte à l'accueil, qui ouvre la recherche
+    LaunchedEffect(nav) { DeepLink.homeTab.collect { if (it != null && nav.currentDestination?.route.let { r -> r != null && r != Routes.HOME && r != "boot" && !r.startsWith("login") }) { DeepLink.openedExternally = false; nav.popBackStack(Routes.HOME, inclusive = false) } } }
+
     // Ouvert depuis le launcher : quand on revient sur l'accueil de Lucarne, on rend la main au launcher (un seul Retour)
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     DisposableEffect(nav) {

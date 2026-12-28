@@ -22,5 +22,5 @@ object QualityOrder {
     /** 4K en tête pour ce démarrage ? Appelé au lancement, avant le calcul des regroupements. */
     fun prefer4k(mode: Int, screen4k: Boolean): Boolean = when (mode) { UHD -> true; FHD -> false; else -> screen4k }
 
-    fun apply(ctx: Context) { Grouping.prefer4k = prefer4k(mode(ctx), display4k(ctx)) }
+    fun apply(ctx: Context) { Grouping.prefer4k = prefer4k(mode(ctx), display4k(ctx)); Grouping.av1 = Boitier.av1 }
 }

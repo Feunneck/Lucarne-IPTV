@@ -13,7 +13,9 @@
 
 <p align="center">
   <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa">iPhone (IPA)</a> ·
-  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-TV.apk">Android TV (APK)</a> ·
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk">Google TV (APK)</a> ·
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-SHIELD.apk">SHIELD (APK)</a> ·
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk">Menu télé (APK)</a> ·
   <a href="#installation">Installation</a> ·
   <a href="NOUVEAUTES.md">Nouveautés</a> ·
   <a href="#compiler">Compiler</a> ·
@@ -60,7 +62,34 @@
 * Plusieurs comptes
 * Reprises dans « Continuer à regarder » de Google TV
 
+Il y a deux versions, réglées pour leur boîtier :
+
+| | Google TV | SHIELD |
+|---|---|---|
+| Pensée pour | Google TV Streamer 4K | SHIELD TV 2019, modèle tube |
+| Avance de lecture | 128 Mo, pour les films en 4K | 80 Mo, pour ménager les 2 Go de mémoire |
+| Pause du direct | jusqu'à 4 Go | jusqu'à 1,2 Go |
+| AV1 | si la puce le lit | ces versions passent en dernier |
+
+Un Chromecast 4K prend la version Google TV, une SHIELD Pro la version SHIELD : l'appli s'adapte à leur mémoire.
+
 Le code est dans [`tele/`](tele). L'appli est en Kotlin, avec Compose pour TV et Media3.
+
+## Le menu de la télé
+
+<p align="center">
+  <img src="docs/menu-nuit.webp" width="49%" alt="Le menu, la nuit">
+  <img src="docs/menu-pluie.webp" width="49%" alt="Le menu, un soir de pluie">
+  <img src="docs/menu-aube.webp" width="49%" alt="Le menu, à l'aube">
+  <img src="docs/menu-veille.webp" width="49%" alt="L'écran de veille">
+</p>
+
+Un écran d'accueil à mettre à la place de celui du boîtier, facultatif :
+
+* Les nouveautés de ton compte, tes applis dans l'ordre que tu veux, et tes chaînes Twitch en direct
+* La lucarne change avec l'heure et la météo de ta ville : nuit, aube, jour, soir, pluie, neige
+* Un écran de veille assorti
+* Ni pub, ni recommandations
 
 ## Entre les deux
 
@@ -101,12 +130,17 @@ Avec un compte Apple gratuit, la signature expire au bout de 7 jours et AltStore
 
 ### Android TV
 
-Android 8 minimum, sur Google TV ou Android TV (Chromecast avec Google TV, SHIELD…).
+Android 8 minimum, sur Google TV ou Android TV.
 
 1. Sur la télé, installe *Downloader* et autorise-le à installer des applis inconnues.
-2. Ouvre `github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-TV.apk` dedans, puis *Installer*.
+2. Ouvre `github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk` dedans, ou `Lucarne-SHIELD.apk` sur une SHIELD, puis *Installer*.
 
-Ensuite, les mises à jour se font depuis *Réglages*, *Aide*.
+Ensuite, les mises à jour se font depuis *Réglages*, *Aide*. Si tu t'es trompé de version, la bonne y est proposée.
+
+Pour le menu, installe `Lucarne-Menu.apk` de la même façon, puis active *Menu Lucarne à l'accueil* dans les paramètres d'accessibilité de la télé. Google TV n'a pas d'autre moyen de changer d'accueil. Ce service est prévenu quand l'accueil de Google s'affiche, et c'est tout : il ne lit pas l'écran.
+
+> [!CAUTION]
+> Ne désactive jamais l'accueil de Google avec adb : le boîtier peut ne plus démarrer. Le menu passe devant, sans y toucher.
 
 Pas d'abonnement sous la main ? Les deux applis ont un mode démo sur l'écran de connexion.
 
@@ -133,7 +167,8 @@ Sans Mac, fais un fork et active les Actions dessus : GitHub compile l'appli à 
 
 ```bash
 cd tele
-./gradlew :app:assembleGoogletvDebug
+./gradlew :app:assembleGoogletvDebug   # ou :app:assembleShieldDebug
+./gradlew :menu:assembleDebug
 ```
 
 Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `footballDataKey` et `apiSportsKey` dans `~/.gradle/gradle.properties`, ou directement dans les réglages de l'appli.
@@ -141,6 +176,8 @@ Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `foot
 ## Où vont tes identifiants
 
 Dans le trousseau de l'iPhone, ou chiffrés avec le Keystore d'Android sur la télé. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
+
+Le menu envoie à [Open-Meteo](https://open-meteo.com) la position de ta ville, à une dizaine de kilomètres près. Si tu relies Twitch, il peut seulement lire la liste des chaînes que tu suis.
 
 Une fois par jour, l'appli demande à GitHub s'il existe une version plus récente. Ça se coupe dans les réglages.
 
@@ -154,11 +191,11 @@ Deux limites à connaître :
 
 ## Licence
 
-L'appli Android TV (dossier [`tele/`](tele)) est sous licence [GPL 3](tele/LICENSE) : tu peux la reprendre et la modifier, à condition de publier ton code sous la même licence.
+L'appli Android TV et le menu (dossier [`tele/`](tele)) sont sous licence [GPL 3](tele/LICENSE) : tu peux les reprendre et les modifier, à condition de publier ton code sous la même licence.
 
 ## Crédits
 
-[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB.
+[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB, [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
 Titres composés en [Young Serif](https://github.com/google/fonts/tree/main/ofl/youngserif), textes de la télé en [Inter](https://github.com/rsms/inter), toutes deux sous licence OFL 1.1.
 
