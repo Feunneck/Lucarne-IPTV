@@ -52,7 +52,7 @@ struct TelechargementsView: View {
         List {
             if t.liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode, ou « Enregistrer » dans les options d'une chaîne.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             else {
-                Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
+                Section { ForEach(t.liste) { ligne($0) }.onDelete { i in for id in i.map({ t.liste[$0].id }) { t.retirer(id) } } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
             if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }

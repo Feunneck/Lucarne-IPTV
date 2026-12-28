@@ -47,114 +47,122 @@ struct LucarneApp: App {
     @State private var lien = LienTele()
     @Environment(\.scenePhase) private var phase
 
+    /// Branche les morceaux entre eux, puis ouvre l'appli. Hors de l'écran : le compilateur n'arrivait plus à tout lire d'un coup.
+    private func demarrer() async {
+        guard !pret else { return }
+        // Réveillée en arrière-plan plus tôt : le chrono part de l'affichage.
+        if Chrono.depuisLancement > 5 { Chrono.debut = ProcessInfo.processInfo.systemUptime }
+        lecteur.noter = { magasin.noter($0, $1, $2) }
+        diffusion.noter = { magasin.noter($0, $1, $2) }
+        diffusion.brancher()
+        Enregistreur.nettoyer()
+        magasin.fichierLocal = { telechargements.local($0) }
+        magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
+        magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
+        telechargements.adresse = { magasin.adresse($0) }
+        lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
+        diffusion.avantReseau = { telechargements.bloquer(true) }
+        lecteur.diagnostiquer = { await magasin.occupation() }
+        diffusion.diagnostiquer = { await magasin.occupation() }
+        telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture }
+        telechargements.diagnostiquer = { await magasin.occupation() }
+        diffusion.langue = { (magasin.langue, magasin.sousTitres) }
+        diffusion.programmes = { await magasin.programmes($0) }
+        diffusion.enchaineVoulu = { magasin.enchainer }
+        diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
+        lecteur.pauseVoulue = { magasin.pauseDirect }
+        lecteur.sauterSeul = { magasin.sauterGeneriques }
+        lecteur.chercherPassages = { m, d in
+            guard case .episode(let s, let e, _) = m.contexte else { return [] }
+            if magasin.demo { return [Passage(genre: .generique, debut: 3, fin: 90)] }
+            return await Passage.chercher(tmdb: s.tmdb, saison: e.saison, episode: e.numero, duree: d)
+        }
+        let w = AlimenterWidgets(magasin); widgets = w
+        magasin.apresChangement = { w.prevoir() }
+        lecteur.livrer = { telechargements.accueillir($0) }
+        lien.occupe = { lecteur.media != nil }
+        Commande.agir = { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
+        magasin.occupe = { lecteur.media != nil || diffusion.connecte && diffusion.media != nil }
+        lecteur.autoVoulue = { magasin.autoQualite }
+        lecteur.langue = { (magasin.langue, magasin.sousTitres) }
+        // On se connecte à la télé pendant une lecture : elle prend le relais au même endroit.
+        diffusion.surConnexion = {
+            guard let m = lecteur.media else { return }
+            let p = lecteur.position
+            lecteur.arreter()
+            Task { try? await Task.sleep(for: .seconds(0.8)); if diffusion.media == nil { diffusion.envoyer(m, a: m.enDirect ? 0 : p) } }
+        }
+        await magasin.demarrer()
+        Chrono.ouvert = Chrono.depuisLancement
+        #if targetEnvironment(simulator)
+        if magasin.demo { telechargements.adresse = { _ in nil } }
+        #endif
+        telechargements.relancer()
+        withAnimation(.easeOut(duration: 0.3)) { pret = true }
+        Delegue.ouvrirRappel = { id, match in
+            let jouer = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)
+            // Une fiche encore ouverte empêcherait le lecteur de s'afficher.
+            if !lecteur.presente { diffusion.telecommande = false; Ecran.fermerFeuilles() }
+            let avant = lecteur.media?.id
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                await magasin.attendreTout()
+                // Pour un match, la chaîne vérifiée par les programmes du jour, si elle arrive vite.
+                if let match {
+                    Task { await sport.ouvrir(magasin) }
+                    for _ in 0..<16 where sport.trouvees[match] == nil { try? await Task.sleep(for: .milliseconds(250)) }
+                }
+                guard lecteur.media?.id == avant else { return }
+                if let p = match.flatMap({ sport.trouvees[$0] }) ?? id.flatMap({ magasin.vitrine.posteParChaine[$0] }) { jouer.poste(p) }
+            }
+        }
+        if let u = lienEnAttente { lienEnAttente = nil; ouvrir(u) }
+        await rappels.actualiser()
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-tele"), let f = magasin.vitrine.filmsRecents.first { diffusion.simuler(magasin.media(f)) }
+        if magasin.demo { telechargements.simuler(magasin.vitrine.filmsRecents.suffix(3).map { magasin.media($0) }, ilot: ProcessInfo.processInfo.arguments.contains("-ilot")) }
+        #endif
+        for d in Enregistreur.restes() { telechargements.accueillir(d) }
+        await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
+        ChainesSiri.garder(magasin)
+        lien.guetter(magasin)
+        await magasin.actualiserSiBesoin()
+        // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
+        try? await Task.sleep(for: .seconds(40))
+        if lecteur.media == nil { preparer() }
+    }
+
+    private var contenu: some View {
+        Group {
+            if !pret { Ouverture().transition(.opacity) }
+            else if magasin.connecte { RacineView().transition(.opacity) }
+            else { ConnexionView().transition(.opacity) }
+        }
+        .overlay { if let t = magasin.recherche { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView(t).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
+        .overlay { if magasin.restauration { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
+        .alert(magasin.avis ?? "", isPresented: Binding(get: { magasin.avis != nil }, set: { if !$0 { magasin.avis = nil } })) { Button("OK") {} }
+        .alert("Nouveau fournisseur ?", isPresented: Bindable(magasin).nouveauFournisseur) {
+            Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
+            Button("Tout garder", role: .cancel) {}
+        } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
+        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien)
+        .preferredColorScheme(.dark).tint(Color.paille)
+        .environment(\.locale, Locale(identifier: "fr_FR"))
+    }
+    private func changer(_ phase: ScenePhase) {
+        if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }
+        if phase != .inactive { telechargements.premierPlan(phase == .active) }
+        if phase == .active, pret { lien.guetter(magasin); Task { await lien.synchroniser() } }
+        if phase == .background { lien.arreter() }
+        if phase == .background, pret, magasin.connecte { ChainesSiri.garder(magasin) }
+        if phase == .background { finir(); Self.programmer() }
+    }
+
     var body: some Scene {
         WindowGroup {
-            Group {
-                if !pret { Ouverture().transition(.opacity) }
-                else if magasin.connecte { RacineView().transition(.opacity) }
-                else { ConnexionView().transition(.opacity) }
-            }
-            .overlay { if let t = magasin.recherche { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView(t).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
-            .overlay { if magasin.restauration { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
-            .alert(magasin.avis ?? "", isPresented: Binding(get: { magasin.avis != nil }, set: { if !$0 { magasin.avis = nil } })) { Button("OK") {} }
-            .alert("Nouveau fournisseur ?", isPresented: Bindable(magasin).nouveauFournisseur) {
-                Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
-                Button("Tout garder", role: .cancel) {}
-            } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-            .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien)
-            .preferredColorScheme(.dark).tint(Color.paille)
-            .environment(\.locale, Locale(identifier: "fr_FR"))
-            .task {
-                guard !pret else { return }
-                // Réveillée en arrière-plan plus tôt : le chrono part de l'affichage.
-                if Chrono.depuisLancement > 5 { Chrono.debut = ProcessInfo.processInfo.systemUptime }
-                lecteur.noter = { magasin.noter($0, $1, $2) }
-                diffusion.noter = { magasin.noter($0, $1, $2) }
-                diffusion.brancher()
-                Enregistreur.nettoyer()
-                magasin.fichierLocal = { telechargements.local($0) }
-                magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
-                magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
-                telechargements.adresse = { magasin.adresse($0) }
-                lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
-                diffusion.avantReseau = { telechargements.bloquer(true) }
-                lecteur.diagnostiquer = { await magasin.occupation() }
-                diffusion.diagnostiquer = { await magasin.occupation() }
-                telechargements.autreSon = { lecteur.media != nil && lecteur.etat == .lecture }
-                telechargements.diagnostiquer = { await magasin.occupation() }
-                diffusion.langue = { (magasin.langue, magasin.sousTitres) }
-                diffusion.programmes = { await magasin.programmes($0) }
-                diffusion.enchaineVoulu = { magasin.enchainer }
-                diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
-                lecteur.pauseVoulue = { magasin.pauseDirect }
-                lecteur.sauterSeul = { magasin.sauterGeneriques }
-                lecteur.chercherPassages = { m, d in
-                    guard case .episode(let s, let e, _) = m.contexte else { return [] }
-                    if magasin.demo { return [Passage(genre: .generique, debut: 3, fin: 90)] }
-                    return await Passage.chercher(tmdb: s.tmdb, saison: e.saison, episode: e.numero, duree: d)
-                }
-                let w = AlimenterWidgets(magasin); widgets = w
-                magasin.apresChangement = { w.prevoir() }
-                lecteur.livrer = { telechargements.accueillir($0) }
-                lien.occupe = { lecteur.media != nil }
-                Commande.agir = { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
-                magasin.occupe = { lecteur.media != nil || diffusion.connecte && diffusion.media != nil }
-                lecteur.autoVoulue = { magasin.autoQualite }
-                lecteur.langue = { (magasin.langue, magasin.sousTitres) }
-                // On se connecte à la télé pendant une lecture : elle prend le relais au même endroit.
-                diffusion.surConnexion = {
-                    guard let m = lecteur.media else { return }
-                    let p = lecteur.position
-                    lecteur.arreter()
-                    Task { try? await Task.sleep(for: .seconds(0.8)); if diffusion.media == nil { diffusion.envoyer(m, a: m.enDirect ? 0 : p) } }
-                }
-                await magasin.demarrer()
-                Chrono.ouvert = Chrono.depuisLancement
-                #if targetEnvironment(simulator)
-                if magasin.demo { telechargements.adresse = { _ in nil } }
-                #endif
-                telechargements.relancer()
-                withAnimation(.easeOut(duration: 0.3)) { pret = true }
-                Delegue.ouvrirRappel = { id, match in
-                    let jouer = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)
-                    // Une fiche encore ouverte empêcherait le lecteur de s'afficher.
-                    if !lecteur.presente { diffusion.telecommande = false; Ecran.fermerFeuilles() }
-                    let avant = lecteur.media?.id
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(300))
-                        await magasin.attendreTout()
-                        // Pour un match, la chaîne vérifiée par les programmes du jour, si elle arrive vite.
-                        if let match {
-                            Task { await sport.ouvrir(magasin) }
-                            for _ in 0..<16 where sport.trouvees[match] == nil { try? await Task.sleep(for: .milliseconds(250)) }
-                        }
-                        guard lecteur.media?.id == avant else { return }
-                        if let p = match.flatMap({ sport.trouvees[$0] }) ?? id.flatMap({ magasin.vitrine.posteParChaine[$0] }) { jouer.poste(p) }
-                    }
-                }
-                if let u = lienEnAttente { lienEnAttente = nil; ouvrir(u) }
-                await rappels.actualiser()
-                #if targetEnvironment(simulator)
-                if ProcessInfo.processInfo.arguments.contains("-tele"), let f = magasin.vitrine.filmsRecents.first { diffusion.simuler(magasin.media(f)) }
-                if magasin.demo { telechargements.simuler(magasin.vitrine.filmsRecents.suffix(3).map { magasin.media($0) }, ilot: ProcessInfo.processInfo.arguments.contains("-ilot")) }
-                #endif
-                for d in Enregistreur.restes() { telechargements.accueillir(d) }
-                await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
-                ChainesSiri.garder(magasin)
-                lien.guetter(magasin)
-                await magasin.actualiserSiBesoin()
-                // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
-                try? await Task.sleep(for: .seconds(40))
-                if lecteur.media == nil { preparer() }
-            }
-            .onChange(of: phase) {
-                if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }
-                if phase != .inactive { telechargements.premierPlan(phase == .active) }
-                if phase == .active, pret { lien.guetter(magasin); Task { await lien.synchroniser() } }
-                if phase == .background { lien.arreter() }
-                if phase == .background, pret, magasin.connecte { ChainesSiri.garder(magasin) }
-                if phase == .background { finir(); Self.programmer() }
-            }
+            contenu
+            .task { await demarrer() }
+            .onChange(of: phase) { changer(phase) }
             .onChange(of: Reseau.partage.enLigne) {
                 guard Reseau.partage.enLigne, pret else { return }
                 telechargements.relancer()
