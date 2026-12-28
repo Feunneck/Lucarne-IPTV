@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sauvegarde Android (API < 31) : les clés du calendrier sportif et de TMDB n'en font jamais partie -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+    <include domain="file" path="." />
+    <include domain="database" path="." />
+    <exclude domain="sharedpref" path="sport.xml" />
+    <exclude domain="sharedpref" path="tmdb.xml" />
+    <exclude domain="sharedpref" path="iphone.xml" />
+</full-backup-content>

@@ -1,0 +1,4 @@
+# Profil de référence de Lucarne : tout le code de l'appli est « chaud » (compilé à l'avance avec speed-profile).
+# Un vrai profil généré demande Android 9+ ; le Fire TV Stick 4K est en Android 7.1, d'où cette règle générique.
+HSPLio/lucarne/tv/**;->**(**)**
+Lio/lucarne/tv/**;

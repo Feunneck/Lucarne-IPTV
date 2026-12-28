@@ -70,7 +70,7 @@ struct LecteurView: View {
             enchaine = t
             await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
         }
-        .confirmationDialog("Arrêter l'enregistrement ?", isPresented: $finirPrise, titleVisibility: .visible) { Button("Arrêter et garder", role: .destructive) { lecteur.arreterEnregistrement() }; Button("Continuer", role: .cancel) {} } message: { Text("Tu le retrouveras dans tes téléchargements.") }
+        .confirmationDialog("Arrêter d'enregistrer ?", isPresented: $finirPrise, titleVisibility: .visible) { Button("Arrêter et garder", role: .destructive) { lecteur.arreterEnregistrement() }; Button("Continuer", role: .cancel) {} } message: { Text("Tu le retrouveras dans tes téléchargements.") }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
         .sheet(isPresented: $details) { InfosLecture() }
         .sheet(isPresented: $chercheSousTitres) { if let m = media { ChercherSousTitres(media: m) } }

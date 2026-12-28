@@ -1,0 +1,470 @@
+package io.lucarne.tv.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.json.*
+
+// fichier illisible : on repart d'un fichier vide (au lieu de planter) et la sauvegarde du jour est restaurée au démarrage
+private val Context.store: DataStore<Preferences> by preferencesDataStore("lucarne",
+    corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { Prefs.wasCorrupted = true; emptyPreferences() })
+
+class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = ctx.store) {
+    private object K {
+        val HOST = stringPreferencesKey("host")
+        val USER = stringPreferencesKey("user")
+        val PASS = stringPreferencesKey("pass")
+        val NAME = stringPreferencesKey("name")
+        val ACCOUNTS = stringPreferencesKey("accounts")      // JSON [{host,user,pass,name}]
+        val FAV_LIVE = stringSetPreferencesKey("fav_live")
+        val FAV_VOD = stringSetPreferencesKey("fav_vod")
+        val FAV_SERIES = stringSetPreferencesKey("fav_series")
+        val HIDDEN_CATS = stringSetPreferencesKey("hidden_cats")  // "live:ID", "vod:ID", "series:ID"
+        val SPORT_TEAMS = stringSetPreferencesKey("sport_teams") // Sport, « Mes équipes » : noms des équipes suivies
+        val WATCHED = stringSetPreferencesKey("watched")          // "ep:SID:EID", "vod:ID" vus jusqu'au bout
+        val SHOW_HIDDEN = booleanPreferencesKey("show_hidden")
+        val LAST_LIVE = intPreferencesKey("last_live")
+        val RECENT_LIVE = stringPreferencesKey("recent_live")   // dernières chaînes regardées, la plus récente d'abord
+        val LIVE_VIEW = intPreferencesKey("live_view")         // Direct : 0 = « À la une », 1 = « Liste »
+        val AUDIO_LANG = stringPreferencesKey("audio_lang")   // langue audio préférée : « fr », « en », « orig » (version originale)
+        val SUB_LANG = stringPreferencesKey("sub_lang")       // sous-titres préférés : « off », « fr », « en », « auto »
+        val CATALOG_VIEW = intPreferencesKey("catalog_view")   // Films et Séries : 0 = « À la une » (style streaming), 1 = « Catégories »
+        val LAST_LIVE_NAME = stringPreferencesKey("last_live_name")
+        val LAST_LIVE_ICON = stringPreferencesKey("last_live_icon")
+        val USE_TS = booleanPreferencesKey("use_ts")
+        val PREVIEW = booleanPreferencesKey("preview")
+        val LIVE_PAUSE = booleanPreferencesKey("live_pause")
+        val LIVE_AUTO = booleanPreferencesKey("live_auto_quality")
+        val ASPECT = intPreferencesKey("aspect")
+        val SCREEN_MARGIN = intPreferencesKey("screen_margin")
+        val HOME_LAYOUT = intPreferencesKey("home_layout")
+        val VOD_SORT = stringPreferencesKey("vod_sort")
+        val HOME_ROWS = stringPreferencesKey("home_rows")
+        val HOME_ROWS_V2 = booleanPreferencesKey("home_rows_v3")
+        val LIVE_VIEW_V3 = booleanPreferencesKey("vues_affiche")
+        val LIVE_VIEW_GUIDE = booleanPreferencesKey("live_view_guide_retabli")
+        val AUTO_NEXT = booleanPreferencesKey("auto_next")
+        val CONTINUE = stringPreferencesKey("continue")       // JSON {key:{p,d,t}}
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // ---------- recherches récentes (8 dernières, la plus récente en tête) ----------
+    private val RECENT = stringPreferencesKey("recent_searches")
+    private fun decodeRecent(t: String?): List<String> = runCatching { json.parseToJsonElement(t ?: "[]").jsonArray.map { it.jsonPrimitive.content } }.getOrDefault(emptyList())
+    val recentSearches: Flow<List<String>> = ds.data.map { decodeRecent(it[RECENT]) }
+    suspend fun addRecentSearch(q: String) {
+        val t = q.trim(); if (t.length < 2) return
+        ds.edit { p -> p[RECENT] = JsonArray((listOf(t) + decodeRecent(p[RECENT]).filter { !it.equals(t, ignoreCase = true) }).take(8).map(::JsonPrimitive)).toString() }
+    }
+    suspend fun removeRecentSearch(q: String) {
+        ds.edit { p -> p[RECENT] = JsonArray(decodeRecent(p[RECENT]).filter { it != q }.map(::JsonPrimitive)).toString() }
+    }
+
+    // ---------- rappels de programmes (voir Reminders.kt) ----------
+    private val REMINDERS = stringPreferencesKey(ReminderCodec.KEY)
+    private fun nowSec() = System.currentTimeMillis() / 1000
+    val reminders: Flow<List<Reminder>> = ds.data.map { ReminderCodec.clean(ReminderCodec.decode(it[REMINDERS]), nowSec()) }
+    suspend fun remindersNow(): List<Reminder> = ReminderCodec.decode(ds.data.first()[REMINDERS])
+    suspend fun addReminder(r: Reminder) {
+        ds.edit { it[REMINDERS] = ReminderCodec.encode(ReminderCodec.add(ReminderCodec.decode(it[REMINDERS]), r, nowSec())) }
+        ReminderAlarms.schedule(ctx, r)
+    }
+    suspend fun removeReminder(r: Reminder) {
+        ds.edit { it[REMINDERS] = ReminderCodec.encode(ReminderCodec.remove(ReminderCodec.decode(it[REMINDERS]), r.key)) }
+        ReminderAlarms.cancel(ctx, r)
+    }
+    /** Rappel mis à jour (récurrent : heure réelle ou prochaine diffusion) et son alarme reposée. */
+    suspend fun replaceReminder(r: Reminder) {
+        ds.edit { it[REMINDERS] = ReminderCodec.encode(ReminderCodec.add(ReminderCodec.decode(it[REMINDERS]), r, nowSec())) }
+        ReminderAlarms.schedule(ctx, r)
+    }
+    /** Au démarrage : rappels passés retirés, alarmes des autres reprogrammées. */
+    suspend fun tidyReminders() {
+        var kept = emptyList<Reminder>()
+        ds.edit { p -> kept = ReminderCodec.clean(ReminderCodec.decode(p[REMINDERS]), nowSec()); if (p[REMINDERS] != null) p[REMINDERS] = ReminderCodec.encode(kept) }
+        ReminderAlarms.rescheduleAll(ctx, kept)
+    }
+
+    // ---------- sauvegarde (voir PrefsBackup) ----------
+    /** Toutes les valeurs, sauf les comptes. */
+    suspend fun exportValues(): Map<String, Any> =
+        ds.data.first().asMap().mapKeys { it.key.name }.filterKeys { it !in PrefsCodec.EXCLUDED }
+    /** Remplace toutes les préférences d'usage par [v] (les comptes ne sont pas touchés). */
+    suspend fun importValues(v: Map<String, Any>) {
+        ds.edit { p ->
+            p.asMap().keys.filter { it.name !in PrefsCodec.EXCLUDED }.forEach { p.remove(it) }
+            for ((k, x) in v) {
+                if (k in PrefsCodec.EXCLUDED) continue
+                @Suppress("UNCHECKED_CAST")
+                when (x) {
+                    is String -> p[stringPreferencesKey(k)] = x
+                    is Boolean -> p[booleanPreferencesKey(k)] = x
+                    is Int -> p[intPreferencesKey(k)] = x
+                    is Long -> p[longPreferencesKey(k)] = x
+                    is Float -> p[floatPreferencesKey(k)] = x
+                    is Double -> p[doublePreferencesKey(k)] = x
+                    is Set<*> -> p[stringSetPreferencesKey(k)] = x as Set<String>
+                }
+            }
+        }
+        wasCorrupted = false
+        pushWatchNext()
+        tidyReminders()   // rappels reçus d'un autre appareil ou d'une sauvegarde : leurs alarmes sont posées
+    }
+
+    /** Favoris, reprises et vus fusionnés par l'iPhone, écrits d'un coup ; false si la TV en a noté d'autres depuis [tag]. Le reste n'est pas touché. */
+    suspend fun mergeShared(v: Map<String, Any>, tag: String): Boolean {
+        var done = false
+        ds.edit { p ->
+            done = PhoneProtocol.tag(p.asMap().mapKeys { it.key.name }) == tag
+            if (done) for (k in PhoneProtocol.SHARED) when (val x = v[k]) {   // absente : inchangée
+                is String -> p[stringPreferencesKey(k)] = x
+                is Set<*> -> p[stringSetPreferencesKey(k)] = x.map { it.toString() }.toSet()
+            }
+        }
+        if (done) pushWatchNext()
+        return done
+    }
+
+    companion object {
+        /** Mis à vrai si le fichier des préférences était illisible au démarrage (remplacé par un fichier vide). */
+        @Volatile var wasCorrupted = false
+        /** Épisode vu, commun à toutes les versions d'une série (VF, VOSTFR, MULTI…) : clé du regroupement + saison + numéro. */
+        fun sharedEpisodeKey(groupKey: String, season: Int, number: Int) = "epn:$groupKey:$season:$number"
+    }
+
+    // ---------- Comptes ----------
+    // le déchiffrement (Keystore) n'a lieu que si l'une des valeurs a changé, et hors du fil principal
+    val account: Flow<Account?> = ds.data.map { p -> listOf<String?>(p[K.HOST], p[K.USER], p[K.PASS], p[K.NAME]) }.distinctUntilChanged().map { (h, u, raw, name) ->
+        val pw = Secret.open(raw)   // chiffré (Secret), ou en clair (ancienne version)
+        if (h.isNullOrBlank() || u.isNullOrBlank() || pw.isNullOrBlank()) null else Account(h, u, pw, name ?: "")
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    val accounts: Flow<List<Account>> = ds.data.map { p -> parseAccounts(p[K.ACCOUNTS]) }
+
+    private fun parseAccounts(raw: String?): List<Account> = runCatching {
+        json.parseToJsonElement(raw ?: "[]").jsonArray.map { e ->
+            val o = e.jsonObject
+            Account(o["host"]!!.jsonPrimitive.content, o["user"]!!.jsonPrimitive.content, Secret.open(o["pass"]!!.jsonPrimitive.content) ?: "", o["name"]?.jsonPrimitive?.content ?: "")
+        }.filter { it.pass.isNotEmpty() }   // mot de passe illisible (clé perdue) : le profil disparaît, on le redemandera
+    }.getOrDefault(emptyList())
+
+    private fun encodeAccounts(list: List<Account>) = JsonArray(list.map {
+        JsonObject(mapOf("host" to JsonPrimitive(it.host), "user" to JsonPrimitive(it.user), "pass" to JsonPrimitive(Secret.seal(it.pass)), "name" to JsonPrimitive(it.name)))
+    }).toString()
+
+    /** Enregistre le compte, l'ajoute à la liste des profils et le rend actif. */
+    suspend fun saveAccount(a: Account) = ds.edit { p ->
+        val list = parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key } + a
+        p[K.ACCOUNTS] = encodeAccounts(list)
+        p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
+    }
+
+    suspend fun switchAccount(a: Account) = ds.edit { p ->
+        p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
+    }
+
+    suspend fun removeAccount(a: Account) = ds.edit { p ->
+        val list = parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key }
+        p[K.ACCOUNTS] = encodeAccounts(list)
+        if (p[K.HOST] == a.host && p[K.USER] == a.user) {
+            val next = list.firstOrNull()
+            if (next == null) { p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
+            else { p[K.HOST] = next.host; p[K.USER] = next.user; p[K.PASS] = Secret.seal(next.pass); p[K.NAME] = next.name }
+        }
+    }
+
+    suspend fun migrateSecrets(): Int {
+        var n = 0
+        ds.edit { p ->
+            p[K.PASS]?.takeIf { it.isNotEmpty() && !Secret.isSealed(it) }?.let { v -> Secret.seal(v).takeIf { Secret.isSealed(it) }?.let { p[K.PASS] = it; n++ } }
+            val raw = p[K.ACCOUNTS]
+            if (raw != null && raw.contains("\"pass\"")) {
+                val list = parseAccounts(raw)
+                val plain = runCatching { json.parseToJsonElement(raw).jsonArray.count { e -> !Secret.isSealed(e.jsonObject["pass"]?.jsonPrimitive?.content) } }.getOrDefault(0)
+                if (plain > 0 && list.isNotEmpty()) { val enc = encodeAccounts(list); if (enc.contains("enc1:")) { p[K.ACCOUNTS] = enc; n += plain } }
+            }
+        }
+        return n
+    }
+
+    suspend fun clearActiveAccount() = ds.edit { p -> p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
+
+    // ---------- Favoris ----------
+    val favLive: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_LIVE].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+    val favVod: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_VOD].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+    val favSeries: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_SERIES].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+
+    suspend fun toggleFavLive(id: Int) = toggle(K.FAV_LIVE, id.toString())
+    suspend fun toggleFavVod(id: Int) = toggle(K.FAV_VOD, id.toString())
+    suspend fun toggleFavSeries(id: Int) = toggle(K.FAV_SERIES, id.toString())
+
+    private suspend fun toggle(key: Preferences.Key<Set<String>>, v: String) = ds.edit { p ->
+        val cur = p[key].orEmpty()
+        p[key] = if (v in cur) cur - v else cur + v
+    }
+
+    // ---------- Catégories masquées ----------
+    val hiddenCats: Flow<Set<String>> = ds.data.map { it[K.HIDDEN_CATS].orEmpty() }
+    suspend fun toggleHiddenCat(kind: String, id: String) = toggle(K.HIDDEN_CATS, "$kind:$id")
+    /** Sport (style streaming) : équipes suivies, leurs matchs en tête et une rangée « Mes équipes ». */
+    val sportTeams: Flow<Set<String>> = ds.data.map { it[K.SPORT_TEAMS].orEmpty() }
+    suspend fun toggleSportTeam(name: String) = toggle(K.SPORT_TEAMS, name)
+
+    // ---------- qualité retenue ----------
+    /** Qualité choisie pour ce titre ([kind] = live / vod / series, [key] = clé du regroupement), ou null. */
+    suspend fun quality(kind: String, key: String): String? = ds.data.first()[stringPreferencesKey("q:$kind:$key")]
+    /** Dernière qualité choisie pour ce type de contenu, tous titres confondus (mise en tête de la fenêtre de choix). */
+    suspend fun lastQuality(kind: String): String? = ds.data.first()[stringPreferencesKey("q:$kind:*")]
+    suspend fun setQuality(kind: String, key: String, label: String) = ds.edit {
+        it[stringPreferencesKey("q:$kind:$key")] = label; it[stringPreferencesKey("q:$kind:*")] = label
+    }
+    /** Titres vus jusqu'au bout (✓ dans la fiche d'une série). Un épisode vu l'est dans toutes les versions de la série :
+     *  clé commune [sharedEpisodeKey] en plus de « ep:SID:EID ». */
+    val watched: Flow<Set<String>> = ds.data.map { it[K.WATCHED].orEmpty() }
+    suspend fun markWatched(key: String, on: Boolean = true) = ds.edit { p ->
+        val s = p[K.WATCHED].orEmpty()
+        p[K.WATCHED] = if (on) (s + key).let { if (it.size > 20_000) it.toList().takeLast(20_000).toSet() else it } else s - key
+    }
+
+    /** Plusieurs « vu » d'un coup (une saison entière), en une seule écriture. */
+    suspend fun markWatchedAll(keys: Collection<String>, on: Boolean) = ds.edit { p ->
+        val s = p[K.WATCHED].orEmpty()
+        p[K.WATCHED] = if (on) (s + keys).let { if (it.size > 20_000) it.toList().takeLast(20_000).toSet() else it } else s - keys.toSet()
+    }
+
+    /**
+     * Retire une seule fois les « vu » en trop des anciennes versions (voir [WatchedCleanup]). Avant tout retrait, l'état entier
+     * est copié dans `sauvegardes/avant-nettoyage-vu.json` (nom hors de la rotation des copies quotidiennes). Renvoie le nombre
+     * de clés retirées. Le drapeau n'est posé que si toutes les séries en attente ont été examinées.
+     */
+    suspend fun cleanSharedWatchedOnce(catalogReady: Boolean = true, resolve: (Int) -> Pair<String, Boolean>?): Int {
+        val flag = booleanPreferencesKey("clean_vu_1115")
+        val d = ds.data.first()
+        if (d[flag] == true) return 0
+        val pending = parseContinue(d[K.CONTINUE]).filter { it.next }
+        val bad = WatchedCleanup.suspects(d[K.WATCHED].orEmpty(), pending, resolve)
+        if (bad.isNotEmpty()) {
+            val dir = java.io.File(ctx.filesDir, "sauvegardes").apply { mkdirs() }
+            // la copie d'origine n'est jamais réécrite (un 2e passage ne doit pas la remplacer par un état déjà nettoyé)
+            // écrite à côté puis renommée : une copie coupée (disque plein) ne passe jamais pour la copie d'origine
+            java.io.File(dir, "avant-nettoyage-vu.json").takeIf { !it.exists() }?.let { f ->
+                val tmp = java.io.File(dir, "avant-nettoyage-vu.json.tmp")
+                tmp.writeText(PrefsCodec.encode(exportValues()))
+                check(tmp.renameTo(f)) { "copie avant nettoyage non enregistrée" }
+            }
+            ds.edit { p -> p[K.WATCHED] = p[K.WATCHED].orEmpty() - bad.toSet() }
+        }
+        // bilan lisible dans Réglages › État du service (cumul des passages, date du dernier retrait ou de la fin)
+        // une série en attente disparue du catalogue ne doit pas faire repasser le nettoyage à chaque lancement : 5 passages au plus
+        // (un passage ne compte que si le catalogue est chargé : au tout premier lancement, aucune série n'est encore connue)
+        val tries = (d[CLEAN_TRIES] ?: 0) + (if (catalogReady) 1 else 0)
+        val done = WatchedCleanup.complete(pending, resolve) || tries >= 5
+        if (bad.isNotEmpty() || done) ds.edit { p ->
+            val before = p[CLEAN_RESULT]?.substringBefore('|')?.toIntOrNull() ?: 0
+            p[CLEAN_RESULT] = "${before + bad.size}|${System.currentTimeMillis()}"
+            if (done) p[flag] = true
+        }
+        if (!done) ds.edit { it[CLEAN_TRIES] = tries }
+        return bad.size
+    }
+
+    private val CLEAN_RESULT = stringPreferencesKey("clean_vu_result")
+    private val CLEAN_TRIES = intPreferencesKey("clean_vu_tries")
+
+    suspend fun cleanupStatus(): String {
+        val d = ds.data.first()
+        fun day(t: Long) = java.text.SimpleDateFormat("dd/MM", java.util.Locale.FRANCE).format(java.util.Date(t))
+        d[CLEAN_RESULT]?.let { r ->
+            val n = r.substringBefore('|').toIntOrNull() ?: 0; val t = r.substringAfter('|').toLongOrNull() ?: 0L
+            return if (n == 0) "rien à retirer" else "$n retiré${if (n > 1) "s" else ""} le ${day(t)}"
+        }
+        if (d[booleanPreferencesKey("clean_vu_1115")] != true) return "pas encore fait"
+        val copy = java.io.File(java.io.File(ctx.filesDir, "sauvegardes"), "avant-nettoyage-vu.json")
+        if (!copy.exists()) return "rien à retirer"
+        val old = runCatching { (PrefsCodec.decode(copy.readText())?.get("watched") as? Collection<*>)?.map { it.toString() }?.toSet() }.getOrNull()
+            ?: return "fait le ${day(copy.lastModified())}"
+        val n = (old - d[K.WATCHED].orEmpty()).size
+        return "$n retiré${if (n > 1) "s" else ""} le ${day(copy.lastModified())}"
+    }
+
+    /** Réaffiche toutes les catégories masquées (Réglages). */
+    suspend fun clearHiddenCats() = ds.edit { it.remove(K.HIDDEN_CATS) }
+    val showHidden: Flow<Boolean> = ds.data.map { it[K.SHOW_HIDDEN] ?: false }
+    suspend fun setShowHidden(v: Boolean) = ds.edit { it[K.SHOW_HIDDEN] = v }
+
+    // ---------- Lecture ----------
+    val lastLive: Flow<Int> = ds.data.map { it[K.LAST_LIVE] ?: -1 }
+    suspend fun setLastLive(id: Int, name: String = "", icon: String? = null) = ds.edit {
+        it[K.LAST_LIVE] = id
+        val old = it[K.RECENT_LIVE].orEmpty().split(',').mapNotNull { s -> s.toIntOrNull() }
+        it[K.RECENT_LIVE] = (listOf(id) + old.filter { o -> o != id }).take(12).joinToString(",")
+        if (name.isNotBlank()) it[K.LAST_LIVE_NAME] = name
+        it[K.LAST_LIVE_ICON] = icon ?: ""
+    }
+
+    /** Dernières chaînes regardées (12 au plus), la plus récente d'abord. */
+    val recentLive: Flow<List<Int>> = ds.data.map { p -> p[K.RECENT_LIVE].orEmpty().split(',').mapNotNull { it.toIntOrNull() } }
+    /** Vue du Direct retenue : 0 = « À la une », 1 = « Liste ». */
+    val liveView: Flow<Int> = ds.data.map { it[K.LIVE_VIEW] ?: 2 }   // Guide par défaut
+    suspend fun setLiveView(v: Int) = ds.edit { it[K.LIVE_VIEW] = v }
+    /** Vue de Films et Séries retenue (une seule pour les deux onglets) : 0 = « À la une », 1 = « Catégories ». */
+    /** Langue audio préférée : choisit la version d'un film et la piste d'un flux MULTI. */
+    val audioLang: Flow<String> = ds.data.map { it[K.AUDIO_LANG] ?: "fr" }
+    suspend fun setAudioLang(v: String) = ds.edit { it[K.AUDIO_LANG] = v }
+    /** Sous-titres préférés : « off » (aucun), « fr », « en », « auto » (ceux du flux s'il en impose). */
+    val subLang: Flow<String> = ds.data.map { it[K.SUB_LANG] ?: "off" }
+    suspend fun setSubLang(v: String) = ds.edit { it[K.SUB_LANG] = v }
+    val catalogView: Flow<Int> = ds.data.map { it[K.CATALOG_VIEW] ?: 0 }
+    private val memScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    val catalogViewNow: kotlinx.coroutines.flow.StateFlow<Int?> = catalogView.stateIn(memScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    val liveViewNow: kotlinx.coroutines.flow.StateFlow<Int> = liveView.stateIn(memScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, -1)
+    suspend fun setCatalogView(v: Int) = ds.edit { it[K.CATALOG_VIEW] = v }
+
+    /** Republie « Reprendre » dans la liste « À suivre » d'Android TV. */
+    private suspend fun pushWatchNext() {
+        val list = parseContinue(ds.data.first()[K.CONTINUE]).sortedByDescending { it.updated }
+        WatchNext.sync(ctx, list)
+    }
+
+    /** Lecture synchrone pour le ContentProvider (processus Lucarne réveillé par le launcher). */
+    fun snapshotForProvider(): Pair<Triple<Int, String, String>, List<ContinueEntry>> = kotlinx.coroutines.runBlocking {
+        val p = ds.data.first()
+        Triple(p[K.LAST_LIVE] ?: -1, p[K.LAST_LIVE_NAME] ?: "", p[K.LAST_LIVE_ICON] ?: "") to parseContinue(p[K.CONTINUE]).sortedByDescending { it.updated }
+    }
+
+    val useTs: Flow<Boolean> = ds.data.map { it[K.USE_TS] ?: false }
+    suspend fun setUseTs(v: Boolean) = ds.edit { it[K.USE_TS] = v }
+
+    val lightDevice: Boolean = io.lucarne.tv.BuildConfig.LIGHT
+
+    // Aperçu vidéo du Direct : coupé par défaut sur appareil léger (un 2e décodeur vidéo et de la mémoire en moins)
+    val preview: Flow<Boolean> = ds.data.map { it[K.PREVIEW] ?: !lightDevice }
+    suspend fun setPreview(v: Boolean) = ds.edit { it[K.PREVIEW] = v }
+
+    /** Pause et différé du direct (mémoire tampon sur l'appareil). */
+    val livePause: Flow<Boolean> = ds.data.map { it[K.LIVE_PAUSE] ?: true }
+    suspend fun setLivePause(v: Boolean) = ds.edit { it[K.LIVE_PAUSE] = v }
+    /** Qualité automatique du direct : descend quand l'image risque de s'arrêter, remonte quand le réseau suit. */
+    val liveAutoQuality: Flow<Boolean> = ds.data.map { it[K.LIVE_AUTO] ?: true }
+    suspend fun setLiveAutoQuality(v: Boolean) = ds.edit { it[K.LIVE_AUTO] = v }
+
+    val aspect: Flow<Int> = ds.data.map { it[K.ASPECT] ?: 0 }   // 0 = ajusté, 1 = zoom, 2 = étiré
+    suspend fun setAspect(v: Int) = ds.edit { it[K.ASPECT] = v }
+    /** Marge d'écran (télé qui rogne les bords, surbalayage) : 0 = aucune, 1 à 4 = 2, 3, 4, 5 % de chaque côté. */
+    val screenMargin: Flow<Int> = ds.data.map { it[K.SCREEN_MARGIN] ?: 0 }
+    suspend fun setScreenMargin(v: Int) = ds.edit { it[K.SCREEN_MARGIN] = v }
+    /** Replay : forme d'adresse qui a marché la dernière fois sur ce serveur (0 HLS, 1 TS, 2 timeshift.php), essayée en premier. */
+    suspend fun replayKind(): Int = ds.data.first()[intPreferencesKey("replay_kind")] ?: 1
+    suspend fun setReplayKind(k: Int) = ds.edit { it[intPreferencesKey("replay_kind")] = k }
+    /** Accueil : 0 = bandeau réduit (200 dp), 1 = affiches réduites, 2 = comme avant. */
+    val homeLayout: Flow<Int> = ds.data.map { it[K.HOME_LAYOUT] ?: 0 }
+    suspend fun setHomeLayout(v: Int) = ds.edit { it[K.HOME_LAYOUT] = v }
+
+    val vodSort: Flow<String> = ds.data.map { it[K.VOD_SORT] ?: "recent" }
+    suspend fun setVodSort(v: String) = ds.edit { it[K.VOD_SORT] = v }
+    /** Rangées de l'accueil : ordre et visibilité (voir [HomeRows]). */
+    val homeRows: Flow<String> = ds.data.map { it[K.HOME_ROWS] ?: HomeRows.DEFAULT }
+    suspend fun migrateHomeRowsOnce() = ds.edit {
+        if (it[K.HOME_ROWS_V2] == true) return@edit
+        it[K.HOME_ROWS_V2] = true
+        val s = it[K.HOME_ROWS]
+        if (s == HomeRows.OLD_DEFAULT || s == "R,N,T,F,S,C" || s == "F,R,N,V,T,S,C") it[K.HOME_ROWS] = HomeRows.DEFAULT
+    }
+
+    /** Une seule fois : Direct revient au Guide par défaut. */
+    suspend fun restoreGuideOnce() = ds.edit {
+        if (it[K.LIVE_VIEW_GUIDE] == true) return@edit
+        it[K.LIVE_VIEW_GUIDE] = true
+        if (it[K.LIVE_VIEW] == 0) it.remove(K.LIVE_VIEW)
+    }
+
+    suspend fun migrateLiveViewOnce() = ds.edit {
+        if (it[K.LIVE_VIEW_V3] == true) return@edit
+        it[K.LIVE_VIEW_V3] = true
+        it.remove(K.CATALOG_VIEW)   // Films et Séries : l'Affiche aussi (la grille par catégories reste à une touche Menu)
+    }
+    suspend fun setHomeRows(v: String) = ds.edit { it[K.HOME_ROWS] = v }
+
+    val autoNext: Flow<Boolean> = ds.data.map { it[K.AUTO_NEXT] ?: true }
+    suspend fun setAutoNext(v: Boolean) = ds.edit { it[K.AUTO_NEXT] = v }
+
+    /** Flèches et bandeau des chaînes du direct : seulement les chaînes favorites (s'il y en a). */
+    val zapFavs: Flow<Boolean> = ds.data.map { it[booleanPreferencesKey("zap_favs")] ?: false }
+    suspend fun setZapFavs(v: Boolean) = ds.edit { it[booleanPreferencesKey("zap_favs")] = v }
+
+    // ---------- Reprise de lecture ----------
+    val continueWatching: Flow<List<ContinueEntry>> = ds.data.map { p -> parseContinue(p[K.CONTINUE]).sortedByDescending { it.updated } }
+
+    /** Chaque entrée est lue à part : une entrée abîmée est ignorée seule (avant, elle vidait toute la liste à la sauvegarde suivante). */
+    private fun parseContinue(raw: String?): List<ContinueEntry> = runCatching {
+        json.parseToJsonElement(raw ?: "{}").jsonObject.mapNotNull { (k, v) ->
+            runCatching {
+                val o = v.jsonObject
+                ContinueEntry(k, o["p"]!!.jsonPrimitive.long, o["d"]?.jsonPrimitive?.long ?: 0L, o["t"]?.jsonPrimitive?.long ?: 0L,
+                    o["n"]?.jsonPrimitive?.content ?: "", o["i"]?.jsonPrimitive?.contentOrNull?.ifBlank { null }, o["s"]?.jsonPrimitive?.content ?: "",
+                    o["x"]?.jsonPrimitive?.booleanOrNull ?: false)
+            }.getOrNull()
+        }.filter { it.next || !FinDeTitre.atteinte(it.positionMs, it.durationMs, it.key.startsWith("ep:")) }   // arrêté au générique : vu
+    }.getOrDefault(emptyList())
+
+    private fun encodeContinue(list: List<ContinueEntry>) = JsonObject(list.associate {
+        it.key to JsonObject(mapOf("p" to JsonPrimitive(it.positionMs), "d" to JsonPrimitive(it.durationMs), "t" to JsonPrimitive(it.updated),
+            "n" to JsonPrimitive(it.title), "i" to JsonPrimitive(it.image ?: ""), "s" to JsonPrimitive(it.subtitle), "x" to JsonPrimitive(it.next)))
+    }).toString()
+
+    /** pos = 0 ou fin atteinte → l'entrée est retirée de « Reprendre ». 40 entrées max. */
+    /** "ep:SID:EID" → "ep:SID:" : une seule entrée par série dans « Reprendre ». */
+    private fun seriesPrefix(key: String): String? = if (key.startsWith("ep:")) key.substringBeforeLast(':') + ":" else null
+
+    suspend fun savePosition(key: String, ms: Long, durationMs: Long = 0L, title: String = "", image: String? = null, subtitle: String = "") = ds.edit { p ->
+        val old = parseContinue(p[K.CONTINUE]).firstOrNull { it.key == key }
+        // épisode suivant juste ouvert puis quitté avant 1 min : on garde la carte « Épisode suivant »
+        if (ms <= 60_000 && old?.next == true) return@edit
+        // titre relancé (depuis le début ou par erreur) puis quitté avant 1 min : la reprise existante n'est pas effacée.
+        // Une reprise ne disparaît que sur demande (Retirer de « Reprendre », Revoir depuis le début) ou en fin de titre.
+        if (ms <= 60_000 && old != null && old.positionMs > ms) return@edit
+        val sp = seriesPrefix(key)
+        val keepOthers = ms <= 60_000 && old == null   // simple ouverture d'un épisode : ne pas effacer la reprise de la série
+        val list = parseContinue(p[K.CONTINUE]).filter { it.key != key && (sp == null || keepOthers || !it.key.startsWith(sp)) }
+        val keep = ms > 60_000 && !FinDeTitre.atteinte(ms, durationMs, key.startsWith("ep:"))
+        val entry = ContinueEntry(key, ms, durationMs, System.currentTimeMillis(),
+            title.ifBlank { old?.title ?: "" }, image ?: old?.image, subtitle.ifBlank { old?.subtitle ?: "" })
+        val updated = if (keep) list + entry else list
+        p[K.CONTINUE] = encodeContinue(updated.sortedByDescending { it.updated }.take(40))
+    }.also { pushWatchNext() }
+
+    /** Fin d'un épisode : la série reste dans « Reprendre » avec l'épisode suivant (non commencé). */
+    suspend fun saveNextEpisode(key: String, title: String, image: String?, subtitle: String) = ds.edit { p ->
+        val sp = seriesPrefix(key)
+        val list = parseContinue(p[K.CONTINUE]).filter { it.key != key && (sp == null || !it.key.startsWith(sp)) }
+        val entry = ContinueEntry(key, 0L, 0L, System.currentTimeMillis(), title, image, subtitle, next = true)
+        p[K.CONTINUE] = encodeContinue((list + entry).sortedByDescending { it.updated }.take(40))
+    }.also { pushWatchNext() }
+
+    /** Retire une série entière (toutes ses entrées) ou un film de « Reprendre ». */
+    suspend fun removeContinueAll(key: String) = ds.edit { p ->
+        val sp = seriesPrefix(key)
+        p[K.CONTINUE] = encodeContinue(parseContinue(p[K.CONTINUE]).filter { it.key != key && (sp == null || !it.key.startsWith(sp)) })
+    }.also { pushWatchNext() }
+
+    fun removeContinueBlocking(key: String) = kotlinx.coroutines.runBlocking { removeContinueAll(key) }
+
+    suspend fun getPositions(keys: Collection<String>): Map<String, Long> {
+        val byKey = parseContinue(ds.data.first()[K.CONTINUE]).associate { it.key to it.positionMs }
+        return keys.associateWith { byKey[it] ?: 0L }
+    }
+    suspend fun getPosition(key: String): Long = parseContinue(ds.data.first()[K.CONTINUE]).firstOrNull { it.key == key }?.positionMs ?: 0L
+    /** Retire une entrée précise (demande explicite : « Revoir depuis le début »…). */
+    suspend fun removeContinue(key: String) = ds.edit { p ->
+        p[K.CONTINUE] = encodeContinue(parseContinue(p[K.CONTINUE]).filter { it.key != key })
+    }.also { pushWatchNext() }
+}

@@ -97,6 +97,11 @@ final class ParcoursTests: XCTestCase {
     @MainActor private func reveiller(_ app: XCUIApplication, _ id: String) {
         for _ in 0..<3 where !app.buttons[id].firstMatch.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); sleep(1) }
     }
+    /// Les réglages se construisent au défilement : une ligne plus bas que l'écran n'existe pas encore.
+    @MainActor func montrer(_ app: XCUIApplication, _ nom: String) {
+        let b = app.buttons[nom].firstMatch
+        for sens in [true, false] { for _ in 0..<5 { if b.exists, b.isHittable, b.frame.maxY < app.frame.height - 110 { return }; if sens { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }; usleep(600_000) } }
+    }
     @MainActor func test4Series() {
         let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
         onglet(app, "Séries"); app.buttons["serie-500"].firstMatch.tap()
@@ -112,10 +117,10 @@ final class ParcoursTests: XCTestCase {
         app.swipeUp(); sleep(1); photo("14-episodes")
         onglet(app, "Accueil"); app.buttons["Téléchargements"].firstMatch.tap(); sleep(2); photo("30-telechargements"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.buttons["Réglages"].firstMatch.tap(); sleep(2)
-        app.buttons["Lucarne sur la télé"].firstMatch.tap(); sleep(2); photo("59-lien-tele"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        app.buttons["Siri et Raccourcis"].firstMatch.tap(); sleep(2); photo("57-siri"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        app.buttons["Widgets de l'écran d'accueil"].firstMatch.tap(); sleep(2); photo("31-widgets"); app.swipeUp(); sleep(1); photo("32-widgets-bas"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
+        montrer(app, "Lucarne sur la télé"); app.buttons["Lucarne sur la télé"].firstMatch.tap(); sleep(2); photo("59-lien-tele"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        montrer(app, "Siri et Raccourcis"); app.buttons["Siri et Raccourcis"].firstMatch.tap(); sleep(2); photo("57-siri"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        montrer(app, "Widgets de l'écran d'accueil"); app.buttons["Widgets de l'écran d'accueil"].firstMatch.tap(); sleep(2); photo("31-widgets"); app.swipeUp(); sleep(1); photo("32-widgets-bas"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
+        montrer(app, "Échanger avec Aura TV"); app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
         onglet(app, "Recherche")
         let c = app.searchFields.firstMatch; if !c.waitForExistence(timeout: 3) { app.tabBars.buttons["Recherche"].firstMatch.tap() }
         c.tap(); c.typeText("les"); sleep(2); photo("16-recherche"); app.buttons["vue-Films"].firstMatch.tap(); sleep(2); photo("47-recherche-films"); app.buttons["vue-Tout"].firstMatch.tap(); sleep(1); c.tap(); c.typeText(" bat"); sleep(3); photo("34-emissions")
