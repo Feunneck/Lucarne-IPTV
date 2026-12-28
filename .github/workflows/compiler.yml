@@ -9,8 +9,10 @@ concurrency: {group: "lucarne-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
 jobs:
   appli:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Les Mac Apple Silicon se font attendre des heures certains jours ; la variante Intel répond en quelques minutes.
+    runs-on: macos-15-intel
+    timeout-minutes: 100
+    env: {DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer}
     steps:
       # Outils épinglés par empreinte : une étiquette de version peut être déplacée, pas un commit.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1

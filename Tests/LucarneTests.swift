@@ -430,6 +430,16 @@ final class LucarneTests: XCTestCase {
         m.retenirEchange("salon", plus); var moins = plus; moins["continue"] = .texte("{}"); _ = await m.recevoir(moins, de: "salon"); XCTAssertNil(m.reprise(film: f))
         m.noter(m.media(f), 1200, 6000); let liste = m.maListe; m.retenirEchange("salon", m.completer(moins))
         _ = await m.recevoir([:], de: "salon"); XCTAssertEqual(m.maListe, liste); XCTAssertNotNil(m.reprise(film: f))
+        // Une série inconnue de l'iPhone au moment de l'échange n'a pas été « retirée » : la télé la garde.
+        var inconnue = moins; inconnue["continue"] = .texte(Echange.texte([.init(cle: "ep:\(m.vitrine.seriesRecentes[0].id):999999", position: 300, duree: 3000, date: .now)]))
+        _ = await m.recevoir(inconnue, de: "bureau"); m.retenirEchange("bureau", m.completer(inconnue, de: "bureau"))
+        XCTAssertTrue(Echange.reprises(m.completer(inconnue, de: "bureau")).contains { $0.cle.hasSuffix(":999999") })
+        // Une série finie sur la télé : ses épisodes vus sont cochés ici, puis elle sort de « Reprendre ».
+        let s = m.vitrine.seriesRecentes[0], l = try await m.details(.serie(s)).episodes, der = try XCTUnwrap(l.last), sid = s.versions[0].id
+        var serie = moins; serie["continue"] = .texte(Echange.texte([.init(cle: "ep:\(sid):\(der.id)", position: 300, duree: 3000, date: .now.addingTimeInterval(120))]))
+        _ = await m.recevoir(serie, de: "salon"); m.retenirEchange("salon", serie); XCTAssertEqual(m.enCours.first { $0.oeuvre.id == s.cleListe }?.episode?.id, der.id)
+        serie["continue"] = .texte("{}"); serie["watched"] = .ensemble(["ep:\(sid):\(der.id)"]); _ = await m.recevoir(serie, de: "salon")
+        XCTAssertFalse(m.enCours.contains { $0.oeuvre.id == s.cleListe }); XCTAssertEqual(m.reprise(s, der)?.terminee, true)
         await m.repartirDeZero(); await m.attendreTout(); _ = await m.recevoir(tv, de: "salon"); XCTAssertTrue(m.maListe.contains("film-101"), "Repartir de zéro ne doit rien retirer à la télé")
         XCTAssertEqual(Magasin.marques("Serveur.exemple", "Nom", "cle"), ["8147f0b7759791de", "74049fe7f39b4530"])
     }

@@ -712,7 +712,7 @@ final class Magasin {
     func oublier(_ x: EnCours) {
         switch x.oeuvre {
         case .film(let f): for v in f.versions { reprises["film-\(v.id)"] = nil }
-        case .serie(let s): for (k, r) in reprises where s.versions.contains(where: { $0.id == r.serie }) { if r.terminee { reprises[k]?.suivant = nil } else { reprises[k] = nil } }
+        case .serie(let s): for (k, r) in reprises where s.versions.contains(where: { $0.id == r.serie }) { if r.terminee { reprises[k]?.suivant = nil; reprises[k]?.retiree = true } else { reprises[k] = nil } }
         }
         enregistrerReprises()
     }
@@ -834,21 +834,13 @@ final class Magasin {
     /// `de` : la télé reliée, qui a sa propre mémoire de l'échange ; vide pour l'échange à la main avec Aura TV.
     func recevoir(_ v: Echange.Valeurs, de: String = "") async -> String {
         await attendreTout()
+        // Rien d'attendu entre la lecture des favoris et leur écriture : un cœur touché pendant ce temps serait perdu.
+        await completerSuites(de)
         let ici = partages, la = partages(v), entrees = Echange.reprises(v)
         // Un appareil entièrement vide vient d'être remis à neuf : il n'a rien « retiré ».
         let neuf = (la.isEmpty && entrees.isEmpty) || (ici.isEmpty && reprises.isEmpty)
         if neuf { oublierEchange(de) }
         let avant = (reglages.stringArray(forKey: cle("echange" + de))).map(Set.init), retraits = retirees(entrees, de)
-        // Retirée de « Reprendre » sur la télé depuis le dernier échange, sans avoir été reprise ici : elle part d'ici aussi.
-        // À quarante entrées, la télé a pu simplement laisser tomber les plus anciennes.
-        if !de.isEmpty, entrees.count < 40 {
-            let restent = Set(entrees.compactMap { titre($0.cle) })
-            let presents = encours
-            for (t, d) in memoire(de) where !restent.contains(t) {
-                guard let p = presents[t], p.timeIntervalSince1970 * 1000 <= d + 1 else { continue }
-                for (x, r) in reprises where titre(r) == t { if r.terminee { reprises[x]?.suivant = nil } else { reprises[x] = nil } }
-            }
-        }
         let tout = Echange.fusionner(ici: ici, la: la, avant: avant)
         // Un retrait fait ici, pas encore renvoyé à la TV, doit rester un retrait au prochain échange.
         reglages.set(Array(la.intersection(tout.union(avant ?? []))), forKey: cle("echange" + de))
@@ -857,6 +849,26 @@ final class Magasin {
         maListe = maListe.filter { k in Self.numero(k).map { tout.contains(commune(k.hasPrefix("film") ? "film-" : "serie-", $0)) } ?? false } + neufs.filter { !$0.hasPrefix("poste-") }
         reglages.set(favoris, forKey: cle("favoris")); reglages.set(maListe, forKey: cle("liste"))
         let vus = Echange.ensemble(v, "watched")
+        // Retirée de « Reprendre » sur la télé depuis le dernier échange, sans avoir été reprise ici : elle part d'ici aussi.
+        // À quarante entrées, la télé a pu simplement laisser tomber les plus anciennes.
+        if !de.isEmpty, entrees.count < 40 {
+            let restent = Set(entrees.compactMap { titre($0.cle) })
+            let presents = encours
+            for (t, d) in memoire(de) where !restent.contains(t) {
+                guard let p = presents[t], p.timeIntervalSince1970 * 1000 <= d + 1 else { continue }
+                // Finie là-bas plutôt que retirée : ce qui y a été vu est coché ici avant de sortir de la liste.
+                if let s = Self.numero(t).flatMap({ vitrine.serieParId[$0] }), t.hasPrefix("serie-") {
+                    for w in s.versions where vus.contains(where: { $0.hasPrefix("ep:\(w.id):") }) {
+                        for x in (try? await details(.serie(s), w).episodes) ?? [] where vus.contains("ep:\(w.id):\(x.id)") && reprises[s.cleEpisode(x.saison, x.numero)]?.terminee != true {
+                            let d = Double(x.duree ?? 2700)
+                            reprises[s.cleEpisode(x.saison, x.numero)] = Reprise(serie: s.id, episode: x.leger, position: d, duree: d, date: p)
+                        }
+                    }
+                }
+                guard !reprises.values.contains(where: { $0.date > p && titre($0) == t }) else { continue }
+                for (x, r) in reprises where titre(r) == t { if r.terminee { reprises[x]?.suivant = nil; reprises[x]?.retiree = true } else { reprises[x] = nil } }
+            }
+        }
         var n = 0
         for e in entrees where !retraits.contains(e.cle) {
             let p = e.cle.split(separator: ":").compactMap { Int($0) }
@@ -929,7 +941,9 @@ final class Magasin {
     func retenirEchange(_ de: String = "", _ v: Echange.Valeurs? = nil) {
         reglages.set(Array(partages), forKey: cle("echange" + de))
         guard let v else { return }
-        reglages.set(Dictionary(Echange.reprises(v).compactMap { e in titre(e.cle).map { ($0, e.date.timeIntervalSince1970 * 1000) } }, uniquingKeysWith: max), forKey: cle("echange-reprises" + de))
+        // Seulement ce que les deux connaissent : une reprise que l'iPhone n'a pas su lire n'a pas été retirée ici.
+        let ici = encours
+        reglages.set(Dictionary(Echange.reprises(v).compactMap { e in titre(e.cle).flatMap { ici[$0] == nil ? nil : $0 }.map { ($0, e.date.timeIntervalSince1970 * 1000) } }, uniquingKeysWith: max), forKey: cle("echange-reprises" + de))
     }
     func oublierEchange(_ de: String) { for k in ["echange", "echange-reprises"] { reglages.removeObject(forKey: cle(k + de)) } }
     /// Sans la mémoire des échanges, aucune télé ne prend une liste remise à neuf pour des retraits.
@@ -946,6 +960,15 @@ final class Magasin {
         var d: [String: Reprise] = [:]
         for r in reprises.values { if let t = titre(r), (d[t]?.date ?? .distantPast) < r.date { d[t] = r } }
         return d.filter { !$0.value.terminee || $0.value.suivant != nil }.mapValues(\.date)
+    }
+    /// Un épisode fini avant que la liste de la série soit connue : sa suite est retrouvée, sinon la série passerait pour terminée.
+    private func completerSuites(_ de: String) async {
+        for t in memoire(de).keys where t.hasPrefix("serie-") {
+            guard let s = Self.numero(t).flatMap({ vitrine.serieParId[$0] }), let r = derniere(serie: s), r.terminee, r.suivant == nil, r.retiree != true, let e = r.episode,
+                  let l = await episodes(s), let i = l.firstIndex(where: { $0.saison == e.saison && $0.numero == e.numero }), i + 1 < l.count else { continue }
+            let k = s.cleEpisode(e.saison, e.numero)
+            if reprises[k]?.date == r.date { reprises[k]?.suivant = l[i + 1].leger }
+        }
     }
     /// Finies ou retirées ici depuis le dernier échange, et pas relancées sur la télé entre-temps.
     private func retirees(_ l: [Echange.Entree], _ de: String) -> Set<String> {

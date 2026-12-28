@@ -28,7 +28,6 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: Lucarne.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Decodeur/Lucarne-Bridging.h
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     info:
       path: App/Info.plist
       properties:

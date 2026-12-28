@@ -228,6 +228,8 @@ struct Reprise: Codable, Hashable, Sendable {
     var position: Double
     var duree: Double
     var date: Date
+    /// Série sortie de « Reprendre » à la main : aucun épisode suivant ne doit y revenir tout seul.
+    var retiree: Bool? = nil
     var avancement: Double { duree > 0 ? min(1, position / duree) : 0 }
     /// Générique de fin compris.
     var terminee: Bool { avancement > 0.94 }
