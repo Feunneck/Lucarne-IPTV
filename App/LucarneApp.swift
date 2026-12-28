@@ -44,6 +44,7 @@ struct LucarneApp: App {
     @State private var lienEnAttente: URL?
     @State private var pret = false
     @State private var preparation = Preparation()
+    @State private var lien = LienTele()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -60,7 +61,7 @@ struct LucarneApp: App {
                 Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
                 Button("Tout garder", role: .cancel) {}
             } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-            .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation)
+            .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien)
             .preferredColorScheme(.dark).tint(Color.paille)
             .environment(\.locale, Locale(identifier: "fr_FR"))
             .task {
@@ -95,6 +96,7 @@ struct LucarneApp: App {
                 let w = AlimenterWidgets(magasin); widgets = w
                 magasin.apresChangement = { w.prevoir() }
                 lecteur.livrer = { telechargements.accueillir($0) }
+                lien.occupe = { lecteur.media != nil }
                 Commande.agir = { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
                 magasin.occupe = { lecteur.media != nil || diffusion.connecte && diffusion.media != nil }
                 lecteur.autoVoulue = { magasin.autoQualite }
@@ -139,6 +141,7 @@ struct LucarneApp: App {
                 for d in Enregistreur.restes() { telechargements.accueillir(d) }
                 await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
                 ChainesSiri.garder(magasin)
+                lien.guetter(magasin)
                 await magasin.actualiserSiBesoin()
                 // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
                 try? await Task.sleep(for: .seconds(40))
@@ -147,6 +150,8 @@ struct LucarneApp: App {
             .onChange(of: phase) {
                 if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }
                 if phase != .inactive { telechargements.premierPlan(phase == .active) }
+                if phase == .active, pret { lien.guetter(magasin); Task { await lien.synchroniser() } }
+                if phase == .background { lien.arreter() }
                 if phase == .background, pret, magasin.connecte { ChainesSiri.garder(magasin) }
                 if phase == .background { finir(); Self.programmer() }
             }
@@ -188,6 +193,7 @@ struct LucarneApp: App {
         Task {
             // La position de fin s'écrit juste après l'arrêt.
             try? await Task.sleep(for: .seconds(1))
+            await lien.synchroniser()
             await preparation.passer(magasin, telechargements) { lecteur.media?.id == $0 || diffusion.media?.id == $0 }
         }
     }

@@ -8,7 +8,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.5"
+    MARKETING_VERSION: "2.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
@@ -47,8 +47,8 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Beaucoup de serveurs Xtream ne proposent que http
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
-        NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et échanger tes favoris avec Aura TV.
-        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp]
+        NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et partager tes reprises avec Lucarne sur la télé.
+        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp, _lucarne._tcp]
         NSFaceIDUsageDescription: Pour afficher les catégories adultes.
   LucarneWidgets:
     type: app-extension

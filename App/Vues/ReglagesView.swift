@@ -37,6 +37,7 @@ struct ReglagesView: View {
                 NavigationLink(value: Etape.telechargements) { Titre("Téléchargements", "arrow.down.circle") }
                 NavigationLink(value: Etape.siri) { Titre("Siri et Raccourcis", "mic") }
                 NavigationLink(value: Etape.widgets) { Titre("Widgets de l'écran d'accueil", "square.grid.2x2") }
+                NavigationLink(value: Etape.tele) { Titre("Lucarne sur la télé", "tv") }
                 NavigationLink(value: Etape.echange) { Titre("Échanger avec Aura TV", "arrow.left.arrow.right") }
             }.listRowBackground(Color.carte)
             Section {

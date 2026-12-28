@@ -113,6 +113,43 @@ struct TelechargementsView: View {
     }
 }
 
+// MARK: Lucarne sur la télé
+
+struct LienTeleView: View {
+    @Environment(Magasin.self) private var magasin
+    @Environment(LienTele.self) private var lien
+    @State private var code = ""
+    @State private var choisie: LienTele.Trouvee?
+    private var cible: LienTele.Trouvee? { choisie.flatMap { c in lien.trouvees.first { $0.nom == c.nom } } ?? lien.trouvees.first }
+    var body: some View {
+        Form {
+            if !lien.reliees.isEmpty {
+                Section {
+                    ForEach(lien.reliees) { t in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(t.nom).fontWeight(.semibold)
+                            Text(t.dernier.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(Locale(identifier: "fr_FR"))) } ?? "Se mettra à jour dès que Lucarne sera ouvert sur la télé").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }.onDelete { i in i.map { lien.reliees[$0] }.forEach(lien.oublier) }
+                } header: { Text("Reliée") } footer: { Text("Tes reprises, tes favoris, ta liste et tes épisodes vus passent d'un appareil à l'autre tout seuls, quand Lucarne est ouvert sur les deux. Fais glisser vers la gauche pour ne plus la relier.") }.listRowBackground(Color.carte)
+            }
+            Section {
+                Label("Sur la télé, ouvre Lucarne, puis Réglages, Sauvegarde et « Relier un iPhone ».", systemImage: "1.circle.fill")
+                if lien.trouvees.isEmpty { HStack(spacing: 12) { ProgressView(); Text("Recherche de la télé sur ce Wi-Fi…").foregroundStyle(.secondary) } }
+                ForEach(lien.trouvees) { t in
+                    Button { choisie = t } label: { HStack { Image(systemName: "tv"); Text(t.nom); Spacer(); if cible == t { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }.foregroundStyle(.craie)
+                }
+                TextField("Code affiché sur la télé", text: $code).keyboardType(.numberPad).font(.title3.monospacedDigit().weight(.bold)).onChange(of: code) { code = String(code.filter(\.isNumber).prefix(4)) }
+                Button { if let t = cible { let c = code; code = ""; Task { await lien.relier(t, code: c, nom: UIDevice.current.name) } } } label: { HStack { Text("Relier").fontWeight(.semibold); if lien.etape == .travail { Spacer(); ProgressView() } } }.disabled(cible == nil || code.count != 4 || lien.etape == .travail)
+            } header: { Text(lien.reliees.isEmpty ? "Relier ta télé" : "Relier une autre télé") } footer: { Text("Une seule fois par télé. Ton compte et tes identifiants ne sont jamais échangés.") }.listRowBackground(Color.carte)
+            if case .reliee(let n) = lien.etape { Section { Label("\(n) est reliée.", systemImage: "checkmark.circle.fill").foregroundStyle(.menthe) }.listRowBackground(Color.carte) }
+            if case .echec(let t) = lien.etape { Section { Label(t, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte) }
+        }
+        .scrollContentBackground(.hidden).barrePleine("Lucarne sur la télé")
+        .onAppear { lien.guetter(magasin, voulu: true) }
+    }
+}
+
 // MARK: échange avec Aura TV
 
 struct EchangeView: View {

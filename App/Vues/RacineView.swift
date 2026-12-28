@@ -14,6 +14,7 @@ enum Etape: Hashable {
     case echange
     case widgets
     case siri
+    case tele
 }
 
 struct RacineView: View {
@@ -85,6 +86,7 @@ struct Pile<C: View>: View {
                         case .echange: EchangeView()
                         case .widgets: WidgetsView()
                         case .siri: SiriView()
+                        case .tele: LienTeleView()
                         }
                     }
                     .background { FondLucarne() }

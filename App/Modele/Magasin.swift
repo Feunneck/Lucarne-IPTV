@@ -830,12 +830,13 @@ final class Magasin {
     }
     private func partages(_ v: Echange.Valeurs) -> Set<String> { Set(Self.genres.flatMap { g in Echange.ensemble(v, g.0).compactMap { Int($0) }.map { commune(g.1, $0) } }) }
     /// Fusionne ce que la TV envoie avec ce que l'iPhone a déjà ; rend un résumé lisible.
-    func recevoir(_ v: Echange.Valeurs) async -> String {
+    /// `de` : la télé reliée, qui a sa propre mémoire de l'échange ; vide pour l'échange à la main avec Aura TV.
+    func recevoir(_ v: Echange.Valeurs, de: String = "") async -> String {
         await attendreTout()
-        let ici = partages, la = partages(v), avant = (reglages.stringArray(forKey: cle("echange"))).map(Set.init)
+        let ici = partages, la = partages(v), avant = (reglages.stringArray(forKey: cle("echange" + de))).map(Set.init)
         let tout = Echange.fusionner(ici: ici, la: la, avant: avant)
         // Un retrait fait ici, pas encore renvoyé à la TV, doit rester un retrait au prochain échange.
-        reglages.set(Array(la.intersection(tout.union(avant ?? []))), forKey: cle("echange"))
+        reglages.set(Array(la.intersection(tout.union(avant ?? []))), forKey: cle("echange" + de))
         let neufs = tout.subtracting(ici).sorted()
         favoris = favoris.filter { tout.contains(commune("poste-", $0)) } + neufs.filter { $0.hasPrefix("poste-") }.compactMap(Self.numero)
         maListe = maListe.filter { k in Self.numero(k).map { tout.contains(commune(k.hasPrefix("film") ? "film-" : "serie-", $0)) } ?? false } + neufs.filter { !$0.hasPrefix("poste-") }
@@ -909,7 +910,8 @@ final class Magasin {
         return r
     }
     /// La TV a bien reçu : les deux appareils ont la même chose.
-    func retenirEchange() { reglages.set(Array(partages), forKey: cle("echange")) }
+    func retenirEchange(_ de: String = "") { reglages.set(Array(partages), forKey: cle("echange" + de)) }
+    func oublierEchange(_ de: String) { reglages.removeObject(forKey: cle("echange" + de)) }
 
     // MARK: cache des listes, pour un affichage immédiat au lancement
 

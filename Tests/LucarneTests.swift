@@ -406,6 +406,19 @@ final class LucarneTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: [j]).write(to: d.appending(path: "liste.json")); try Data(count: 5).write(to: d.appending(path: "x.mp4"))
         XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.map(\.titre), [f.titre])
     }
+    /// La télé répond, on fusionne, on lui rend ; si elle a changé entre-temps, on repart de ce qu'elle a.
+    @MainActor func testLienTele() async throws {
+        let r = LienTele.lire(Data("HTTP/1.1 200 OK\r\nETag: \"abc\"\r\nContent-Length: 2\r\n\r\n{}".utf8)); XCTAssertEqual(r.code, 200); XCTAssertEqual(r.marque, "\"abc\""); XCTAssertEqual(r.corps, Data("{}".utf8))
+        XCTAssertEqual(LienTele.lire(Data("HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{}".utf8)).code, 0); XCTAssertEqual(LienTele.lire(Data("rien".utf8)).code, 0)
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let f = m.vitrine.filmsRecents[0], tv: Echange.Valeurs = ["fav_vod": .ensemble(["101"]), "audio": .texte("fr"), "continue": .texte("{}")]
+        // Deux télés : retirer un favori sur l'une ne l'efface pas de ce que l'autre croit savoir.
+        _ = await m.recevoir(tv, de: "salon"); m.retenirEchange("salon"); XCTAssertTrue(m.maListe.contains("film-101"))
+        _ = await m.recevoir(["fav_vod": .ensemble([])], de: "chambre"); XCTAssertTrue(m.maListe.contains("film-101"))
+        m.noter(m.media(f), 1200, 6000)
+        let retour = m.completer(tv); XCTAssertNotEqual(retour, tv); XCTAssertEqual(retour["audio"], .texte("fr")); XCTAssertTrue(Echange.reprises(retour).contains { $0.cle == "vod:\(f.id)" })
+        let relu = try XCTUnwrap(Echange.lire(Echange.ecrire(retour))); XCTAssertEqual(m.completer(relu), relu, "Un échange sans nouveauté doit être stable")
+    }
     func testSiriEtChat() {
         let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }
         for (q, r) in [("tf1", "TF1"), ("TF 1", "TF1"), ("france2", "France 2"), ("bein sport 1", nil), ("bein sports 1", "beIN SPORTS 1"), ("l'equipe", "L'Équipe")] as [(String, String?)] { XCTAssertEqual(ChainesSiri.chercher(q, l).first?.nom, r, q) }
