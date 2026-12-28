@@ -195,7 +195,7 @@ private struct Une: View {
             Affiche(image: o.affiche, titre: o.titre, graine: o.graine, cote: 450, ratio: 2 / 3, titreVisible: false, couleur: Binding(get: { couleurs[o.id] ?? .carte }, set: { couleurs[o.id] = $0; if courante == o.id { teinte.couleur = $0 } }))
                 .aspectRatio(0.78, contentMode: .fit)
                 .overlay { // Presque opaque sous les boutons : beaucoup d'affiches portent déjà leur titre à cet endroit.
-                    LinearGradient(stops: [.init(color: .nuit.opacity(0), location: 0.38), .init(color: .nuit.opacity(0.6), location: 0.6), .init(color: .nuit.opacity(0.95), location: 0.74), .init(color: .nuit, location: 0.82)], startPoint: .top, endPoint: .bottom) }
+                    LinearGradient(stops: [.init(color: .nuit.opacity(0), location: 0.34), .init(color: .nuit.opacity(0.62), location: 0.55), .init(color: .nuit.opacity(0.95), location: 0.74), .init(color: .nuit, location: 0.82)], startPoint: .top, endPoint: .bottom) }
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.13), lineWidth: 1) }
         }.buttonStyle(Enfonce()).modifier(SourceZoom(id: "une/" + o.id, rayon: 22)).accessibilityLabel(o.titre).accessibilityIdentifier("une-" + o.id)
