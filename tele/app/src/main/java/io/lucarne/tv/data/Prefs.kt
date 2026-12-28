@@ -162,13 +162,29 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }).toString()
 
     /** Enregistre le compte, l'ajoute à la liste des profils et le rend actif. */
-    suspend fun saveAccount(a: Account) = ds.edit { p ->
+    // ---------- Mode démo ----------
+    private val beforeDemo get() = java.io.File(ctx.noBackupFilesDir, "avant-demo.json")
+    suspend fun inDemo() = Demo.isDemo(account.first())
+    /** La démo part d'une page blanche ; ce que l'utilisateur avait est mis de côté et lui revient ensuite. */
+    suspend fun enterDemo() {
+        if (!inDemo()) { beforeDemo.writeText(PrefsCodec.encode(exportValues())); importValues(exportValues().filterKeys { !PrefsCodec.isUserData(it) }) }
+        switchAccount(Demo.account)
+    }
+    private suspend fun leaveDemo() {
+        if (!inDemo()) return
+        PrefsCodec.decode(runCatching { beforeDemo.readText() }.getOrDefault(""))?.let { importValues(it) } ?: importValues(exportValues().filterKeys { !PrefsCodec.isUserData(it) })
+        beforeDemo.delete()
+    }
+
+    suspend fun saveAccount(a: Account) { leaveDemo(); storeAccount(a) }
+    private suspend fun storeAccount(a: Account) = ds.edit { p ->
         val list = parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key } + a
         p[K.ACCOUNTS] = encodeAccounts(list)
         p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
     }
 
-    suspend fun switchAccount(a: Account) = ds.edit { p ->
+    suspend fun switchAccount(a: Account) { if (!Demo.isDemo(a)) leaveDemo(); useAccount(a) }
+    private suspend fun useAccount(a: Account) = ds.edit { p ->
         p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
     }
 
@@ -196,7 +212,8 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         return n
     }
 
-    suspend fun clearActiveAccount() = ds.edit { p -> p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
+    suspend fun clearActiveAccount() { leaveDemo(); dropAccount() }
+    private suspend fun dropAccount() = ds.edit { p -> p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
 
     // ---------- Favoris ----------
     val favLive: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_LIVE].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }

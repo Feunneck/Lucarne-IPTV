@@ -133,6 +133,17 @@ class EcransTest {
         val rails = io.lucarne.tv.v2.AccueilData.rails(catalog, cont, fav, emptyList(), emptyList(), catalog.vodGroups.takeLast(8).map { "vod" to it.primary.id }, HomeRows.DEFAULT)
         shot("accueil", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(rails, io.lucarne.tv.v2.AccueilActions(), Modifier) } }
     }
+    /** La démo ne touche ni aux favoris ni aux reprises de l'utilisateur. */
+    @Test fun demoSansTrace() = runBlocking {
+        val p = repo().prefs; val fav = p.favVod.first(); org.junit.Assert.assertTrue(fav.isNotEmpty())
+        p.enterDemo(); org.junit.Assert.assertTrue(p.inDemo()); org.junit.Assert.assertTrue(p.favVod.first().isEmpty()); org.junit.Assert.assertTrue(p.accounts.first().isEmpty())
+        p.toggleFavVod(103); p.clearActiveAccount(); org.junit.Assert.assertEquals(fav, p.favVod.first()); org.junit.Assert.assertNull(p.account.first())
+    }
+    @Test fun enregistrements() {
+        val r = repo(); val cont = runBlocking { r.prefs.continueWatching.first() }
+        val recs = listOf("Le grand direct" to "Aurore 1", "Horizons lointains" to "Planète Bleue", "Le journal" to "Info Continu").mapIndexed { i, (t, c) -> io.lucarne.tv.data.Recording("$i", t, c, null, System.currentTimeMillis() - i * 86_400_000L, 5_400_000, 2_400_000_000, if (i == 0) 1_800_000 else 0) }
+        shot("enregistrements", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(io.lucarne.tv.v2.AccueilData.rails(catalog, cont, emptySet(), order = HomeRows.DEFAULT, recordings = recs).drop(1), io.lucarne.tv.v2.AccueilActions(), Modifier) } }
+    }
     @Test fun guide() = home("guide", TAB_LIVE, "guide:0:now")
     @Test fun films() = home("films", TAB_VOD, null)
     @Test fun series() = home("series", TAB_SERIES, null)

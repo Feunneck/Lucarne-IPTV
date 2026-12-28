@@ -593,6 +593,27 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
         enregistrer()
     }
+    /// Autre compte : ses numéros désignent d'autres titres. Les téléchargements de chaque compte attendent son retour, fichiers compris.
+    func changerCompte(de avant: String?, vers apres: String) {
+        arreter(); suspendu = false; refus = []
+        fond.getAllTasks { l in for t in l { t.cancel() } }
+        attendus = [:]; confiees = [:]; prefere = nil
+        let f = dossier.appending(path: "autres-comptes.json")
+        var autres = (try? Data(contentsOf: f)).flatMap { try? JSONDecoder().decode([String: [Telecharge]].self, from: $0) } ?? [:]
+        // Enregistrements du direct et films d'un ancien fournisseur : ils se lisent sans compte, ils restent.
+        let libres = { (x: Telecharge) in x.enregistrement == true || x.id.hasPrefix(Telecharge.ancien) }
+        if let avant { autres[avant] = liste.filter { !libres($0) }.map { var x = $0; if x.etat == .encours { x.etat = .attente }; return x } }
+        liste = (autres.removeValue(forKey: apres) ?? []) + liste.filter(libres)
+        if let d = try? JSONEncoder().encode(autres) { try? d.write(to: f, options: .atomic) }
+        enregistrer(); montrer()
+    }
+    /// Compte retiré : ses téléchargements partent avec lui.
+    func oublierCompte(_ id: String) {
+        let f = dossier.appending(path: "autres-comptes.json")
+        guard var autres = (try? Data(contentsOf: f)).flatMap({ try? JSONDecoder().decode([String: [Telecharge]].self, from: $0) }), let l = autres.removeValue(forKey: id) else { return }
+        for x in l { effacer(x); try? FileManager.default.removeItem(at: fichier(x)) }
+        if let d = try? JSONEncoder().encode(autres) { try? d.write(to: f, options: .atomic) }
+    }
     /// Déconnexion : on efface tout sauf les films déjà complets.
     func oublier() {
         arreter(); refus = []

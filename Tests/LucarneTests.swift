@@ -479,6 +479,19 @@ final class LucarneTests: XCTestCase {
         r.set([7], forKey: "favoris"); m.archiver("B"); m.ouvrirArchive("A")
         XCTAssertEqual(r.array(forKey: "favoris") as? [Int], [1, 2]); XCTAssertEqual(r.stringArray(forKey: "liste"), ["film-9"]); XCTAssertNil(r.dictionary(forKey: "archive.A")); XCTAssertNotNil(r.dictionary(forKey: "archive.B"))
     }
+    /// Les téléchargements d'un compte attendent son retour, sans se mêler à ceux de l'autre.
+    @MainActor func testTelechargementsParCompte() throws {
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        try Data("film".utf8).write(to: d.appending(path: "a.mp4")); try Data("direct".utf8).write(to: d.appending(path: "b.ts"))
+        var x = Telecharge(id: "film-1", titre: "A", sousTitre: "", image: nil, fichier: "a.mp4", octets: 4, total: 4, etat: .fini); x.ajout = .now
+        var y = Telecharge(id: "direct-1", titre: "Direct", sousTitre: "", image: nil, fichier: "b.ts", octets: 6, total: 6, etat: .fini); y.enregistrement = true
+        try JSONEncoder().encode([x, y]).write(to: d.appending(path: "liste.json"))
+        let t = Telechargements(dossier: d, configuration: .ephemeral); XCTAssertEqual(t.liste.count, 2)
+        t.changerCompte(de: "A", vers: "B"); XCTAssertEqual(t.liste.map(\.id), ["direct-1"]); XCTAssertTrue(FileManager.default.fileExists(atPath: d.appending(path: "a.mp4").path))
+        t.changerCompte(de: "B", vers: "A"); XCTAssertEqual(Set(t.liste.map(\.id)), ["film-1", "direct-1"])
+        t.changerCompte(de: "A", vers: "B"); t.oublierCompte("A"); XCTAssertFalse(FileManager.default.fileExists(atPath: d.appending(path: "a.mp4").path))
+        t.changerCompte(de: "B", vers: "A"); XCTAssertEqual(t.liste.map(\.id), ["direct-1"])
+    }
     @MainActor func testMiseAJour() {
         XCTAssertEqual(MiseAJour.nom(Data(#"{"nom":"2.2"}"#.utf8)), "2.2"); XCTAssertNil(MiseAJour.nom(Data("<html>".utf8))); XCTAssertNil(MiseAJour.nom(Data(#"{"nom":"tout de suite"}"#.utf8)))
         XCTAssertTrue(MiseAJour.plusRecente("2.10", que: "2.9")); XCTAssertFalse(MiseAJour.plusRecente("2.1", que: "2.1")); XCTAssertFalse(MiseAJour.plusRecente("2.0", que: "2.1"))

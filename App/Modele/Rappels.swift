@@ -10,6 +10,8 @@ final class Rappels {
     var refus = false
     private let centre = UNUserNotificationCenter.current()
 
+    /// Le compte en cours, illisible : un numéro de chaîne ne vaut que pour lui.
+    nonisolated static var compte: String? { UserDefaults.standard.stringArray(forKey: "empreinte")?.joined() }
     static func cle(_ p: Poste, _ d: Date) -> String { "rappel-\(p.groupe)-\(Int(d.timeIntervalSince1970))" }
     func existe(_ id: String) -> Bool { liste.contains { $0.id == id || $0.id == id + "-hebdo" } }
 
@@ -28,6 +30,7 @@ final class Rappels {
         var u: [String: Any] = [:]
         if let poste { u["poste"] = poste }
         if let match { u["match"] = match }
+        if let compte = Self.compte { u["compte"] = compte }
         c.userInfo = u
         let d = max(debut.addingTimeInterval(-120), .now.addingTimeInterval(5))
         // Une émission suit l'heure de Paris : un rappel hebdomadaire posé à l'étranger sonne juste une fois rentré.

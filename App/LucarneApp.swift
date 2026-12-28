@@ -21,7 +21,7 @@ final class Delegue: NSObject, UIApplicationDelegate, UNUserNotificationCenterDe
     func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler f: @escaping () -> Void) { Telechargements.finFond = f }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler fini: @escaping (UNNotificationPresentationOptions) -> Void) { fini([.banner, .sound]) }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler fini: @escaping () -> Void) {
-        let u = r.notification.request.content.userInfo, p = u["poste"] as? Int, m = u["match"] as? String
+        let u = r.notification.request.content.userInfo, ici = u["compte"] as? String == nil || u["compte"] as? String == Rappels.compte, p = ici ? u["poste"] as? Int : nil, m = u["match"] as? String
         MainActor.assumeIsolated { if p != nil || m != nil { if let f = Self.ouvrirRappel { f(p, m) } else { Self.enAttente = (p, m) } } }
         fini()
     }
@@ -59,7 +59,8 @@ struct LucarneApp: App {
         Enregistreur.nettoyer()
         magasin.fichierLocal = { telechargements.local($0) }
         magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
-        magasin.avantChangement = { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.archiver() }
+        magasin.avantChangement = { de, vers in lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; Lecteur.oublierFournisseur(); telechargements.changerCompte(de: de, vers: vers) }
+        magasin.compteRetire = { telechargements.oublierCompte($0) }
         magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
         telechargements.adresse = { magasin.adresse($0) }
         lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }

@@ -160,15 +160,19 @@ final class Magasin {
         } catch {}
     }
     func connecter(_ compte: Compte) async throws {
-        installer(compte, try await SourceXtream(compte: compte).infos())
+        let i = try await SourceXtream(compte: compte).infos(), ici = Profil(compte: compte).id, avant = reglages.stringArray(forKey: "empreinte")?.joined()
+        // Un compte déjà connu retrouve ses favoris ; ceux du compte quitté sont rangés avec lui.
+        let connu = !demo && ici != avant && reglages.dictionary(forKey: "archive." + ici) != nil
+        if connu { await ecriture?.value; basculer(de: avant, vers: ici) }
+        installer(compte, i, demander: !connu, connu: connu)
         await actualiser()
     }
     /// Le serveur a dit oui : à partir d'ici, plus rien ne peut échouer.
-    private func installer(_ compte: Compte, _ i: InfosCompte, demander: Bool = true) {
+    private func installer(_ compte: Compte, _ i: InfosCompte, demander: Bool = true, connu: Bool = false) {
         let avant = reglages.stringArray(forKey: "empreinte") ?? [], neuf = Self.empreinte(compte)
         // Même serveur ou même nom : un renouvellement. Les deux changent : un autre fournisseur, donc d'autres numéros.
         let autre = avant.count == 2 && avant[0] != neuf[0] && avant[1] != neuf[1]
-        if autre { autreFournisseur(); oublierEchanges() }
+        if autre, !connu { autreFournisseur(); oublierEchanges() }
         if autre, demander, ["favoris", "liste"].contains(where: { reglages.array(forKey: $0)?.isEmpty == false }) || (reglages.data(forKey: "reprises")?.count ?? 0) > 2 { nouveauFournisseur = true }
         reglages.set(neuf, forKey: "empreinte")
         Coffre.ranger(compte)
@@ -189,7 +193,15 @@ final class Magasin {
     private(set) var profils: [Profil] = Magasin.lireProfils()
     var profilActif: String? { (source as? SourceXtream).map { Profil(compte: $0.compte).id } }
     /// Arrête ce qui joue avant de changer de compte.
-    @ObservationIgnored var avantChangement: () -> Void = {}
+    @ObservationIgnored var avantChangement: (_ de: String?, _ vers: String) -> Void = { _, _ in }
+    @ObservationIgnored var compteRetire: (String) -> Void = { _ in }
+    private func basculer(de avant: String?, vers apres: String) {
+        avantChangement(avant, apres)
+        if let avant { archiver(avant) }
+        ouvrirArchive(apres); nouveauFournisseur = false
+    }
+    /// Pour les travaux qui attendent le réseau : le compte a-t-il changé entre-temps ?
+    var session: Int { abonnement }
     private static func lireProfils() -> [Profil] { Coffre.secret("profils").flatMap { try? JSONDecoder().decode([Profil].self, from: Data($0.utf8)) } ?? [] }
     private func rangerProfils() { Coffre.secret("profils", profils.isEmpty ? nil : (try? JSONEncoder().encode(profils)).map { String(decoding: $0, as: UTF8.self) }) }
     private func retenirProfil(_ c: Compte) {
@@ -199,21 +211,19 @@ final class Magasin {
     }
     /// Passe à un autre compte, déjà connu ou nouveau. Rien n'est touché tant que son serveur n'a pas répondu oui.
     func passer(_ c: Compte) async throws {
-        guard c != (source as? SourceXtream)?.compte else { return }
+        guard !demo, c != (source as? SourceXtream)?.compte else { return }
         let i = try await SourceXtream(compte: c).infos()
-        avantChangement()
         await ecriture?.value
         abonnement += 1; chargement = false; reste?.cancel(); reste = nil; partiel = false
-        if !demo, let avant = profilActif { archiver(avant) }
+        basculer(de: profilActif, vers: Profil(compte: c).id)
         Images.partage.vider()
-        manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil; demo = false
-        ouvrirArchive(Profil(compte: c).id); nouveauFournisseur = false
-        installer(c, i, demander: false)
+        manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil
+        installer(c, i, demander: false, connu: true)
         await actualiser()
     }
     func oublierProfil(_ p: Profil) {
         guard p.id != profilActif else { return }
-        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id)
+        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id); compteRetire(p.id)
     }
     func archiver(_ id: String) {
         var d: [String: Any] = [:]
@@ -887,8 +897,10 @@ final class Magasin {
     /// `de` : la télé reliée, qui a sa propre mémoire de l'échange ; vide pour l'échange à la main avec Aura TV.
     func recevoir(_ v: Echange.Valeurs, de: String = "") async -> String {
         await attendreTout()
+        let compte = abonnement
         // Rien d'attendu entre la lecture des favoris et leur écriture : un cœur touché pendant ce temps serait perdu.
         await completerSuites(de)
+        guard compte == abonnement else { return "" }
         let ici = partages, la = partages(v), entrees = Echange.reprises(v)
         // Un appareil entièrement vide vient d'être remis à neuf : il n'a rien « retiré ».
         let neuf = (la.isEmpty && entrees.isEmpty) || (ici.isEmpty && reprises.isEmpty)
@@ -912,7 +924,9 @@ final class Magasin {
                 // Finie là-bas plutôt que retirée : ce qui y a été vu est coché ici avant de sortir de la liste.
                 if let s = Self.numero(t).flatMap({ vitrine.serieParId[$0] }), t.hasPrefix("serie-") {
                     for w in s.versions where vus.contains(where: { $0.hasPrefix("ep:\(w.id):") }) {
-                        for x in (try? await details(.serie(s), w).episodes) ?? [] where vus.contains("ep:\(w.id):\(x.id)") && reprises[s.cleEpisode(x.saison, x.numero)]?.terminee != true {
+                        let l = (try? await details(.serie(s), w).episodes) ?? []
+                        guard compte == abonnement else { return "" }
+                        for x in l where vus.contains("ep:\(w.id):\(x.id)") && reprises[s.cleEpisode(x.saison, x.numero)]?.terminee != true {
                             let d = Double(x.duree ?? 2700)
                             reprises[s.cleEpisode(x.saison, x.numero)] = Reprise(serie: s.id, episode: x.leger, position: d, duree: d, date: p)
                         }
@@ -933,6 +947,7 @@ final class Magasin {
                 }
             } else if e.cle.hasPrefix("ep:"), p.count == 2, let s = vitrine.serieParId[p[0]], let version = s.versions.first(where: { $0.id == p[0] }),
                       let l = try? await details(.serie(s), version).episodes, let i = l.firstIndex(where: { $0.id == p[1] }) {
+                guard compte == abonnement else { return "" }
                 for x in l where vus.contains("ep:\(p[0]):\(x.id)") && reprises[s.cleEpisode(x.saison, x.numero)] == nil {
                     let d = Double(x.duree ?? 2700)
                     reprises[s.cleEpisode(x.saison, x.numero)] = Reprise(serie: s.id, episode: x.leger, position: d, duree: d, date: e.date.addingTimeInterval(-86400))

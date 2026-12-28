@@ -34,8 +34,10 @@ struct ConnexionView: View {
                         .frame(maxWidth: .infinity, minHeight: 52).background(Color.paille, in: RoundedRectangle(cornerRadius: 15, style: .continuous)).foregroundStyle(Color.nuit)
                 }
                 .disabled(compte == nil || enCours).opacity(compte == nil ? 0.45 : 1).accessibilityIdentifier("connexion")
-                Button { restaurer = true } label: { Label("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 48).surface(15) }.disabled(enCours).accessibilityIdentifier("restaurer")
-                Button("Découvrir avec des contenus de démonstration") { Task { await magasin.ouvrirDemo() } }.font(.callout).frame(minHeight: 44)
+                if ajout == nil {
+                    Button { restaurer = true } label: { Label("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 48).surface(15) }.disabled(enCours).accessibilityIdentifier("restaurer")
+                    Button("Découvrir avec des contenus de démonstration") { Task { await magasin.ouvrirDemo() } }.font(.callout).frame(minHeight: 44)
+                }
                 if let compte, compte.serveur.scheme != "https" {
                     Label("Adresse en http : tes identifiants circulent en clair sur le réseau. Si ton fournisseur propose une adresse https, préfère-la.", systemImage: "lock.open")
                         .font(.footnote).foregroundStyle(.secondary)

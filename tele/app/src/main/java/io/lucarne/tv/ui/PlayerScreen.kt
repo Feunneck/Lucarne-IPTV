@@ -549,7 +549,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
             when (ev) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
                     stoppedOnce = true
-                    if (isLive) { player.stop(); session?.stop(); tsActive = false } else { saveProgress(); player.pause() }
+                    if (isLive) { player.stop(); recordings?.finish(); session?.stop(); tsActive = false } else { saveProgress(); player.pause() }
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (stoppedOnce && isLive) restartTick++
                 else -> {}

@@ -75,6 +75,7 @@ class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
     fun list(): List<File> = dir.listFiles { f -> f.name.startsWith("prefs-") && f.name.endsWith(".json") }.orEmpty().sortedByDescending { it.name }
 
     suspend fun atStartup(): String? {
+        if (prefs.inDemo()) return null   // rien à garder d'une démo
         val current = prefs.exportValues()
         if (!PrefsCodec.hasUserData(current) || Prefs.wasCorrupted) {
             val b = list().firstOrNull { f -> PrefsCodec.decode(f.readText())?.let(PrefsCodec::hasUserData) == true }
@@ -92,6 +93,7 @@ class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
 
     /** Copie du jour (remplacée à chaque démarrage du même jour : elle reflète l'état le plus récent de la journée). */
     suspend fun saveNow() {
+        if (prefs.inDemo()) return
         val current = prefs.exportValues()
         if (!PrefsCodec.hasUserData(current)) return
         File(dir, "prefs-${day.format(Date())}.json").writeText(PrefsCodec.encode(current))

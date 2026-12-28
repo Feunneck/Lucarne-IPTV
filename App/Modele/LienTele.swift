@@ -96,12 +96,15 @@ final class LienTele {
             guard r.code == 200, let marque = r.marque, let v = Echange.lire(r.corps) else { return .muette }
             // Même serveur ou même nom : le même abonnement, ou un renouvellement. Sinon les numéros ne désignent plus les mêmes titres.
             guard let ici = m.marqueCompte(t.cle), let la = r.compte, zip(ici, la).contains(where: ==) else { attente[t.id] = "Cette télé n'utilise pas le même abonnement que l'iPhone : rien n'est échangé."; return .refusee }
+            let session = m.session
             _ = await m.recevoir(v, de: t.id)
+            // Le compte a changé pendant la fusion : ce qui suit ne concernerait plus la même personne.
+            guard m.session == session else { return .refusee }
             let retour = m.completer(v, de: t.id)
             // Rien de neuf pour elle : inutile de lui faire tout réécrire.
             if Echange.pareil(retour, v) { m.retenirEchange(t.id, retour); return .faite }
             let p = await Self.demander(e, "PUT", "/etat", ["X-Cle": t.cle, "If-Match": marque, "Content-Type": "application/json"], Echange.ecrire(retour))
-            if p.code == 200 { m.retenirEchange(t.id, retour); return .faite }
+            if p.code == 200 { guard m.session == session else { return .refusee }; m.retenirEchange(t.id, retour); return .faite }
             if p.code == 423 { attente[t.id] = "La télé est en pleine lecture : elle se mettra à jour ensuite."; return .refusee }
             guard p.code == 412 else { return .muette }
         }

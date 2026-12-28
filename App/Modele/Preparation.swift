@@ -19,10 +19,12 @@ final class Preparation {
             await m.attendreTout()
             guard m.connecte, !m.demo else { return }
             var voulus = Set<String>(), complet = true
+            let session = m.session
             for (s, r) in t.avance > 0 ? m.seriesEnCours(depuis: Self.jours, nombre: Self.series) : [] {
                 guard let vu = r.episode else { continue }
                 // Hors ligne ou serveur occupé : on ne sait pas, donc on n'efface rien pour cette raison.
-                guard let l = await m.episodes(s) else { complet = false; continue }
+                guard let l = await m.episodes(s) else { complet = false; if m.session != session { return }; continue }
+                guard m.session == session else { return }
                 for e in Self.suite(l, apres: vu, nombre: t.avance) {
                     let k = s.cleEpisode(e.saison, e.numero)
                     voulus.insert(k)
