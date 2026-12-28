@@ -1,0 +1,8 @@
+name: sonde
+on: { push: { branches: [sonde] } }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: sw_vers; ls -d /Applications/Xcode*; xcrun simctl list runtimes; xcrun simctl list devices available | grep "iPhone 1" | head -20
