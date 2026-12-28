@@ -57,12 +57,17 @@ enum Echange {
         for e in l.sorted(by: { $0.date > $1.date }) {
             let k = e.cle.hasPrefix("ep:") ? e.cle.split(separator: ":").prefix(2).joined(separator: ":") : e.cle
             guard o.count < 40, vus.insert(k).inserted else { continue }
-            o[e.cle] = ["p": Int64(e.position * 1000), "d": Int64(e.duree * 1000), "t": Int64(e.date.timeIntervalSince1970 * 1000), "n": e.titre, "i": e.image, "s": e.detail, "x": e.suivant] as [String: Any]
+            // Arrondi au plus près pour les durées ; vers le bas pour la date, sinon la copie paraîtrait plus récente que l'original.
+            o[e.cle] = ["p": Int64((e.position * 1000).rounded()), "d": Int64((e.duree * 1000).rounded()), "t": Int64((e.date.timeIntervalSince1970 * 1000 + 0.01).rounded(.down)), "n": e.titre, "i": e.image, "s": e.detail, "x": e.suivant] as [String: Any]
         }
-        return (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        return (try? JSONSerialization.data(withJSONObject: o, options: .sortedKeys)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
     }
     static func ensemble(_ v: Valeurs, _ k: String) -> Set<String> { if case .ensemble(let s)? = v[k] { s } else { [] } }
 
+    /// Rien à renvoyer : mêmes favoris, mêmes vus, mêmes reprises, quelle que soit la façon de les écrire.
+    static func pareil(_ a: Valeurs, _ b: Valeurs) -> Bool {
+        ["fav_live", "fav_vod", "fav_series", "watched"].allSatisfy { ensemble(a, $0) == ensemble(b, $0) } && texte(reprises(a)) == texte(reprises(b))
+    }
     /// Fusion à trois : ce qui a été retiré d'un côté depuis le dernier échange l'est aussi de l'autre.
     static func fusionner(ici: Set<String>, la: Set<String>, avant: Set<String>?) -> Set<String> {
         guard let avant else { return ici.union(la) }

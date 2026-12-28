@@ -417,7 +417,20 @@ final class LucarneTests: XCTestCase {
         _ = await m.recevoir(["fav_vod": .ensemble([])], de: "chambre"); XCTAssertTrue(m.maListe.contains("film-101"))
         m.noter(m.media(f), 1200, 6000)
         let retour = m.completer(tv); XCTAssertNotEqual(retour, tv); XCTAssertEqual(retour["audio"], .texte("fr")); XCTAssertTrue(Echange.reprises(retour).contains { $0.cle == "vod:\(f.id)" })
-        let relu = try XCTUnwrap(Echange.lire(Echange.ecrire(retour))); XCTAssertEqual(m.completer(relu), relu, "Un échange sans nouveauté doit être stable")
+        let relu = try XCTUnwrap(Echange.lire(Echange.ecrire(retour))); XCTAssertTrue(Echange.pareil(m.completer(relu), relu), "Un échange sans nouveauté doit être stable"); XCTAssertFalse(Echange.pareil(tv, retour))
+        // Retirée de « Reprendre » ici : elle ne revient pas de la télé, sauf si on l'y a relancée depuis.
+        m.retenirEchange("salon", relu)
+        for x in m.enCours { m.oublier(x) }
+        XCTAssertFalse(Echange.reprises(m.completer(relu, de: "salon")).contains { $0.cle == "vod:\(f.id)" })
+        _ = await m.recevoir(relu, de: "salon"); XCTAssertNil(m.reprise(film: f))
+        var e = Echange.reprises(relu); for i in e.indices { e[i].date += 60 }
+        var plus = relu; plus["continue"] = .texte(Echange.texte(e)); _ = await m.recevoir(plus, de: "salon"); XCTAssertNotNil(m.reprise(film: f))
+        // Retirée sur la télé : elle part d'ici. Une télé remise à neuf, elle, n'a rien retiré.
+        m.retenirEchange("salon", plus); var moins = plus; moins["continue"] = .texte("{}"); _ = await m.recevoir(moins, de: "salon"); XCTAssertNil(m.reprise(film: f))
+        m.noter(m.media(f), 1200, 6000); let liste = m.maListe; m.retenirEchange("salon", m.completer(moins))
+        _ = await m.recevoir([:], de: "salon"); XCTAssertEqual(m.maListe, liste); XCTAssertNotNil(m.reprise(film: f))
+        await m.repartirDeZero(); await m.attendreTout(); _ = await m.recevoir(tv, de: "salon"); XCTAssertTrue(m.maListe.contains("film-101"), "Repartir de zéro ne doit rien retirer à la télé")
+        XCTAssertEqual(Magasin.marques("Serveur.exemple", "Nom", "cle"), ["8147f0b7759791de", "74049fe7f39b4530"])
     }
     func testSiriEtChat() {
         let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }

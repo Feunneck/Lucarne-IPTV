@@ -128,7 +128,7 @@ struct LienTeleView: View {
                     ForEach(lien.reliees) { t in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(t.nom).fontWeight(.semibold)
-                            Text(t.dernier.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(Locale(identifier: "fr_FR"))) } ?? "Se mettra à jour dès que Lucarne sera ouvert sur la télé").font(.footnote).foregroundStyle(.secondary)
+                            Text(lien.attente[t.id] ?? t.dernier.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(Locale(identifier: "fr_FR"))) } ?? "Se mettra à jour dès que Lucarne sera ouvert sur la télé").font(.footnote).foregroundStyle(.secondary)
                         }
                     }.onDelete { i in i.map { lien.reliees[$0] }.forEach(lien.oublier) }
                 } header: { Text("Reliée") } footer: { Text("Tes reprises, tes favoris, ta liste et tes épisodes vus passent d'un appareil à l'autre tout seuls, quand Lucarne est ouvert sur les deux. Fais glisser vers la gauche pour ne plus la relier.") }.listRowBackground(Color.carte)
