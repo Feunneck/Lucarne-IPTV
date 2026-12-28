@@ -20,7 +20,7 @@ jobs:
           path: |
             Vendor
             paquets
-          key: lecteurs-vlc3.7.5-cast4.8.6
+          key: lecteurs-vlc3.7.5-cast4.8.6-${{ github.event.repository.name }}
       - name: Lecteur VLC officiel
         continue-on-error: true
         run: |
