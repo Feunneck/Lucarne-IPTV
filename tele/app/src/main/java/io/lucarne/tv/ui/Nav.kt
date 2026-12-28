@@ -23,6 +23,7 @@ object Routes {
     const val PLAYER_VOD = "play/vod/{id}"
     const val PLAYER_EP = "play/ep/{seriesId}/{epId}"
     const val PLAYER_TS = "play/ts/{id}/{start}/{duration}"
+    const val PLAYER_REC = "play/rec/{id}"
     const val PERSON = "person/{id}"
     const val SEE_ALL = "all/{code}"
     const val PLATFORM = "plat/{id}"
@@ -34,6 +35,7 @@ object Routes {
     fun playVod(id: Int) = "play/vod/$id"
     fun playEp(seriesId: Int, epId: Int) = "play/ep/$seriesId/$epId"
     fun playTs(id: Int, startSec: Long, durationMin: Int) = "play/ts/$id/$startSec/$durationMin"
+    fun playRec(id: String) = "play/rec/$id"
     fun person(id: Int) = "person/$id"
     fun seeAll(code: String) = "all/$code"
     fun platform(id: String) = "plat/$id"
@@ -112,6 +114,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
                 onLogout = { repo.reset(); nav.navigate(Routes.login()) { popUpTo(0) { inclusive = true } } },
                 onSeeAll = { nav.navigate(Routes.seeAll(it)) },
                 onOpenPlatform = { nav.navigate(Routes.platform(it)) },
+                onPlayRec = { nav.navigate(Routes.playRec(it)) },
             )
         }
         composable(Routes.VOD_DETAIL, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
@@ -145,6 +148,10 @@ fun AppNav(prefs: Prefs, repo: Repository) {
             arguments = listOf(navArgument("id") { type = NavType.IntType }, navArgument("cat") { type = NavType.StringType; defaultValue = "all" })
         ) {
             WithCatalog(repo) { PlayerScreen(repo, PlayerTarget.Live(it.arguments!!.getInt("id"), it.arguments!!.getString("cat") ?: "all"), onSwitch = { r -> nav.replaceTop(r) }) { nav.popBackStack() } }
+        }
+        composable(Routes.PLAYER_REC, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.lucarne.tv.LucarneApp
+            RecordingPlayer(app.recordings, it.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
         }
         composable(Routes.PLAYER_VOD, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
             WithCatalog(repo) { PlayerScreen(repo, PlayerTarget.Vod(it.arguments!!.getInt("id"))) { nav.popBackStack() } }

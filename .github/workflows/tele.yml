@@ -1,0 +1,27 @@
+name: Android TV
+on:
+  push:
+    branches: [main]
+    paths: ["tele/**", ".github/workflows/tele.yml"]
+  pull_request:
+    paths: ["tele/**"]
+  workflow_dispatch:
+concurrency: {group: "tele-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: {run: {working-directory: tele}}
+    steps:
+      # Outils épinglés par empreinte : une étiquette de version peut être déplacée, pas un commit.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: {persist-credentials: false}
+      - name: Essais et compilation
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testGoogletvDebugUnitTest :app:assembleGoogletvDebug
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with: {name: rapports, path: tele/app/build/reports, retention-days: 3}

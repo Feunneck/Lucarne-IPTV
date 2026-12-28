@@ -232,7 +232,7 @@ private fun Billboard(hero: () -> Item?, rails: List<Rail>, actions: AccueilActi
     }
     val h = if (base?.tint != null) base else shown
     // fond : celui de l'élément validé (même instantané que le titre) ; une chaîne en direct ou une tuile plateforme n'a pas de fond (le précédent reste)
-    val want = h?.backdrop ?: if (h != null && !h.id.startsWith("live:") && !h.id.startsWith("plat:")) h.image else null
+    val want = h?.backdrop ?: if (h != null && !h.id.startsWith("live:") && !h.id.startsWith("rec:") && !h.id.startsWith("plat:")) h.image else null
     var lastBg by remember { mutableStateOf<String?>(null) }
     val bgUrl = if (h?.id?.startsWith("plat:") == true) null else want ?: lastBg   // tuile plateforme : fond neutre, pas celui du film d'avant
     SideEffect { if (want != null) lastBg = want }   // match : pas d'enrichissement, la valeur du jour (score) prime
@@ -311,7 +311,7 @@ private fun AfficheCard(item: Item, shape: Shape, requester: FocusRequester, mod
             }
         }) {
         if (item.tint != null) MatchArt(item)
-        else if (item.image != null) io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop)
+        else if (item.image != null) io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("rec:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop)
         else if (item.sub != null) BasicText(item.sub, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, fontFamily = Outfit, fontWeight = FontWeight.Medium))
         item.rank?.let { BasicText("$it", Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 0.dp),

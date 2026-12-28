@@ -45,6 +45,7 @@ struct LucarneApp: App {
     @State private var pret = false
     @State private var preparation = Preparation()
     @State private var lien = LienTele()
+    @State private var maj = MiseAJour()
     @Environment(\.scenePhase) private var phase
 
     /// Branche les morceaux entre eux, puis ouvre l'appli. Hors de l'écran : le compilateur n'arrivait plus à tout lire d'un coup.
@@ -58,6 +59,7 @@ struct LucarneApp: App {
         Enregistreur.nettoyer()
         magasin.fichierLocal = { telechargements.local($0) }
         magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
+        magasin.avantChangement = { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.archiver() }
         magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
         telechargements.adresse = { magasin.adresse($0) }
         lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
@@ -127,6 +129,7 @@ struct LucarneApp: App {
         ChainesSiri.garder(magasin)
         lien.guetter(magasin)
         await magasin.actualiserSiBesoin()
+        if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Lucarne \(v) est disponible. Tu la trouveras en haut des réglages." }
         // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
         try? await Task.sleep(for: .seconds(40))
         if lecteur.media == nil { preparer() }
@@ -145,7 +148,7 @@ struct LucarneApp: App {
             Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
             Button("Tout garder", role: .cancel) {}
         } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien)
+        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(maj)
         .preferredColorScheme(.dark).tint(Color.paille)
         .environment(\.locale, Locale(identifier: "fr_FR"))
     }

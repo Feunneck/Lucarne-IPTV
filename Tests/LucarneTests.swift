@@ -469,6 +469,23 @@ final class LucarneTests: XCTestCase {
         XCTAssertEqual([p1.code, p2.code], [412, 200]); XCTAssertTrue(f.recu.first?.contains("X-Cle: k\r\n") == true); XCTAssertTrue(f.recu.last?.hasSuffix("aaa") == true)
         let mort = await LienTele.demander(.hostPort(host: "127.0.0.1", port: 9), "GET", "/etat"); XCTAssertEqual(mort.code, 0)
     }
+    /// Deux abonnements : chacun retrouve ses favoris et ses reprises, rien ne passe de l'un à l'autre.
+    @MainActor func testComptes() async throws {
+        let r = UserDefaults(suiteName: UUID().uuidString)!, m = Magasin(reglages: r)
+        let a = try XCTUnwrap(Compte(saisie: "http://a.exemple:80", utilisateur: "alice", motDePasse: "1")), b = try XCTUnwrap(Compte(saisie: "http://b.exemple:80", utilisateur: "bob", motDePasse: "2"))
+        XCTAssertEqual(Magasin.Profil(compte: a).nom, "a.exemple · al•••"); XCTAssertNotEqual(Magasin.Profil(compte: a).id, Magasin.Profil(compte: b).id)
+        r.set([1, 2], forKey: "favoris"); r.set(["film-9"], forKey: "liste"); r.set(["x"], forKey: "echangetele"); r.set("fr", forKey: "langue")
+        m.archiver("A"); m.ouvrirArchive("B"); XCTAssertNil(r.array(forKey: "favoris")); XCTAssertNil(r.array(forKey: "liste")); XCTAssertNil(r.array(forKey: "echangetele")); XCTAssertEqual(r.string(forKey: "langue"), "fr")
+        r.set([7], forKey: "favoris"); m.archiver("B"); m.ouvrirArchive("A")
+        XCTAssertEqual(r.array(forKey: "favoris") as? [Int], [1, 2]); XCTAssertEqual(r.stringArray(forKey: "liste"), ["film-9"]); XCTAssertNil(r.dictionary(forKey: "archive.A")); XCTAssertNotNil(r.dictionary(forKey: "archive.B"))
+    }
+    @MainActor func testMiseAJour() {
+        XCTAssertEqual(MiseAJour.nom(Data(#"{"nom":"2.2"}"#.utf8)), "2.2"); XCTAssertNil(MiseAJour.nom(Data("<html>".utf8))); XCTAssertNil(MiseAJour.nom(Data(#"{"nom":"tout de suite"}"#.utf8)))
+        XCTAssertTrue(MiseAJour.plusRecente("2.10", que: "2.9")); XCTAssertFalse(MiseAJour.plusRecente("2.1", que: "2.1")); XCTAssertFalse(MiseAJour.plusRecente("2.0", que: "2.1"))
+        let r = UserDefaults(suiteName: UUID().uuidString)!; r.set("9.0", forKey: "maj.nom")
+        let m = MiseAJour(reglages: r, ici: "2.1"); XCTAssertEqual(m.neuve, "9.0"); m.active = false; XCTAssertNil(m.neuve); XCTAssertNil(MiseAJour(reglages: r, ici: "2.1").neuve)
+        let f = Tmdb.fiche(["next_episode_to_air": ["season_number": 2, "episode_number": 7, "air_date": "2027-01-07"]], serie: true); XCTAssertEqual(f.prochain?.numero, 7); XCTAssertNil(Tmdb.fiche([:]).prochain)
+    }
     @MainActor func testSiriEtChat() {
         let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }
         for (q, r) in [("tf1", "TF1"), ("TF 1", "TF1"), ("france2", "France 2"), ("bein sport 1", nil), ("bein sports 1", "beIN SPORTS 1"), ("l'equipe", "L'Équipe")] as [(String, String?)] { XCTAssertEqual(ChainesSiri.chercher(q, l).first?.nom, r, q) }

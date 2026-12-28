@@ -22,6 +22,12 @@ struct FicheView: View {
     @State private var proches: [Oeuvre] = []
     @State private var toute = false
     @State private var rappelEntier = false
+    /// « S2 É7 le jeudi 7 janvier » : seulement s'il n'est pas déjà passé.
+    private var prochain: String? {
+        guard oeuvre.estSerie, let p = tmdb?.prochain, p.jour >= Calendar.current.startOfDay(for: .now) else { return nil }
+        let j = Calendar.current.isDateInToday(p.jour) ? "aujourd'hui" : Calendar.current.isDateInTomorrow(p.jour) ? "demain" : "le " + p.jour.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
+        return "S\(p.saison) É\(p.numero) \(j)"
+    }
     private var resume: String { if let t = tmdb?.resume, !t.isEmpty { t } else if !d.resume.isEmpty { d.resume } else if case .serie(let s) = oeuvre { s.resume } else { "" } }
 
     var body: some View {
@@ -106,11 +112,12 @@ struct FicheView: View {
                         if let a = d.annee ?? oeuvre.annee { Text(String(a)) }
                         if let t = d.duree { Text(t.dureeLisible) }
                         if oeuvre.estSerie, !d.saisons.isEmpty { Text(d.saisons.count == 1 ? "1 saison" : "\(d.saisons.count) saisons") }
-                        if let e = tmdb?.etat, oeuvre.estSerie { Text(e) }
+                        if let e = tmdb?.etat, oeuvre.estSerie, prochain == nil { Text(e) }
                         if let a = tmdb?.age { Etiquette(texte: a) }
                         if case .film(let f) = oeuvre, let q = f.qualite { Etiquette(texte: q) }
                     }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.85))
                     if !genre.isEmpty { Text(genre).font(.subheadline).foregroundStyle(.craie.opacity(0.65)).lineLimit(1) }
+                    if let prochain { Label(prochain, systemImage: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(.menthe) }
                 }.padding(.horizontal, 18)
             }
     }

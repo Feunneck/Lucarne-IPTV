@@ -11,7 +11,7 @@ class FreshEp(val seriesId: Int, val epId: Int, val label: String, val cover: St
 
 /**
  * Données de l'Accueil v2 : fonction pure catalogue + préférences -> rangées immuables (appelée hors du fil principal).
- * Identifiants d'items : « vod:ID », « series:ID », « ep:SÉRIE:ÉPISODE », « live:ID ».
+ * Identifiants d'items : « vod:ID », « series:ID », « ep:SÉRIE:ÉPISODE », « live:ID », « rec:ID ».
  * L'ordre et la visibilité suivent le réglage « Rangées de l'accueil » (HomeRows) ; « À venir » se place après « Nouveaux épisodes ».
  */
 object AccueilData {
@@ -23,6 +23,7 @@ object AccueilData {
         fresh: List<FreshEp> = emptyList(),
         trending: List<Pair<String, Int>> = emptyList(),             // ("vod" | "series", id du groupe)
         order: String? = null,
+        recordings: List<io.lucarne.tv.data.Recording> = emptyList(),
     ): List<Rail> {
         val byCode = HashMap<String, Rail>()
         val resume = cont.mapNotNull { e ->
@@ -57,6 +58,10 @@ object AccueilData {
         for ((code, label) in listOf("T" to "Tendances", "F" to "Films", "S" to "Séries")) byCode[code]?.let { r ->
             byCode[code] = r.copy(items = r.items + Item("all:$code", "Tout voir", "Voir les $label"))
         }
-        return HomeRows.parse(order).filter { it.shown }.mapNotNull { byCode[it.row.code] }
+        val out = HomeRows.parse(order).filter { it.shown }.mapNotNull { byCode[it.row.code] }.toMutableList()
+        // les enregistrements : juste après « Reprendre », seulement s'il y en a
+        if (recordings.isNotEmpty()) out.add(if (out.firstOrNull()?.id == "resume") 1 else 0, Rail("rec", "Enregistrements", Shape.WIDE, recordings.map { r ->
+            Item("rec:${r.id}", r.title, r.channel + " · " + io.lucarne.tv.ui.dateFr(r.start / 1000), r.icon, if (r.position > 15_000 && r.durationMs > 0) r.position.toFloat() / r.durationMs else null) }, play = true))
+        return out
     }
 }

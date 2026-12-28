@@ -87,6 +87,11 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
     if (sportKey) SportKeyDialog(onDone = { sportKey = false; sportKeySet = io.lucarne.tv.data.SportKey.get(ctx) != null; backupNote = it }) { sportKey = false }
     var tmdbKey by remember { mutableStateOf(false) }
     var tmdbCustom by remember { mutableStateOf(io.lucarne.tv.data.TmdbKey.custom(ctx)) }
+    var subsKey by remember { mutableStateOf(false) }
+    var subsSet by remember { mutableStateOf(io.lucarne.tv.data.SubsKey.get(ctx) != null) }
+    if (subsKey) SubsKeyDialog(onDone = { subsKey = false; subsSet = io.lucarne.tv.data.SubsKey.get(ctx) != null }) { subsKey = false }
+    val updates = remember { (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.updates }
+    val upState by (updates?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow<io.lucarne.tv.data.Updates.State>(io.lucarne.tv.data.Updates.State.None) }).collectAsState()
     if (tmdbKey) TmdbKeyDialog(repo, onDone = { tmdbKey = false; tmdbCustom = io.lucarne.tv.data.TmdbKey.custom(ctx); backupNote = it }) { tmdbKey = false }
     // Fire OS (Android 7) : écrire dans Téléchargements demande l'autorisation de stockage
     val storagePerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
@@ -283,6 +288,8 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Fiches des films et séries (TMDB)", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { ListRow("Clé TMDB : ${if (tmdbCustom) "personnelle" else if (io.lucarne.tv.BuildConfig.TMDB_API_KEY.isNotBlank()) "intégrée à l'appli" else "absente"}",
                 secondary = "Logos, images de fond, distribution, tendances. Facultatif : saisir une autre clé, la tester") { tmdbKey = true } }
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Sous-titres", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            item { ListRow("Clé OpenSubtitles : ${if (subsSet) "enregistrée" else "absente"}", secondary = "Pour chercher des sous-titres français pendant un film ou un épisode") { subsKey = true } }
             }
             if (cat == 5) {
             item { Spacer(Modifier.height(14.dp)); SetTitle("Avec ton iPhone", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
@@ -312,6 +319,19 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             if (cat == 6) {
             item { Spacer(Modifier.height(14.dp)); SetTitle("À propos", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { Info("Version", "Lucarne ${io.lucarne.tv.BuildConfig.VERSION_NAME} (${io.lucarne.tv.BuildConfig.VERSION_CODE})") }
+            updates?.let { u ->
+                item {
+                    var asked by remember { mutableStateOf(false) }
+                    when (val s = upState) {
+                        is io.lucarne.tv.data.Updates.State.Available -> ListRow("Installer Lucarne ${s.v.name}", secondary = s.v.notes.ifBlank { "Télécharge la nouvelle version, puis Android demande ton accord" }) { scope.launch { u.install(s.v) } }
+                        is io.lucarne.tv.data.Updates.State.Loading -> ListRow("Téléchargement de Lucarne ${s.v.name}…", secondary = "${s.percent} %") {}
+                        is io.lucarne.tv.data.Updates.State.Failed -> ListRow("Réessayer la mise à jour ${s.v.name}", secondary = s.why) { scope.launch { u.install(s.v) } }
+                        else -> ListRow("Chercher une mise à jour", secondary = if (asked) "Aucune nouvelle version trouvée" else "Sur la page GitHub du projet") { scope.launch { u.check(force = true); asked = true } }
+                    }
+                }
+                item { var on by remember { mutableStateOf(u.enabled) }
+                    ListRow("Prévenir des nouvelles versions : ${if (on) "oui" else "non"}", secondary = "Une demande par jour à GitHub, sans rien envoyer sur toi") { on = !on; u.enabled = on } }
+            }
             item { Info("Catalogue", repo.catalogUpdatedAt.takeIf { it > 0 }?.let { "mis à jour le ${dateFr(it / 1000)} à ${hhmm(it / 1000)}" } ?: "—") }
             item { Info("Contenu", "${fmtCount(catalog.liveGroups.size)} chaînes · ${fmtCount(catalog.vodGroups.size)} films · ${fmtCount(catalog.seriesGroups.size)} séries") }
             // mention demandée par TMDB à toute appli qui utilise ses données

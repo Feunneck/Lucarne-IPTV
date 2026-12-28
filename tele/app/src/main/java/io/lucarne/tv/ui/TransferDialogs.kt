@@ -203,3 +203,63 @@ fun PhonePairDialog(phone: io.lucarne.tv.data.PhoneLink, onClose: () -> Unit) {
         }
     }
 }
+
+/** Clé OpenSubtitles : gratuite, personnelle, gardée sur cet appareil seulement. */
+@Composable
+fun SubsKeyDialog(onDone: (String) -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val has = remember { io.lucarne.tv.data.SubsKey.get(ctx) != null }
+    var key by remember { mutableStateOf("") }
+    val start = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(80); runCatching { start.requestFocus() } }
+    Dialog(onDismissRequest = onClose) {
+        DialogBox {
+            Text("Sous-titres OpenSubtitles", fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold)
+            Text("Crée un compte gratuit sur opensubtitles.com, puis une clé (« API consumers »), et tape-la ici. Pendant un film ou un épisode : Options, « Chercher des sous-titres ».", fontSize = LucarneType.Caption, color = LucarneColors.Muted)
+            Spacer(Modifier.height(12.dp))
+            LucarneTextField(key, { key = it.trim() }, if (has) "Nouvelle clé (remplace l'ancienne)" else "Clé OpenSubtitles", password = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LucarneButton("Enregistrer", enabled = key.length >= 16, primary = true) { io.lucarne.tv.data.SubsKey.set(ctx, key); onDone("Clé OpenSubtitles enregistrée") }
+                if (has) LucarneButton("Effacer la clé") { io.lucarne.tv.data.SubsKey.set(ctx, null); onDone("Clé OpenSubtitles effacée") }
+                LucarneButton("Annuler", modifier = Modifier.focusRequester(start)) { onClose() }
+            }
+        }
+    }
+}
+
+/** Choix d'un fichier de sous-titres français pour le titre en cours. */
+@Composable
+fun SubtitlesDialog(title: String, year: Int?, tmdb: Int, episode: Pair<Int, Int>?, onPick: (java.io.File) -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val api = remember { io.lucarne.tv.data.OpenSubs(io.lucarne.tv.data.SubsKey.get(ctx).orEmpty()) }
+    var list by remember { mutableStateOf<List<io.lucarne.tv.data.OpenSubs.Choice>?>(null) }
+    var note by remember { mutableStateOf<String?>("Recherche…") }
+    var busy by remember { mutableStateOf(false) }
+    val close = remember { FocusRequester() }; val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(80); runCatching { close.requestFocus() }
+        try { val l = api.search(title, year, tmdb, episode, "fr"); list = l; note = if (l.isEmpty()) "Aucun sous-titre français trouvé." else null; if (l.isNotEmpty()) { delay(60); runCatching { first.requestFocus() } } }
+        catch (e: io.lucarne.tv.data.OpenSubs.Failure) { note = e.message }
+    }
+    Dialog(onDismissRequest = onClose) {
+        DialogBox {
+            Text("Sous-titres français", fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold)
+            Text(title + (episode?.let { " · S${it.first} E${it.second}" } ?: ""), fontSize = LucarneType.Caption, color = LucarneColors.Muted, maxLines = 1)
+            Spacer(Modifier.height(12.dp))
+            note?.let { Text(it, fontSize = LucarneType.Label, color = LucarneColors.Muted) }
+            list?.take(30)?.let { l -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(l.size) { i -> val c = l[i]
+                    ListRow(c.name, secondary = listOfNotNull("${fmtCount(c.downloads)} téléchargements", "sourds et malentendants".takeIf { c.hearing }, "traduction automatique".takeIf { c.machine }).joinToString(" · "),
+                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) {
+                        if (!busy) { busy = true; note = "Téléchargement…"; scope.launch {
+                            try { val t = api.download(c); val f = java.io.File(ctx.cacheDir, "sous-titres-${c.id}.srt"); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.cacheDir.listFiles { x -> x.name.startsWith("sous-titres-") }?.forEach { it.delete() }; f.writeText(t) }; onPick(f) }
+                            catch (e: io.lucarne.tv.data.OpenSubs.Failure) { note = e.message; busy = false } } }
+                    } }
+            } }
+            Spacer(Modifier.height(16.dp))
+            LucarneButton("Fermer", modifier = Modifier.focusRequester(close)) { onClose() }
+        }
+    }
+}

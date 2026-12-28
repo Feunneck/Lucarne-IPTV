@@ -35,3 +35,6 @@ fun msToClock(ms: Long): String {
 
 /** « 6.813 » → « 6,8 » ; « 7 » → « 7,0 ». */
 fun fmtRating(r: String): String = r.replace(',', '.').toDoubleOrNull()?.let { String.format(Locale.FRANCE, "%.1f", it) } ?: r
+
+/** « 850 Mo », « 2,4 Go ». */
+fun fmtSize(bytes: Long): String = if (bytes < 1_000_000_000) "${maxOf(1, bytes / 1_000_000)} Mo" else String.format(java.util.Locale.FRANCE, "%.1f Go", bytes / 1e9)

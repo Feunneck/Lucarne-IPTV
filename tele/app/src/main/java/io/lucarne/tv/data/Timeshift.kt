@@ -178,6 +178,8 @@ class LiveSession(private val dir: File, private val maxBytes: Long, private val
      *  (connexions fantômes, à chaque zapping, sur des abonnements souvent limités à une connexion). */
     private class Rec { @Volatile var stopped = false; @Volatile var call: okhttp3.Call? = null }
     @Volatile private var rec: Rec? = null
+    /** Reçoit une copie de tout ce qui arrive (enregistrement en cours). */
+    @Volatile var tap: ((ByteArray, Int) -> Unit)? = null
     /** Lecteur propriétaire, pour le registre des flux ([StreamWatch]). */
     var owner: StreamWatch.Owner? = null
     private val http = Http.shared.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(9, TimeUnit.SECONDS)
@@ -228,6 +230,7 @@ class LiveSession(private val dir: File, private val maxBytes: Long, private val
                             if (!r.stopped && !buf.closed) { failed = "Écriture impossible sur l'appareil"; r.stopped = true }
                             throw e
                         }
+                        tap?.let { t -> runCatching { t(chunk, n) } }
                         failures = 0
                         window.addLast(longArrayOf(now, n.toLong()))
                         while (window.isNotEmpty() && now - window.first()[0] > 10_000) window.removeFirst()

@@ -15,6 +15,9 @@ class LucarneApp : Application(), ImageLoaderFactory {
         private set
     lateinit var repo: Repository
         private set
+    /** Émissions enregistrées, et enregistrement en cours. */
+    val recordings by lazy { io.lucarne.tv.data.Recordings(this).also { r -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { r.refresh() } } }
+    val updates by lazy { io.lucarne.tv.data.Updates(this, BuildConfig.VERSION_CODE) }
     /** Échange automatique avec l'iPhone, sur le Wi-Fi (voir PhoneLink). */
     val phone by lazy { io.lucarne.tv.data.PhoneLink(this, prefs) }
     /** Tâches de fond de l'appli (synchro après la lecture…), qui survivent à un écran. */
@@ -63,6 +66,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .okHttpClient { io.lucarne.tv.data.Http.shared }   // le mode démo y dessine ses affiches
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (prefs.lightDevice) 0.08 else if (Runtime.getRuntime().maxMemory() >= 400L shl 20) 0.3 else 0.15).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes((if (prefs.lightDevice) 150L else 400L) * 1024 * 1024).build() }
         .allowRgb565(prefs.lightDevice)

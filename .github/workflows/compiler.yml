@@ -84,6 +84,7 @@ jobs:
           mkdir -p sortie/captures && cp /tmp/captures/* sortie/captures/ 2>/dev/null || true
           for f in sortie/captures/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null; done
           for t in compilation tests; do [ -f sortie/$t.txt ] && { grep -nE "error:|warning: .*\.swift|\*\* |Test Case.*(passed|failed)|Executed " sortie/$t.txt | sort -u -t: -k2 | tail -80 > sortie/$t-resume.txt; tail -c 60000 sortie/$t.txt > x && mv x sortie/$t.txt; }; done
+          printf '{"nom":"%s"}' "$(sed -nE 's/.*MARKETING_VERSION: "([^"]+)".*/\1/p' project.yml | head -1)" > sortie/version.json
           echo "appli:${{ steps.appli.outcome }} tests:${{ steps.tests.outcome }} ${{ github.sha }} build ${{ github.run_number }}" > sortie/etat.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

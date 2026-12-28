@@ -87,9 +87,9 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 .setEnableDecoderFallback(true))
             // Replay : une adresse muette doit vite laisser la place à la suivante (5 s pour se connecter, 1 seule nouvelle tentative).
             // Avant : 3 nouvelles tentatives de 8 s par adresse, un vieux replay pouvait mettre ~1 min à démarrer (« ça charge puis plus rien »).
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultHttpDataSource.Factory().setUserAgent(XtreamClient.USER_AGENT).setAllowCrossProtocolRedirects(true)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, DefaultHttpDataSource.Factory().setUserAgent(XtreamClient.USER_AGENT).setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(if (target is PlayerTarget.Timeshift) 5_000 else 8_000)
-                .setTransferListener(io.lucarne.tv.data.StreamWatch.listener(flowOwner)))
+                .setTransferListener(io.lucarne.tv.data.StreamWatch.listener(flowOwner))))
                 .setLoadErrorHandlingPolicy(androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(if (target is PlayerTarget.Timeshift) 1 else 3)))
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
                 .setBufferDurationsMs(15_000, if (repo.prefs.lightDevice) 30_000 else 50_000, if (target is PlayerTarget.Live) 800 else 1_500, if (target is PlayerTarget.Live) 2_500 else 3_000)
@@ -130,13 +130,21 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     val livePause by repo.prefs.livePause.collectAsState(initial = true)
     val liveAutoPref by repo.prefs.liveAutoQuality.collectAsState(initial = true)
     val session = remember {
-        if (!isLive) null else {
+        if (!isLive || client.demo) null else {
             val dir = java.io.File(ctx.cacheDir, "direct")
             val free = runCatching { ctx.cacheDir.usableSpace }.getOrDefault(0L)
             val max = minOf(if (repo.prefs.lightDevice) 700L shl 20 else 2560L shl 20, free * 4 / 10)
             if (max < 150L shl 20) null else LiveSession(dir, max, XtreamClient.USER_AGENT)
         }
     }
+    // ---------- Enregistrement ----------
+    val recordings = remember { (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings }
+    val recNow by (recordings?.live ?: remember { kotlinx.coroutines.flow.MutableStateFlow<io.lucarne.tv.data.Recordings.Live?>(null) }).collectAsState()
+    DisposableEffect(session) {
+        session?.tap = recordings?.let { r -> { b, n -> r.write(b, n) } }
+        onDispose { session?.tap = null; if (recordings?.finish() == true) android.widget.Toast.makeText(ctx, "Enregistrement gardé : il est sur l'accueil.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(recNow) { if (recNow == null) { delay(300); recordings?.note?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); recordings.note = null } } }
     var restartTick by remember { mutableIntStateOf(0) }
     /** La 1re image est-elle affichée ? Avant : couche d'attente (PreRoll). Une chaîne radio n'en a pas : « en lecture » suffit. */
     var firstFrame by remember { mutableStateOf(false) }
@@ -205,6 +213,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     var frozeAt by remember { mutableLongStateOf(0L) }
     var contigStartAbs by remember { mutableLongStateOf(0L) } // début de la lecture continue en cours (limite de la mémoire arrière)
     var tracks by remember { mutableStateOf<Tracks>(Tracks.EMPTY) }
+    var subAuto by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var subtitle by remember { mutableStateOf("") }
     var poster by remember { mutableStateOf<String?>(null) }
@@ -240,6 +249,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     var upNextEarly by remember { mutableStateOf(false) }   // carte montrée avant la fin (30 s), pas celle de la fin du fichier
     var upNextDismissed by remember { mutableIntStateOf(-1) }    // « Rester ici » sur cet épisode : on ne le repropose plus
 
+    var subsOpen by remember { mutableStateOf(false) }
     // ---------- Overlays ----------
     var overlayTick by remember { mutableIntStateOf(0) }
     var overlayVisible by remember { mutableStateOf(true) }
@@ -265,10 +275,25 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         else -> null
     }
 
+    /** Sous-titres cherchés sur OpenSubtitles pour ce titre : (clé de reprise, fichier SRT). */
+    var subFile by remember { mutableStateOf<Pair<String, java.io.File>?>(null) }
+    var lastUrl by remember { mutableStateOf("") }
     fun play(url: String, startMs: Long = 0L) {
-        error = null; buffering = true
-        player.setMediaItem(MediaItem.fromUri(url), if (startMs > 0) startMs else C.TIME_UNSET)
+        error = null; buffering = true; lastUrl = url
+        val sub = subFile?.takeIf { it.first == resumeKey() }?.second
+        val item = if (sub == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(sub))
+            .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("OpenSubtitles").setId(SUB_ID).build())).build()
+        player.setMediaItem(item, if (startMs > 0) startMs else C.TIME_UNSET)
         player.prepare(); player.play()
+    }
+
+    // le fichier trouvé est choisi dès que le lecteur le connaît
+    LaunchedEffect(tracks, subFile) {
+        if (subFile?.first != resumeKey()) return@LaunchedEffect
+        for (g in tracks.groups) if (g.type == C.TRACK_TYPE_TEXT) for (i in 0 until g.length) if (g.getTrackFormat(i).id?.endsWith(SUB_ID) == true && subAuto) {
+            subAuto = false
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+        }
     }
 
     fun playBuffer(offset: Long, start: Boolean = true) {
@@ -377,6 +402,8 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 triedTsFallback = useTs
                 title = channel.name
                 val sess = session
+                // autre chaîne : ce qui était enregistré est gardé, rien de la nouvelle ne s'y ajoute (une autre qualité de la même chaîne, si)
+                recordings?.live?.value?.let { if (it.key != (catalog.liveGroupById[liveId]?.key ?: "#$liveId")) recordings.finish() }
                 if (livePause && sess != null) {
                     // une seule connexion : la chaîne s'écrit sur l'appareil, le lecteur la lit de là
                     buffering = true
@@ -927,6 +954,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     }
     LaunchedEffect(abrNote) { if (abrNote != null) { delay(6_000); abrNote = null } }
     fun switchLevel(to: Int, why: String) {
+        if (recNow != null) return   // une qualité stable dans le fichier
         val ch = levels.getOrNull(to) ?: return
         abrNote = "Qualité ${catalog.liveLabel(ch).substringBefore(" · ").ifBlank { "auto" }} · $why"
         liveId = ch.id
@@ -1313,6 +1341,19 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                     if (isLive && tsActive && liveDelay >= 10_000) {
                         item { ListRow("●  Revenir au direct", secondary = "−" + msToClock(liveDelay), modifier = if (topTaken) Modifier else Modifier.focusRequester(panelFocus)) { goLive(); closePanels() } }
                     }
+                    if (isLive && tsActive && recordings != null) item {
+                        val r = recNow
+                        if (r != null) ListRow("■  Arrêter l'enregistrement", secondary = "Depuis ${hhmm(r.start / 1000)}" + if (r.until > 0) " · s'arrête à ${hhmm(r.until / 1000)}" else "") { closePanels(); recordings.finish(); android.widget.Toast.makeText(ctx, "Enregistrement gardé : il est sur l'accueil.", android.widget.Toast.LENGTH_LONG).show() }
+                        else ListRow("●  Enregistrer", secondary = "Tant que cette chaîne reste à l'écran") {
+                            closePanels()
+                            val g = catalog.liveGroupById[liveId]; val nowMs = System.currentTimeMillis()
+                            fun go(until: Long) { recordings.start(nowProg?.title ?: g?.title ?: title, g?.title ?: title, g?.icon ?: channel?.icon, g?.key ?: "#$liveId", until)?.let { m -> android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_LONG).show() }; overlayTick++ }
+                            menu(MenuSpec("Enregistrer", nowProg?.title ?: g?.title, listOfNotNull(
+                                nowProg?.let { p -> MenuAction("Jusqu'à la fin de l'émission", "Vers ${hhmm(p.stop)}, plus 5 minutes") { go(p.stop * 1000 + 5 * 60_000) } },
+                                MenuAction("Pendant 30 minutes") { go(nowMs + 30 * 60_000L) }, MenuAction("Pendant 1 heure") { go(nowMs + 60 * 60_000L) }, MenuAction("Pendant 2 heures") { go(nowMs + 120 * 60_000L) },
+                                MenuAction("Jusqu'à ce que j'arrête") { go(0) }), back = rootFocus))
+                        }
+                    }
                     // la suite de la chaîne : rappel en un geste (une fois, tous les jours, chaque semaine)
                     epg.nextEntry()?.takeIf { isLive }?.let { nx ->
                         item {
@@ -1383,6 +1424,11 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                             closePanels()
                         }
                     }
+                    if (target is PlayerTarget.Vod || target is PlayerTarget.Episode) item {
+                        ListRow("Chercher des sous-titres", secondary = if (io.lucarne.tv.data.SubsKey.get(ctx) == null) "Avec une clé OpenSubtitles gratuite : Réglages, Contenus" else "Sur OpenSubtitles, en français") {
+                            closePanels(); if (io.lucarne.tv.data.SubsKey.get(ctx) == null) tsNote = "Ajoute d'abord ta clé OpenSubtitles : Réglages, Contenus." else { player.pause(); subsOpen = true }
+                        }
+                    }
                     items(text) { o ->
                         ListRow(o.label, selected = o.group?.isTrackSelected(o.index) == true) {
                             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -1393,6 +1439,18 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                     }
                 }
             }
+        }
+
+        if (subsOpen) {
+            val ep = episodes.firstOrNull { it.id == epId }
+            val ids = if (target is PlayerTarget.Episode) catalog.seriesGroupById[serId]?.variants?.map { it.tmdb } else catalog.vodGroupById[vodId]?.variants?.map { it.tmdb }
+            SubtitlesDialog(stripYear(title), Regex("\\((\\d{4})\\)\\s*$").find(title)?.groupValues?.get(1)?.toIntOrNull(), ids?.firstOrNull { it > 0 } ?: 0, ep?.takeIf { target is PlayerTarget.Episode }?.let { it.season to it.number },
+                onPick = { f -> subsOpen = false; resumeKey()?.let { k -> subFile = k to f; subAuto = true; play(lastUrl, player.currentPosition) }; runCatching { rootFocus.requestFocus() } },
+                onClose = { subsOpen = false; player.play(); runCatching { rootFocus.requestFocus() } })
+        }
+        recNow?.takeIf { overlayVisible && !optionsVisible && !listVisible }?.let {
+            Text("● Enregistrement", fontSize = LucarneType.Caption, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart).padding(28.dp)
+                .background(LucarneColors.Live, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp))
         }
 
         // Replay : « Émission terminée ? » à l'heure de fin annoncée — discret, sans pause ; sans rien toucher, la lecture continue
@@ -1738,6 +1796,7 @@ internal fun friendlyPlaybackError(code: String): String {
     }
     return "$msg\n($c)"
 }
+private const val SUB_ID = "lucarne-srt"
 private const val ZAP_START_BYTES = 32 * 1024
 /** Heure (ms depuis 1970) → « 18:31:05 », pour le journal du replay. */
 private fun hhmmss(ms: Long): String = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.FRANCE).format(java.util.Date(ms))

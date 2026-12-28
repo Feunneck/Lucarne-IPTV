@@ -6,5 +6,6 @@
     <include domain="database" path="." />
     <exclude domain="sharedpref" path="sport.xml" />
     <exclude domain="sharedpref" path="tmdb.xml" />
+    <exclude domain="sharedpref" path="opensubtitles.xml" />
     <exclude domain="sharedpref" path="iphone.xml" />
 </full-backup-content>

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ConnexionView: View {
+    /// Ouvert depuis les réglages, pour un compte de plus.
+    var ajout: (() -> Void)?
     @Environment(Magasin.self) private var magasin
     @State private var serveur = ""
     @State private var utilisateur = ""
@@ -54,7 +56,7 @@ struct ConnexionView: View {
         guard let compte, !enCours else { return }
         champ = nil; enCours = true; erreur = nil
         Task {
-            do { try await magasin.connecter(compte) } catch { erreur = error.localizedDescription }
+            do { if let ajout { try await magasin.passer(compte); ajout() } else { try await magasin.connecter(compte) } } catch { erreur = error.localizedDescription }
             enCours = false
         }
     }

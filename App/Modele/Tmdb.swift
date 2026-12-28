@@ -7,7 +7,9 @@ import FoundationNetworking
 /// Lucarne utilise l'API TMDB sans être approuvée ni certifiée par TMDB.
 struct Tmdb: Sendable {
     struct Personne: Hashable, Sendable, Identifiable { let id: Int; let nom: String; let role: String; let photo: String? }
-    struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String?; var proches: [Ref] = [] }
+    struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String?; var proches: [Ref] = []; var prochain: Prochain? }
+    /// L'épisode annoncé, avec son jour de diffusion d'origine.
+    struct Prochain: Hashable, Sendable { let saison: Int; let numero: Int; let jour: Date }
     struct Ref: Hashable, Sendable { let serie: Bool; let id: Int }
     let cle: String
 
@@ -20,6 +22,11 @@ struct Tmdb: Sendable {
             return vus.insert(r).inserted ? r : nil
         }
     }
+    /// « 2027-01-07 » : ce jour-là chez nous, quel que soit le fuseau.
+    private static func jour(_ t: String) -> Date? {
+        let p = t.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+    }
     static func fiche(_ json: Any, serie: Bool = false) -> Fiche {
         let o = json as? [String: Any] ?? [:]
         var f = Fiche()
@@ -31,6 +38,7 @@ struct Tmdb: Sendable {
         f.fond = image(o["backdrop_path"], "w1280"); f.resume = o["overview"] as? String ?? ""
         if (o["vote_count"] as? Int ?? 0) >= 20 { f.note = o["vote_average"] as? Double }
         f.etat = ["Returning Series": "En cours", "In Production": "En cours", "Ended": "Terminée", "Canceled": "Annulée"][o["status"] as? String ?? ""]
+        if let p = o["next_episode_to_air"] as? [String: Any], let s = p["season_number"] as? Int, let n = p["episode_number"] as? Int, let j = (p["air_date"] as? String).flatMap({ jour($0) }) { f.prochain = Prochain(saison: s, numero: n, jour: j) }
         let gens = (o["aggregate_credits"] as? [String: Any] ?? o["credits"] as? [String: Any])?["cast"] as? [[String: Any]] ?? []
         f.distribution = gens.prefix(15).compactMap { p in
             guard let id = p["id"] as? Int, let n = p["name"] as? String else { return nil }

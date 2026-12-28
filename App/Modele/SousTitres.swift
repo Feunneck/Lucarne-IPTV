@@ -79,7 +79,7 @@ struct SousTitres: Sendable {
     private static let session = URLSession(configuration: .ephemeral)
     private func demander(_ u: URL, corps: [String: Any]? = nil) async throws -> Any {
         var r = URLRequest(url: u); r.timeoutInterval = 15
-        r.setValue(cle, forHTTPHeaderField: "Api-Key"); r.setValue("Aura v0.5", forHTTPHeaderField: "User-Agent"); r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue(cle, forHTTPHeaderField: "Api-Key"); r.setValue("Lucarne v2", forHTTPHeaderField: "User-Agent"); r.setValue("application/json", forHTTPHeaderField: "Accept")
         if let corps { r.httpMethod = "POST"; r.httpBody = try? JSONSerialization.data(withJSONObject: corps); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         guard let (d, h) = try? await Self.session.data(for: r) else { throw Erreur.reseau }
         let code = (h as? HTTPURLResponse)?.statusCode ?? 0, json = try? JSONSerialization.jsonObject(with: d)

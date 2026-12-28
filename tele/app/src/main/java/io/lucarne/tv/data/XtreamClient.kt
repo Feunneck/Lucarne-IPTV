@@ -27,10 +27,11 @@ class XtreamClient(private val account: Account) {
 
     // ---------- URLs de lecture ----------
 
-    fun liveUrl(id: Int): String = "${account.base}/live/${account.user}/${account.pass}/$id.m3u8"
-    fun liveUrlTs(id: Int): String = "${account.base}/live/${account.user}/${account.pass}/$id.ts"
-    fun vodUrl(id: Int, ext: String): String = "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
-    fun seriesUrl(episodeId: Int, ext: String): String = "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
+    val demo = Demo.isDemo(account)
+    fun liveUrl(id: Int): String = if (demo) Demo.LIVE[id / 10 % 2] else "${account.base}/live/${account.user}/${account.pass}/$id.m3u8"
+    fun liveUrlTs(id: Int): String = if (demo) liveUrl(id) else "${account.base}/live/${account.user}/${account.pass}/$id.ts"
+    fun vodUrl(id: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
+    fun seriesUrl(episodeId: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
 
     /** Replay (catch-up) : début au format yyyy-MM-dd:HH-mm, durée en minutes. */
     fun timeshiftUrl(streamId: Int, startEpochSec: Long, durationMin: Int, ext: String = "m3u8"): String {

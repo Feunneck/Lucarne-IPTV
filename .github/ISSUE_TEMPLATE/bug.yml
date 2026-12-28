@@ -1,0 +1,18 @@
+name: Bug
+description: Quelque chose ne marche pas
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Avant d'envoyer : retire l'adresse de ton serveur, ton identifiant et ton mot de passe des captures et des textes. Cette page est publique."
+  - type: dropdown
+    attributes: {label: Appli, options: [iPhone, Android TV, "Le lien entre les deux"]}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Version de Lucarne, description: "En bas des réglages sur iPhone, dans Aide sur la télé", placeholder: "2.1"}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Appareil et système, placeholder: "iPhone 16, iOS 26.2"}
+  - type: textarea
+    attributes: {label: Ce qui se passe, description: "Ce que tu as fait, ce que tu attendais, ce que tu as vu"}
+    validations: {required: true}

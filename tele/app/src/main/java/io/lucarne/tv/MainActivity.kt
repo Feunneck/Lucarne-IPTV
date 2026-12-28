@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         io.lucarne.tv.data.ReminderBus.appInFront = true
         val app = application as LucarneApp
         app.phone.start()
+        app.scope.launch { app.updates.check()?.let { v -> android.widget.Toast.makeText(app, "Lucarne ${v.name} est disponible : Réglages, Aide.", android.widget.Toast.LENGTH_LONG).show() } }
         // films, séries, chaînes : mise à jour silencieuse à chaque retour, puis toutes les 5 min tant que l'appli reste affichée
         // (une TV reste des heures au premier plan) ; la vérification légère ne télécharge rien si rien n'a changé
         catalogLoop?.cancel()

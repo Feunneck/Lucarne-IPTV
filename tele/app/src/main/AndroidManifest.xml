@@ -13,6 +13,9 @@
     <!-- Liste « À suivre » d'Android TV (Reprendre sur l'accueil de la SHIELD / le launcher / Projectivy) -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
+    <!-- Mises à jour depuis la page GitHub : Android demande toujours l'accord -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -56,6 +59,8 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <receiver android:name=".data.UpdateReceiver" android:exported="false" />
 
         <!-- Rangée « Reprendre / dernière chaîne » lue par le launcher -->
         <provider

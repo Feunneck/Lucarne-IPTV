@@ -74,6 +74,7 @@ fun HomeScreen(
     onOpenPerson: (Int) -> Unit = {},
     onSeeAll: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
+    onPlayRec: (String) -> Unit = {},
     initialTab: Int = 0,
     previewQuery: String = "",
 ) {
@@ -192,7 +193,7 @@ fun HomeScreen(
                         Box(Modifier.fillMaxSize().shownIf(active).padding(if (bleed(t)) PaddingValues(0.dp) else if (fullBleed(t)) PaddingValues(start = RailW) else pad)) {
                         CompositionLocalProvider(LocalBackNav provides navOf(t), LocalTabActive provides active, LocalRailInset provides (if (bleed(t)) RailW else 0.dp)) {
                         tabStates.SaveableStateProvider(t) { when (t) {
-                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform)
+                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform, onPlayRec)
                     1 -> LiveScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     2 -> GuideScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     3 -> VodScreen(repo, s.catalog, onOpenVod, onPlayVod)

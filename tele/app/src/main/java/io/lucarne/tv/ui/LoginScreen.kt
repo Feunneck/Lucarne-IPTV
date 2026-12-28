@@ -60,6 +60,7 @@ fun LoginScreen(prefs: Prefs, repo: Repository, addMode: Boolean = false, onCanc
                         busy = false
                     }
                 }
+                if (!addMode) LucarneButton("Essayer la démo", enabled = !busy) { busy = true; scope.launch { prefs.saveAccount(io.lucarne.tv.data.Demo.account); onDone() } }
                 if (addMode) LucarneButton("Annuler") { onCancel() }
             }
             if (error != null) {

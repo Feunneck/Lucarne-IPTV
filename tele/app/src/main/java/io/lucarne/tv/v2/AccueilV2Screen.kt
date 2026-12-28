@@ -39,7 +39,10 @@ fun AccueilV2Screen(
     onPlayVod: (Int) -> Unit, onPlayEp: (Int, Int) -> Unit,
     onSeeAll: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
+    onPlayRec: (String) -> Unit = {},
 ) {
+    val recordings = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings
+    val recs by (recordings?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     val scope = rememberCoroutineScope()
     val cont by repo.prefs.continueWatching.collectAsState(initial = emptyList())
     val favLive by repo.prefs.favLive.collectAsState(initial = emptySet())
@@ -101,8 +104,8 @@ fun AccueilV2Screen(
         }
     }
 
-    val baseRails by produceState(emptyList<Rail>(), catalog, cont, favLive, upcoming, fresh, trending, rowsOrder) {
-        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder) }
+    val baseRails by produceState(emptyList<Rail>(), catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs) {
+        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs) }
     }
     val resumeBg = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(baseRails) {
@@ -137,9 +140,9 @@ fun AccueilV2Screen(
     }
     val actions = remember(repo, catalog, cont, menuHost) {
         AccueilActions(
-            open = { item -> val (k, id, _) = parse(item); when (k) { "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onOpenVod(id); "series", "ep" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
+            open = { item -> val (k, id, _) = parse(item); when (k) { "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onOpenVod(id); "series", "ep" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
             play = { item -> val (k, id, ep) = parse(item)
-                when (k) { "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onPlayVod(id); "ep" -> if (ep != null) onPlayEp(id, ep) else onOpenSeries(id); "series" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
+                when (k) { "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onPlayVod(id); "ep" -> if (ep != null) onPlayEp(id, ep) else onOpenSeries(id); "series" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
             fav = { item -> val (k, id, _) = parse(item)
                 scope.launch { when (k) { "vod" -> repo.prefs.toggleFavVod(id); "series", "ep" -> repo.prefs.toggleFavSeries(id); "live" -> repo.prefs.toggleFavLive(id) } } },
             enrich = { item ->
@@ -156,6 +159,8 @@ fun AccueilV2Screen(
                 val (k, id, ep) = parse(item)
                 val play = { if (k == "vod") onPlayVod(id) else if (k == "ep" && ep != null) onPlayEp(id, ep) else if (k == "live") onPlayLive(id, CAT_FAV) else Unit }
                 val spec: MenuSpec? = when {
+                    k == "rec" -> item.id.removePrefix("rec:").let { rid -> MenuSpec(item.title, item.sub, listOf(MenuAction("Lire") { onPlayRec(rid) },
+                        MenuAction("Supprimer cet enregistrement", recs.firstOrNull { it.id == rid }?.let { "Libère ${io.lucarne.tv.ui.fmtSize(it.bytes)}" }) { scope.launch(Dispatchers.IO) { recordings?.delete(rid) } }), back) }
                     rail == "resume" -> MenuSpec(item.title, item.sub, listOfNotNull(
                         MenuAction(if (item.badge == "Suivant") "Lancer l'épisode" else "Reprendre") { play() },
                         if (k == "vod" && item.badge != "Suivant") MenuAction("Revoir depuis le début") { scope.launch { repo.prefs.removeContinue(item.id); onPlayVod(id) } } else null,

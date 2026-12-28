@@ -118,6 +118,7 @@ final class Magasin {
         if ProcessInfo.processInfo.arguments.contains("-demo") { await ouvrirDemo(); return }
         guard let compte = Coffre.lire() else { return }
         if reglages.stringArray(forKey: "empreinte") == nil { reglages.set(Self.empreinte(compte), forKey: "empreinte") }
+        profils = Self.lireProfils(); if profils.isEmpty { retenirProfil(compte) }
         if reglages.bool(forKey: "fournisseurADire") { nouveauFournisseur = true }
         await ouvrirCache(SourceXtream(compte: compte))
     }
@@ -171,10 +172,61 @@ final class Magasin {
         if autre, demander, ["favoris", "liste"].contains(where: { reglages.array(forKey: $0)?.isEmpty == false }) || (reglages.data(forKey: "reprises")?.count ?? 0) > 2 { nouveauFournisseur = true }
         reglages.set(neuf, forKey: "empreinte")
         Coffre.ranger(compte)
+        retenirProfil(compte)
         effacerCache()
         infos = i
         brancher(SourceXtream(compte: compte), demo: false)
     }
+    // MARK: plusieurs comptes
+
+    /// Un abonnement gardé dans le trousseau. Chacun a ses favoris, sa liste, ses reprises et ses catégories.
+    struct Profil: Codable, Hashable, Identifiable, Sendable {
+        var compte: Compte
+        var id: String { Magasin.empreinte(compte).joined() }
+        /// « exemple.fr · dupo••• » : une capture des réglages ne donne pas l'identifiant.
+        var nom: String { (compte.serveur.host ?? "") + " · " + compte.utilisateur.prefix(min(4, max(0, compte.utilisateur.count - 3))) + "•••" }
+    }
+    private(set) var profils: [Profil] = Magasin.lireProfils()
+    var profilActif: String? { (source as? SourceXtream).map { Profil(compte: $0.compte).id } }
+    /// Arrête ce qui joue avant de changer de compte.
+    @ObservationIgnored var avantChangement: () -> Void = {}
+    private static func lireProfils() -> [Profil] { Coffre.secret("profils").flatMap { try? JSONDecoder().decode([Profil].self, from: Data($0.utf8)) } ?? [] }
+    private func rangerProfils() { Coffre.secret("profils", profils.isEmpty ? nil : (try? JSONEncoder().encode(profils)).map { String(decoding: $0, as: UTF8.self) }) }
+    private func retenirProfil(_ c: Compte) {
+        // Même serveur et même nom : le mot de passe a changé.
+        if let i = profils.firstIndex(where: { $0.id == Profil(compte: c).id }) { guard profils[i].compte != c else { return }; profils[i].compte = c } else { profils.append(Profil(compte: c)) }
+        rangerProfils()
+    }
+    /// Passe à un autre compte, déjà connu ou nouveau. Rien n'est touché tant que son serveur n'a pas répondu oui.
+    func passer(_ c: Compte) async throws {
+        guard c != (source as? SourceXtream)?.compte else { return }
+        let i = try await SourceXtream(compte: c).infos()
+        avantChangement()
+        await ecriture?.value
+        abonnement += 1; chargement = false; reste?.cancel(); reste = nil; partiel = false
+        if !demo, let avant = profilActif { archiver(avant) }
+        Images.partage.vider()
+        manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil; demo = false
+        ouvrirArchive(Profil(compte: c).id); nouveauFournisseur = false
+        installer(c, i, demander: false)
+        await actualiser()
+    }
+    func oublierProfil(_ p: Profil) {
+        guard p.id != profilActif else { return }
+        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id)
+    }
+    func archiver(_ id: String) {
+        var d: [String: Any] = [:]
+        for k in Self.clesCompte { if let v = reglages.object(forKey: k) { d[k] = v } }
+        if let r = d["reprises"] as? Data { let x = Self.sansImages(r); if !x.isEmpty { d["reprises"] = x } }
+        reglages.set(d, forKey: "archive." + id)
+    }
+    func ouvrirArchive(_ id: String) {
+        let d = reglages.dictionary(forKey: "archive." + id) ?? [:]
+        for k in Self.clesCompte { if let v = d[k] { reglages.set(v, forKey: k) } else { reglages.removeObject(forKey: k) } }
+        reglages.removeObject(forKey: "archive." + id); oublierEchanges()
+    }
+
     /// Rien de lisible : seulement de quoi reconnaître un changement.
     static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
     /// Gardé jusqu'à la réponse, même si l'appli est fermée entre-temps.
@@ -217,6 +269,7 @@ final class Magasin {
     func ouvrirDemo() async { brancher(SourceDemo(), demo: true); await actualiser() }
     func deconnecter() {
         if !demo {
+            if let c = (source as? SourceXtream)?.compte { profils.removeAll { $0.compte == c }; rangerProfils() }
             // L'historique est conservé, sans les vignettes qui portent l'adresse du serveur.
             let k = cle("reprises"), avant = ecriture
             nonisolated(unsafe) let u = reglages

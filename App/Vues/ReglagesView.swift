@@ -4,6 +4,10 @@ import SwiftUI
 struct ReglagesView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Rappels.self) private var rappels
+    @Environment(MiseAJour.self) private var maj
+    @State private var passage: String?
+    @State private var ajouter = false
+    @State private var erreurCompte: String?
     @State private var confirmer = false
     @State private var cle = ""
     @State private var cleSousTitres = ""
@@ -16,7 +20,11 @@ struct ReglagesView: View {
 
     var body: some View {
         @Bindable var magasin = magasin
+        @Bindable var maj = maj
         Form {
+            if let v = maj.neuve {
+                Section { Link(destination: MiseAJour.page) { Label("Lucarne \(v) est disponible", systemImage: "arrow.down.app.fill") } } footer: { Text("Ouvre la page du projet : télécharge la nouvelle version et installe-la par-dessus, tout est gardé.") }.listRowBackground(Color.carte)
+            }
             if let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 15 * 86400 {
                 Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte)
             }
@@ -81,6 +89,16 @@ struct ReglagesView: View {
                 if let u = sauvegarde { ShareLink(item: u) { Text("Enregistrer la sauvegarde simple") } } else { Button("Sauvegarde simple, sans identifiants") { sauvegarde = magasin.exporter() } }
                 Button("Restaurer une sauvegarde") { importer = true }
             } header: { Text("Sauvegarde") } footer: { Text("La complète contient le serveur, tes identifiants, tes clés, tes favoris, tes reprises et tes réglages. La simple n'a ni identifiants ni clés. Les téléchargements et l'affichage des catégories adultes n'y sont pas.") }.listRowBackground(Color.carte)
+            if !magasin.demo {
+                Section {
+                    ForEach(magasin.profils) { p in
+                        Button { changer(p) } label: { HStack { Text(p.nom).foregroundStyle(.craie); Spacer(); if passage == p.id { ProgressView() } else if p.id == magasin.profilActif { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }
+                            .disabled(passage != nil).deleteDisabled(p.id == magasin.profilActif)
+                    }.onDelete { i in for p in i.map({ magasin.profils[$0] }) { magasin.oublierProfil(p) } }
+                    Button("Ajouter un compte") { ajouter = true }.disabled(passage != nil)
+                    if let erreurCompte { Text(erreurCompte).font(.footnote).foregroundStyle(.alerte) }
+                } header: { Text("Comptes") } footer: { Text("Chaque compte garde ses favoris, sa liste et ses reprises. Touche un compte pour y passer, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
+            }
             Section("Abonnement et informations") {
                 NavigationLink(value: Etape.service) { Titre("État du service", "waveform.path.ecg") }
                 LabeledContent { Text(magasin.serveurAffiche) } label: { Titre("Serveur", "server.rack") }
@@ -92,15 +110,22 @@ struct ReglagesView: View {
                 Button { Task { await magasin.actualiser() } } label: { HStack { Titre("Actualiser le catalogue", "arrow.clockwise"); Spacer(); if magasin.chargement { ProgressView() } } }.disabled(magasin.chargement)
             }.listRowBackground(Color.carte)
             Section {
+                Toggle("Prévenir des nouvelles versions", isOn: $maj.active)
                 Button(magasin.demo ? "Quitter la démonstration" : "Se déconnecter", role: .destructive) { confirmer = true }
             } footer: { Text("Lucarne ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).interrupteurs().barrePleine("Réglages")
         .task { await rappels.actualiser() }
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
+        .sheet(isPresented: $ajouter) { ConnexionView(ajout: { ajouter = false }).overlay(alignment: .topTrailing) { Button("Fermer") { ajouter = false }.padding(20) } }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
             Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
         } message: { if !magasin.demo { Text("Tes identifiants seront effacés de cet iPhone. Tes favoris et ta liste sont conservés.") } }
+    }
+    private func changer(_ p: Magasin.Profil) {
+        guard p.id != magasin.profilActif else { return }
+        passage = p.id; erreurCompte = nil
+        Task { do { try await magasin.passer(p.compte) } catch { erreurCompte = error.localizedDescription }; passage = nil }
     }
     private func deverrouiller() {
         let c = LAContext()

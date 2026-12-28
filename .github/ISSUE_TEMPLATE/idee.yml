@@ -1,0 +1,7 @@
+name: Idée
+description: Une fonction qui manque
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: {label: "Ce que tu voudrais faire", description: "Raconte la situation plutôt que la solution"}
+    validations: {required: true}
