@@ -160,11 +160,12 @@ final class Magasin {
         } catch {}
     }
     func connecter(_ compte: Compte) async throws {
-        let i = try await SourceXtream(compte: compte).infos(), ici = Profil(compte: compte).id, avant = reglages.stringArray(forKey: "empreinte")?.joined()
+        let i = try await SourceXtream(compte: compte).infos(), ici = Self.empreinte(compte), avant = reglages.stringArray(forKey: "empreinte")
         // Un compte déjà connu retrouve ses favoris ; ceux du compte quitté sont rangés avec lui.
-        let connu = !demo && ici != avant && reglages.dictionary(forKey: "archive." + ici) != nil
-        if connu { await ecriture?.value; basculer(de: avant, vers: ici) }
+        let connu = !demo && ici != avant && reglages.dictionary(forKey: "archive." + ici.joined()) != nil
+        if connu { await basculer(vers: ici) }
         installer(compte, i, demander: !connu, connu: connu)
+        if connu { compteOuvert() }
         await actualiser()
     }
     /// Le serveur a dit oui : à partir d'ici, plus rien ne peut échouer.
@@ -192,13 +193,26 @@ final class Magasin {
     }
     private(set) var profils: [Profil] = Magasin.lireProfils()
     var profilActif: String? { (source as? SourceXtream).map { Profil(compte: $0.compte).id } }
-    /// Arrête ce qui joue avant de changer de compte.
-    @ObservationIgnored var avantChangement: (_ de: String?, _ vers: String) -> Void = { _, _ in }
-    @ObservationIgnored var compteRetire: (String) -> Void = { _ in }
-    private func basculer(de avant: String?, vers apres: String) {
-        avantChangement(avant, apres)
-        if let avant { archiver(avant) }
-        ouvrirArchive(apres); nouveauFournisseur = false
+    @ObservationIgnored var arreterLecture: () -> Void = {}
+    /// Les téléchargements vont avec le serveur : deux comptes du même fournisseur ont les mêmes numéros, donc les mêmes fichiers.
+    @ObservationIgnored var changerServeur: (_ de: String?, _ vers: String) -> Void = { _, _ in }
+    @ObservationIgnored var serveurRetire: (String) -> Void = { _ in }
+    @ObservationIgnored var compteOuvert: () -> Void = {}
+    /// Une télé qui s'arrête annonce sa position avec retard : elle ne doit pas tomber dans le nouveau compte.
+    @ObservationIgnored private var gel = Date.distantPast
+    /// Range ce qui appartient au compte en place, puis ouvre ce qui était rangé pour l'autre. La lecture s'arrête d'abord : sa position part avec son compte.
+    private func basculer(vers apres: [String]) async {
+        arreterLecture(); await ecriture?.value
+        gel = .now + 4
+        abonnement += 1; chargement = false; reste?.cancel(); reste = nil; partiel = false
+        let avant = reglages.stringArray(forKey: "empreinte"), memes = avant.map { zip($0, apres).contains(where: ==) } ?? false
+        if !memes { changerServeur(avant?.first, apres[0]) }
+        if let avant { archiver(avant.joined()) }
+        // Même serveur ou même nom, jamais vu : un renouvellement. Il part avec tout ce que l'ancien avait.
+        if memes, reglages.dictionary(forKey: "archive." + apres.joined()) == nil { oublierEchanges() } else { ouvrirArchive(apres.joined()) }
+        nouveauFournisseur = false
+        Images.partage.vider()
+        reprises = [:]; manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil
     }
     /// Pour les travaux qui attendent le réseau : le compte a-t-il changé entre-temps ?
     var session: Int { abonnement }
@@ -213,17 +227,16 @@ final class Magasin {
     func passer(_ c: Compte) async throws {
         guard !demo, c != (source as? SourceXtream)?.compte else { return }
         let i = try await SourceXtream(compte: c).infos()
-        await ecriture?.value
-        abonnement += 1; chargement = false; reste?.cancel(); reste = nil; partiel = false
-        basculer(de: profilActif, vers: Profil(compte: c).id)
-        Images.partage.vider()
-        manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil
+        await basculer(vers: Self.empreinte(c))
         installer(c, i, demander: false, connu: true)
+        compteOuvert()
         await actualiser()
     }
     func oublierProfil(_ p: Profil) {
         guard p.id != profilActif else { return }
-        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id); compteRetire(p.id)
+        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id)
+        let h = Self.empreinte(p.compte)[0]
+        if !profils.contains(where: { Self.empreinte($0.compte)[0] == h }) { serveurRetire(h) }
     }
     func archiver(_ id: String) {
         var d: [String: Any] = [:]
@@ -238,7 +251,7 @@ final class Magasin {
     }
 
     /// Rien de lisible : seulement de quoi reconnaître un changement.
-    static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
+    nonisolated static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
     /// Gardé jusqu'à la réponse, même si l'appli est fermée entre-temps.
     var nouveauFournisseur = false { didSet { reglages.set(nouveauFournisseur, forKey: "fournisseurADire") } }
     @ObservationIgnored var autreFournisseur: () -> Void = {}
@@ -740,13 +753,13 @@ final class Magasin {
         if !sansCompte, let compte, compte != (source as? SourceXtream)?.compte {
             do { neuf = (compte, try await SourceXtream(compte: compte).infos()) } catch { return .serveur(error.localizedDescription) }
         }
-        if neuf != nil, connecte { deconnecter() }
-        await ecriture?.value
+        // Le compte en place garde ce qui est à lui : il reste dans la liste des comptes.
+        if let neuf { if demo { deconnecter() }; await basculer(vers: Self.empreinte(neuf.0)) } else { await ecriture?.value }
         // Un autre abonnement a d'autres numéros : rien de l'ancien ne doit rester mêlé au nouveau.
         if neuf != nil { for k in Self.clesCompte { reglages.removeObject(forKey: k) } }
         for (k, v) in d["cles"] as? [String: String] ?? [:] where Self.services.contains(k) { Coffre.secret(k, v) }
         appliquer(d)
-        if let (c, i) = neuf { installer(c, i, demander: false) } else { relire() }
+        if let (c, i) = neuf { installer(c, i, demander: false, connu: true); compteOuvert() } else { relire() }
         return .bon
     }
 
@@ -760,7 +773,7 @@ final class Magasin {
     func noter(_ m: Media, _ position: Double, _ duree: Double) {
         // Moins d'une demi-minute : c'était un coup d'œil, pas une vraie lecture.
         // Une lecture qui s'arrête après la déconnexion écraserait l'historique conservé.
-        guard connecte, !m.id.hasPrefix(Telecharge.ancien), m.retientPosition, duree > 60, position > 30 || reprises[m.id] != nil else { return }
+        guard connecte, gel < .now, !m.id.hasPrefix(Telecharge.ancien), m.retientPosition, duree > 60, position > 30 || reprises[m.id] != nil else { return }
         var r = Reprise(position: position, duree: duree, date: .now)
         switch m.contexte {
         case .film(let f, _): r.film = f.id

@@ -479,6 +479,11 @@ final class LucarneTests: XCTestCase {
         r.set([7], forKey: "favoris"); m.archiver("B"); m.ouvrirArchive("A")
         XCTAssertEqual(r.array(forKey: "favoris") as? [Int], [1, 2]); XCTAssertEqual(r.stringArray(forKey: "liste"), ["film-9"]); XCTAssertNil(r.dictionary(forKey: "archive.A")); XCTAssertNotNil(r.dictionary(forKey: "archive.B"))
     }
+    /// Même serveur : les mêmes numéros. Un compte neuf y part avec ce que l'ancien avait ; ailleurs, d'une page blanche.
+    func testMemeServeur() throws {
+        let a = Magasin.empreinte(try XCTUnwrap(Compte(saisie: "http://a.exemple", utilisateur: "alice", motDePasse: "1"))), b = Magasin.empreinte(try XCTUnwrap(Compte(saisie: "http://A.exemple:8080", utilisateur: "bob", motDePasse: "2"))), c = Magasin.empreinte(try XCTUnwrap(Compte(saisie: "http://c.exemple", utilisateur: "bob2", motDePasse: "2")))
+        XCTAssertTrue(zip(a, b).contains(where: ==)); XCTAssertFalse(zip(a, c).contains(where: ==))
+    }
     /// Les téléchargements d'un compte attendent son retour, sans se mêler à ceux de l'autre.
     @MainActor func testTelechargementsParCompte() throws {
         let d = URL.temporaryDirectory.appending(path: UUID().uuidString); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)

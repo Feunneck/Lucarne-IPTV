@@ -593,7 +593,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
         enregistrer()
     }
-    /// Autre compte : ses numéros désignent d'autres titres. Les téléchargements de chaque compte attendent son retour, fichiers compris.
+    /// Autre serveur : ses numéros désignent d'autres titres. Les téléchargements de chacun attendent son retour, fichiers compris.
     func changerCompte(de avant: String?, vers apres: String) {
         arreter(); suspendu = false; refus = []
         fond.getAllTasks { l in for t in l { t.cancel() } }

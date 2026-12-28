@@ -59,8 +59,10 @@ struct LucarneApp: App {
         Enregistreur.nettoyer()
         magasin.fichierLocal = { telechargements.local($0) }
         magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
-        magasin.avantChangement = { de, vers in lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; Lecteur.oublierFournisseur(); telechargements.changerCompte(de: de, vers: vers) }
-        magasin.compteRetire = { telechargements.oublierCompte($0) }
+        magasin.arreterLecture = { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() } }
+        magasin.changerServeur = { Lecteur.oublierFournisseur(); telechargements.changerCompte(de: $0, vers: $1) }
+        magasin.serveurRetire = { telechargements.oublierCompte($0) }
+        magasin.compteOuvert = { telechargements.relancer() }
         magasin.autreFournisseur = { telechargements.archiver(); Lecteur.oublierFournisseur() }
         telechargements.adresse = { magasin.adresse($0) }
         lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }

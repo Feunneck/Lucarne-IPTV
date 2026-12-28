@@ -1,6 +1,6 @@
 import Foundation
 
-struct Compte: Codable, Equatable {
+struct Compte: Codable, Hashable {
     var serveur: URL
     var utilisateur: String
     var motDePasse: String
