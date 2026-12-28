@@ -37,7 +37,7 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(app.buttons["revenir"].exists, "Le différé ne démarre pas"); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled)
         reveiller(app, "revenir"); app.buttons["revenir"].tap(); sleep(8); XCTAssertFalse(app.buttons["revenir"].exists)
         reveiller(app, "Plein écran"); app.buttons["Plein écran"].tap(); sleep(2); photo("06-chaine-large")
-        reveiller(app, "liste-chaines"); app.buttons["liste-chaines"].tap(); sleep(2); photo("37-liste-rapide")
+        for _ in 0..<3 where !app.buttons["Fermer la liste"].exists { reveiller(app, "liste-chaines"); app.buttons["liste-chaines"].tap(); sleep(2) }; photo("37-liste-rapide")
         app.buttons["Fermer la liste"].tap(); sleep(1)
         // Fermer réduit : la vidéo continue au-dessus des onglets, d'un onglet à l'autre.
         app.buttons["fermer"].tap(); XCTAssertTrue(app.buttons["mini-pause"].waitForExistence(timeout: 8)); sleep(3); photo("38-mini")

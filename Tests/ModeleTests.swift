@@ -249,7 +249,7 @@ final class ModeleTests: XCTestCase {
             XCTAssertEqual(b.0, attendu); XCTAssertFalse(b.1)
         }
         // Un & mal écrit au milieu : le reste de la grille est gardé.
-        XCTAssertEqual(try lire("<tv>" + p("un") + p("Tom & Jerry") + p("trois") + "</tv>", .utf8, 60).0.last, "trois")
+        XCTAssertEqual(try lire("<tv>" + p("un") + p("Tom & Jerry") + p("trois") + "</tv>", .utf8, 60).0.filter { !$0.hasPrefix("Tom") }, ["un", "trois"])
         // Coupée au début, elle ne remplace pas un guide plus complet.
         let g = GuideLocal(dossier: d), t = Date.now
         func date(_ h: Double) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMddHHmmss"; return f.string(from: t.addingTimeInterval(h * 3600)) + " +0000" }

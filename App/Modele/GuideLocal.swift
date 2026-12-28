@@ -112,7 +112,7 @@ final class GuideLocal: @unchecked Sendable {
 final class Xmltv: NSObject, XMLParserDelegate {
     private let canaux: Set<String>, de: Int, a: Int
     private let garder: (String, Int, Int, String, String) -> Void
-    private var canal = "", debut = 0, fin = 0, titre = "", resume = "", dans = 0
+    private var canal = "", debut = 0, fin = 0, titre = "", resume = "", dans = 0, finis = 0
     init(canaux: Set<String>, de: Int, a: Int, garder: @escaping (String, Int, Int, String, String) -> Void) { self.canaux = canaux; self.de = de; self.a = a; self.garder = garder }
 
     /// Lit par morceaux, coupés entre deux programmes : la mémoire est rendue à chaque morceau, et un passage abîmé ne fait perdre que le sien.
@@ -137,10 +137,19 @@ final class Xmltv: NSObject, XMLParserDelegate {
                 var bloc = Data(reste[..<r.upperBound]); reste = Data(reste[r.upperBound...])
                 if !encore || reste.count < 4096 { entiere = reste.range(of: finTv) != nil }
                 guard let i = bloc.range(of: Data("<programme".utf8)) else { return }
-                bloc = (entete ?? Data()) + debutTv + bloc[i.lowerBound...] + finTv
-                let p = XMLParser(data: bloc)
-                p.delegate = self; canal = ""; dans = 0
-                _ = p.parse()
+                bloc = Data(bloc[i.lowerBound...]); finis = 0
+                func analyser(_ d: Data) -> Bool {
+                    let p = XMLParser(data: (entete ?? Data()) + debutTv + d + finTv)
+                    p.delegate = self; canal = ""; dans = 0
+                    return p.parse()
+                }
+                guard !analyser(bloc) else { return }
+                // Un « & » mal écrit arrête l'analyse : on reprend un par un les programmes qui restent.
+                var debut = bloc.startIndex, passes = finis
+                while let r = bloc.range(of: coupe, in: debut..<bloc.endIndex) {
+                    let un = Data(bloc[debut..<r.upperBound]); debut = r.upperBound
+                    if passes > 0 { passes -= 1 } else { liberer { _ = analyser(un) } }
+                }
             }
         }
         return entiere
@@ -167,6 +176,7 @@ final class Xmltv: NSObject, XMLParserDelegate {
     func parser(_ p: XMLParser, foundCharacters s: String) { if dans == 1 { titre += s } else if dans == 2, resume.utf8.count < 600 { resume += s } }
     func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
         dans = 0
+        if e == "programme" { finis += 1 }
         guard e == "programme", !canal.isEmpty else { return }
         let t = titre.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { garder(canal, debut, fin, t, String(resume.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))) }
