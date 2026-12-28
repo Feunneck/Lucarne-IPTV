@@ -469,7 +469,7 @@ final class LucarneTests: XCTestCase {
         XCTAssertEqual([p1.code, p2.code], [412, 200]); XCTAssertTrue(f.recu.first?.contains("X-Cle: k\r\n") == true); XCTAssertTrue(f.recu.last?.hasSuffix("aaa") == true)
         let mort = await LienTele.demander(.hostPort(host: "127.0.0.1", port: 9), "GET", "/etat"); XCTAssertEqual(mort.code, 0)
     }
-    func testSiriEtChat() {
+    @MainActor func testSiriEtChat() {
         let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }
         for (q, r) in [("tf1", "TF1"), ("TF 1", "TF1"), ("france2", "France 2"), ("bein sport 1", nil), ("bein sports 1", "beIN SPORTS 1"), ("l'equipe", "L'Équipe")] as [(String, String?)] { XCTAssertEqual(ChainesSiri.chercher(q, l).first?.nom, r, q) }
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Paris")!
