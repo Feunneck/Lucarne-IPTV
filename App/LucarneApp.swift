@@ -104,7 +104,7 @@ struct LucarneApp: App {
                     guard let m = lecteur.media else { return }
                     let p = lecteur.position
                     lecteur.arreter()
-                    Task { try? await Task.sleep(for: .seconds(0.8)); diffusion.envoyer(m, a: m.enDirect ? 0 : p) }
+                    Task { try? await Task.sleep(for: .seconds(0.8)); if diffusion.media == nil { diffusion.envoyer(m, a: m.enDirect ? 0 : p) } }
                 }
                 await magasin.demarrer()
                 Chrono.ouvert = Chrono.depuisLancement
@@ -140,7 +140,9 @@ struct LucarneApp: App {
                 await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
                 ChainesSiri.garder(magasin)
                 await magasin.actualiserSiBesoin()
-                preparer()
+                // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
+                try? await Task.sleep(for: .seconds(40))
+                if lecteur.media == nil { preparer() }
             }
             .onChange(of: phase) {
                 if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }

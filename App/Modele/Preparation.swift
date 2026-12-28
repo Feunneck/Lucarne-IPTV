@@ -26,7 +26,7 @@ final class Preparation {
                 for e in Self.suite(l, apres: vu, nombre: t.avance) {
                     let k = s.cleEpisode(e.saison, e.numero)
                     voulus.insert(k)
-                    guard t.trouver(k) == nil, !t.refus.contains(k), m.reprises[k]?.terminee != true, t.placePourPreparer else { continue }
+                    guard t.trouver(k) == nil, !t.refus.contains(k), !t.rateRecemment(k), m.reprises[k]?.terminee != true, t.placePourPreparer else { continue }
                     t.ajouter(m.media(s, e, l), prepare: true)
                 }
             }

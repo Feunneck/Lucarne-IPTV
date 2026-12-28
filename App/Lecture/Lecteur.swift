@@ -121,9 +121,9 @@ final class Lecteur {
             if !imageVue {
                 imageVue = true; sansImage = false
                 if let f = flux, f.qualite == "4K", let c = f.chaine, f.moteur == .natif || c == aProuver { memoire.noter4K(c, apple: f.moteur == .natif) }
-                if media?.enDirect == true, flux?.moteur == .natif { gagnant("a") }
+                if media?.enDirect == true, flux?.moteur == .natif, flux?.qualite != "4K" { gagnant("a") }
                 // VLC affiche ce qu'Apple ne montrait pas : la prochaine fois, on commence par lui.
-                if flux?.moteur == .vlc, let c = aProuver, c == flux?.chaine { gagnant("v"); UserDefaults.standard.set(Array(([c] + chainesVLC.filter { $0 != c }).prefix(400)), forKey: Self.cleVLC); aProuver = nil }
+                if flux?.moteur == .vlc, let c = aProuver, c == flux?.chaine { if flux?.qualite != "4K" { gagnant("v") }; UserDefaults.standard.set(Array(([c] + chainesVLC.filter { $0 != c }).prefix(400)), forKey: Self.cleVLC); aProuver = nil }
                 let d = m.definition; noterJournal("image affichée" + (d.width > 0 ? " en \(Int(d.width)) × \(Int(d.height))" : "")) }
             return
         }
@@ -414,7 +414,10 @@ final class Lecteur {
             }
             return
         }
-        if enDiffere { couper(); terminerDiffere(); etat = .attente; info = "Retour au direct…"; bientot(0.6); return }
+        if enDiffere {
+            let vide = prise != nil && differe?.pret != true
+            couper(); terminerDiffere(); etat = .attente; info = vide ? "L'enregistrement n'a pas pu démarrer. Retour au direct…" : "Retour au direct…"; bientot(0.6); return
+        }
         if let motif { dernierMotif = motif; noterJournal(motif) } else if garde?.isCancelled == false, moteur != nil { noterJournal("arrêt du flux") }
         if media?.enDirect != true, aLu { depart = position }
         couper()
@@ -537,15 +540,15 @@ final class Lecteur {
         }
         prise = Prise(titre: f.titre, debut: .now, fin: fin)
     }
-    func arreterEnregistrement() {
+    func arreterEnregistrement(seul: Bool = false) {
         guard prise != nil else { return }
         // En pause au moment prévu : on range sans relancer le son dans la pièce.
-        if etat == .pause { arreter() } else { reessayer(); info = "Enregistrement terminé. Retour au direct…" }
+        if seul, etat == .pause { arreter() } else { reessayer(); info = "Enregistrement terminé. Retour au direct…" }
     }
     private func surveillerPrise(_ e: Enregistreur) {
         guard let p = prise else { return }
         if e.refuse { reessayer(); info = "Cette chaîne est protégée : impossible de l'enregistrer." }
-        else if e.arrete || p.fin.map({ $0 <= .now }) == true { arreterEnregistrement() }
+        else if e.arrete || p.fin.map({ $0 <= .now }) == true { arreterEnregistrement(seul: true) }
     }
     private func lancerDiffere(_ u: URL, a p: Double) {
         langueReglee = false; demarre = false; sain = 0; position = p

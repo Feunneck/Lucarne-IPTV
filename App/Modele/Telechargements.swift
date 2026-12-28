@@ -142,6 +142,15 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             for x in liste where x.etat == .fini && !FileManager.default.fileExists(atPath: fichier(x).path) { changer(x.id) { $0.etat = .erreur; $0.motif = "Fichier disparu"; $0.octets = 0 } }
             // Un enregistrement ne se redemande pas au serveur.
             for x in liste where x.enregistrement == true && x.etat != .fini { retirer(x.id, menage: true) }
+            for u in contenu where u.lastPathComponent.hasSuffix(".ts.fiche") {
+                let v = u.deletingPathExtension()
+                guard let f = (try? Data(contentsOf: u)).flatMap({ try? JSONDecoder().decode(Enregistreur.Fiche.self, from: $0) }), let b = Bande.lire(v), FileManager.default.fileExists(atPath: v.path) else { continue }
+                if trouver("direct-" + f.id) == nil {
+                    let n = Self.taille(v); var t = Telecharge(id: "direct-" + f.id, titre: f.titre, sousTitre: f.sousTitre, image: f.image, fichier: v.lastPathComponent, octets: n, total: n, etat: .fini)
+                    t.ajout = f.debut; t.enregistrement = true; t.duree = b.duree; liste.insert(t, at: 0); enregistrer()
+                }
+                try? FileManager.default.removeItem(at: u)
+            }
             // Laisse arriver ce qu'iOS a fini sans l'appli avant de relancer la file.
             try? await Task.sleep(for: .milliseconds(700))
             actif = UIApplication.shared.applicationState != .background
@@ -181,11 +190,12 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         effacer(t)
         if prepare { t.auto = true } else {
             suspendu = false
-            // Ce qu'on demande passe devant ce que Lucarne prépare.
-            if let c = courant, trouver(c)?.prepare == true { arreter(); changer(c) { $0.etat = .attente } }
+            ceder()
         }
         liste.append(t); enregistrer(); avancer()
     }
+    /// Ce qu'on demande passe devant ce que Lucarne prépare.
+    private func ceder() { if let c = courant, trouver(c)?.prepare == true { arreter(); changer(c) { $0.etat = .attente } } }
     /// L'épisode préparé devient un téléchargement comme les autres : il ne s'effacera plus tout seul.
     func garder(_ id: String) { changer(id) { $0.auto = nil }; avancer() }
     func retirer(_ id: String, menage: Bool = false) {
@@ -198,12 +208,12 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     func basculer(_ id: String, file: Bool = false) {
         guard let t = trouver(id) else { return }
         // File suspendue depuis l'îlot : un appui sur un titre en attente la relance, il ne le met pas en pause à son tour.
-        if suspendu, !file, t.etat == .attente { suspendu = false; prefere = id; avancer(); return }
+        if suspendu, !file, t.etat == .attente { suspendu = false; prefere = id; if !t.prepare { ceder() }; avancer(); return }
         suspendu = file
         switch t.etat {
         case .encours: arreter(); changer(id) { $0.etat = .pause }
         case .attente: changer(id) { $0.etat = .pause }
-        case .pause, .erreur: changer(id) { $0.etat = .attente; $0.motif = nil }
+        case .pause, .erreur: if !t.prepare { ceder() }; changer(id) { $0.etat = .attente; $0.motif = nil }
         case .fini: return
         }
         avancer()
@@ -314,7 +324,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private var libre: Int64 { (try? URL(filePath: dossier.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
     /// Une panne passagère n'a pas à être relancée épisode par épisode.
     private func reprendreInterrompus() { for x in liste where x.etat == .erreur && x.motif == Self.interrompu { changer(x.id) { $0.etat = .attente; $0.motif = nil } } }
-    func toutRelancer() { suspendu = false; for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
+    func toutRelancer() { suspendu = false; ceder(); for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
 
     /// On vient de quitter le Wi-Fi, ou d'y revenir.
     func reseauChange() { if courant.flatMap(trouver)?.prepare == true, Reseau.partage.cellulaire { recommencer() } else { avancer() } }
@@ -322,9 +332,14 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     func menage(voulus: Set<String>, vu: (String) -> Bool, occupe: (String) -> Bool) {
         for x in liste where x.prepare && !occupe(x.id) {
             let vieux = x.etat == .fini && !voulus.contains(x.id) && x.ajout < .now.addingTimeInterval(-21 * 86400)
+            if x.etat == .erreur { rates[x.id] = .now }
             if vu(x.id) || x.etat == .erreur || vieux || (x.etat != .fini && !voulus.contains(x.id)) { retirer(x.id, menage: true) }
         }
     }
+
+    /// Épisodes que le serveur n'a pas su donner : on lui laisse une demi-journée.
+    @ObservationIgnored private var rates: [String: Date] = [:]
+    func rateRecemment(_ id: String) -> Bool { rates[id].map { $0.timeIntervalSinceNow > -12 * 3600 } ?? false }
 
     // MARK: enregistrements du direct
 
@@ -332,6 +347,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     func accueillir(_ d: URL) {
         guard let f = Enregistreur.lireFiche(d), trouver("direct-" + f.id) == nil else { return }
         let nom = "direct-\(f.id).ts", cible = dossier.appending(path: nom)
+        // Si l'appli s'arrête entre l'assemblage et l'inscription dans la liste, cette copie permet de le retrouver.
+        try? JSONEncoder().encode(f).write(to: dossier.appending(path: nom + ".fiche"), options: .atomic)
         let app = UIApplication.shared
         var garde = UIBackgroundTaskIdentifier.invalid
         garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
@@ -344,6 +361,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
                 var t = Telecharge(id: "direct-" + f.id, titre: f.titre, sousTitre: f.sousTitre, image: f.image, fichier: nom, octets: n, total: n, etat: .fini)
                 t.ajout = f.debut; t.enregistrement = true; t.duree = b.duree
                 liste.insert(t, at: 0); enregistrer()
+                try? FileManager.default.removeItem(at: dossier.appending(path: nom + ".fiche"))
             } else if b != nil { try? FileManager.default.removeItem(at: cible); try? FileManager.default.removeItem(at: Bande.voisin(cible)) }
             if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid }
         }

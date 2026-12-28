@@ -19,7 +19,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var bande: (fichier: URL, bande: Bande)?
     private var sousTitres: Data?
     /// Serveurs qui ne savent pas reprendre au milieu d'un fichier : inutile de le leur redemander à chaque film.
-    private var sansReprise: Set<String> = []
+    /// Un refus passager ne suffit pas : il en faut deux de suite.
+    private var sansReprise: [String: Int] = [:]
     /// Film MP4 lu avec quelques minutes d'avance.
     private var flot: (url: URL, flot: Flot)?
     private weak var lien: NWConnection?
@@ -48,15 +49,15 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func devancer(_ url: URL, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
         let serveur = url.host ?? ""
-        guard file.sync(execute: { toutLacher(); return !sansReprise.contains(serveur) }) else { return nil }
+        guard file.sync(execute: { toutLacher(); return sansReprise[serveur, default: 0] < 2 }) else { return nil }
         let limite = Date().addingTimeInterval(15), reglages = reglages
         let f = await withCheckedContinuation { (s: CheckedContinuation<Flot?, Never>) in
             atelier.async { s.resume(returning: Flot(url, configuration: reglages) { Date() < limite }) }
         }
-        guard let f else { if !Task.isCancelled { file.sync { _ = sansReprise.insert(serveur) } }; return nil }
+        guard let f else { if !Task.isCancelled { file.sync { sansReprise[serveur, default: 0] += 1 } }; return nil }
         guard !Task.isCancelled else { f.fermer(); return nil }
         f.debit(1_200_000)
-        let c = file.sync { flot?.flot.fermer(); flot = (url, f); return Manifeste.chemin(jeton, guichet.numero(url), url) }
+        let c = file.sync { sansReprise[serveur] = nil; flot?.flot.fermer(); flot = (url, f); return Manifeste.chemin(jeton, guichet.numero(url), url) }
         return URL(string: "http://\(hote):\(port)" + c)
     }
     /// Un MKV, téléchargé ou non, présenté en morceaux ; nil si ce fichier ne s'y prête pas.
