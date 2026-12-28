@@ -33,6 +33,22 @@ final class FauxServeur: URLProtocol {
 }
 
 final class LucarneTests: XCTestCase {
+    /// Une grosse grille ne gonfle pas la mémoire : iOS fermerait l'appli.
+    func testMemoireGuide() throws {
+        func memoire() -> Double {
+            var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+            return Double(i.phys_footprint) / 1e6
+        }
+        let x = URL.temporaryDirectory.appending(path: "grosse.xml"); defer { try? FileManager.default.removeItem(at: x) }
+        FileManager.default.createFile(atPath: x.path, contents: Data("<tv>".utf8)); let f = try FileHandle(forWritingTo: x); try f.seekToEnd()
+        let un = "<programme start=\"20261225201500 +0100\" stop=\"20261225230000 +0100\" channel=\"b\"><title>Un titre assez long pour compter</title><desc>" + String(repeating: "Un résumé qui prend de la place. ", count: 10) + "</desc></programme>\n"
+        let bloc = Data(String(repeating: un, count: 2000).utf8); for _ in 0..<60 { try f.write(contentsOf: bloc) }; try f.write(contentsOf: Data("</tv>".utf8)); try f.close()
+        let avant = memoire(), debut = Date.now; var n = 0, haut = 0.0
+        let ok = Xmltv(canaux: ["b"], de: 0, a: .max) { _, _, _, _, _ in n += 1; if n % 5000 == 0 { haut = max(haut, memoire()) } }.lire(x)
+        print("GUIDE \(bloc.count * 60 / 1_000_000) Mo, +\(Int(haut - avant)) Mo en mémoire, \(Date.now.timeIntervalSince(debut)) s")
+        XCTAssertTrue(ok); XCTAssertEqual(n, 120_000); XCTAssertLessThan(haut - avant, 60)
+    }
     /// Un serveur muet : l'appli finit par le dire, et « Réessayer » passe aux versions pas encore tentées.
     @MainActor func testPatience() async throws {
         let f = (1...4).map { Flux(url: URL(string: "http://127.0.0.1:9/\($0).m3u8")!, moteur: .natif, format: .hls, qualite: nil, chaine: nil) }

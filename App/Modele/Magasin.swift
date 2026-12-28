@@ -441,6 +441,10 @@ final class Magasin {
         // Certains serveurs préparent le fichier plusieurs minutes avant d'envoyer le premier octet.
         c.timeoutIntervalForRequest = 240; c.timeoutIntervalForResource = 1200
         c.allowsExpensiveNetworkAccess = force || !guideWifi; c.allowsConstrainedNetworkAccess = force
+        // Une grille pèse jusqu'à 200 Mo, plus son rangement.
+        if let v = try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, v < 500_000_000 {
+            guideEssai = .now; if force { guideMessage = "Il reste trop peu de place sur l'iPhone pour ranger le guide." }; return
+        }
         guideEtape = "Le serveur prépare la grille…"
         let r = await Self.chargerGrille(u, c) { n in if tour == self.guideTour { self.guideEtape = "Téléchargement : \(ByteCountFormatter.string(fromByteCount: n, countStyle: .file))" } }
         guard tour == guideTour, !Task.isCancelled else { if case .success(let f) = r { try? FileManager.default.removeItem(at: f) }; return }

@@ -69,12 +69,13 @@ final class GuideLocal: @unchecked Sendable {
 
     /// Lit la grille au fil de l'eau : un fichier de 200 Mo ne passe jamais entier en mémoire.
     /// Rend le nombre de programmes gardés ; en dessous de 1, l'ancien guide reste en place.
+    /// Une grille coupée en route ne remplace pas un guide bien plus complet.
     func remplir(_ source: URL, canaux: Set<String>, de: Date, a: Date) -> Int {
         try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
         let neuf = dossier.appendingPathComponent("guide-neuf.sqlite")
         try? FileManager.default.removeItem(at: neuf)
         var b: OpaquePointer?
-        guard sqlite3_open(neuf.path, &b) == SQLITE_OK, let flux = InputStream(url: source) else { sqlite3_close(b); return 0 }
+        guard sqlite3_open(neuf.path, &b) == SQLITE_OK, FileManager.default.isReadableFile(atPath: source.path) else { sqlite3_close(b); return 0 }
         func faire(_ s: String) { sqlite3_exec(b, s, nil, nil, nil) }
         faire("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; CREATE TABLE canal(id INTEGER PRIMARY KEY, nom TEXT UNIQUE); CREATE TABLE p(c INTEGER, a INTEGER, b INTEGER, t TEXT, r TEXT, n TEXT, PRIMARY KEY(c, a)) WITHOUT ROWID; CREATE TABLE etat(date INTEGER, fin INTEGER, nombre INTEGER); BEGIN;")
         var q: OpaquePointer?
@@ -88,14 +89,15 @@ final class GuideLocal: @unchecked Sendable {
             if sqlite3_step(q) == SQLITE_DONE, sqlite3_changes(b) > 0 { nombre += 1; fin = max(fin, stop) }
             sqlite3_reset(q)
         }
-        lecteur.lire(flux)
+        let entiere = lecteur.lire(source)
         sqlite3_finalize(q)
         sqlite3_prepare_v2(b, "INSERT INTO canal VALUES(?, ?)", -1, &q, nil)
         for (n, i) in ids { sqlite3_bind_int64(q, 1, i); sqlite3_bind_text(q, 2, n, -1, Self.texteCopie); sqlite3_step(q); sqlite3_reset(q) }
         sqlite3_finalize(q)
         faire("INSERT INTO etat VALUES(\(Int(Date().timeIntervalSince1970)), \(fin), \(nombre)); COMMIT;")
         sqlite3_close(b)
-        guard nombre > 0 else { try? FileManager.default.removeItem(at: neuf); return 0 }
+        let ancien = etat, garderAncien = !entiere && ancien.map { $0.fin > .now && nombre < $0.nombre / 2 } == true
+        guard nombre > 0, !garderAncien else { try? FileManager.default.removeItem(at: neuf); return 0 }
         file.sync {
             sqlite3_close(base); base = nil
             try? FileManager.default.removeItem(at: fichier)
@@ -113,11 +115,42 @@ final class Xmltv: NSObject, XMLParserDelegate {
     private var canal = "", debut = 0, fin = 0, titre = "", resume = "", dans = 0
     init(canaux: Set<String>, de: Int, a: Int, garder: @escaping (String, Int, Int, String, String) -> Void) { self.canaux = canaux; self.de = de; self.a = a; self.garder = garder }
 
-    func lire(_ flux: InputStream) {
-        let p = XMLParser(stream: flux)
-        p.delegate = self
-        // Une fin de fichier abîmée ne fait pas perdre ce qui a déjà été lu.
-        _ = p.parse()
+    /// Lit par morceaux, coupés entre deux programmes : la mémoire est rendue à chaque morceau, et un passage abîmé ne fait perdre que le sien.
+    /// Rend vrai si la grille va jusqu'à sa balise de fin.
+    func lire(_ source: URL, morceau: Int = 1 << 20) -> Bool {
+        guard let f = try? FileHandle(forReadingFrom: source) else { return false }
+        defer { try? f.close() }
+        let coupe = Data("</programme>".utf8), debutTv = Data("<tv>".utf8), finTv = Data("</tv>".utf8)
+        var reste = Data(), entete: Data?, entiere = false, encore = true
+        while encore {
+            liberer {
+                let d = (try? f.read(upToCount: morceau)) ?? nil
+                encore = d?.isEmpty == false
+                if let d { reste.append(d) }
+                // La déclaration de tête porte l'encodage : chaque morceau la reprend.
+                if entete == nil {
+                    if encore, reste.count < 1024 { return }
+                    if reste.starts(with: [0xEF, 0xBB, 0xBF]) { reste = Data(reste.dropFirst(3)) }
+                    entete = reste.starts(with: Data("<?xml".utf8)) ? reste.range(of: Data("?>".utf8)).map { Data(reste[..<$0.upperBound]) } ?? Data() : Data()
+                }
+                guard let r = reste.range(of: coupe, options: .backwards) else { if !encore { entiere = entiere || reste.range(of: finTv) != nil }; return }
+                var bloc = Data(reste[..<r.upperBound]); reste = Data(reste[r.upperBound...])
+                if !encore || reste.count < 4096 { entiere = reste.range(of: finTv) != nil }
+                guard let i = bloc.range(of: Data("<programme".utf8)) else { return }
+                bloc = (entete ?? Data()) + debutTv + bloc[i.lowerBound...] + finTv
+                let p = XMLParser(data: bloc)
+                p.delegate = self; canal = ""; dans = 0
+                _ = p.parse()
+            }
+        }
+        return entiere
+    }
+    private func liberer(_ f: () -> Void) {
+        #if canImport(ObjectiveC)
+        autoreleasepool(invoking: f)
+        #else
+        f()
+        #endif
     }
     func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes d: [String: String] = [:]) {
         switch e {

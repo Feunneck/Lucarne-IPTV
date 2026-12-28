@@ -276,7 +276,7 @@ final class Lecteur {
     /// Un seul écran par abonnement : quand rien ne démarre, un autre appareil en lecture est la première cause.
     @ObservationIgnored var diagnostiquer: () async -> (texte: String, sur: Bool)? = { nil }
     private func expliquer() {
-        guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
+        guard let id = media?.id, flux?.url.isFileURL == false else { return }
         Task { [weak self] in
             // Le serveur compte encore notre propre essai pendant un instant.
             // Deux réponses pleines à dix secondes d'écart : c'est bien quelqu'un d'autre.
@@ -299,7 +299,7 @@ final class Lecteur {
     @ObservationIgnored private(set) var reste: [Flux] = []
     /// Deux versions muettes de suite : si le compte est expiré ou refusé, inutile d'essayer les autres.
     private func verifierCompte() {
-        guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
+        guard let id = media?.id, flux?.url.isFileURL == false else { return }
         Task { [weak self] in
             guard let self, let d = await self.diagnostiquer(), d.sur, self.media?.id == id, !self.aLu, self.etat == .attente, !self.attendReseau else { return }
             self.couper(); self.info = nil; self.etat = .erreur(d.texte); self.annoncer()
@@ -385,7 +385,13 @@ final class Lecteur {
         if media?.enDirect != true, aLu { depart = position }
         couper()
         // Hors ligne, rien ne sert d'épuiser les secours : on reprend au même endroit quand le réseau revient.
-        guard enLigne else { attendReseau = true; etat = .attente; info = "Connexion perdue. Reprise automatique…"; return }
+        // Un fichier téléchargé n'attend rien du réseau : hors ligne, on le dit plutôt que de promettre une reprise.
+        let local = flux?.url.isFileURL == true
+        if !enLigne, local {
+            file = Array(file.prefix(1)) + file.dropFirst().filter { $0.url.isFileURL }
+            if file.count < 2, !aLu || relances >= 3 { info = nil; etat = .erreur("Ce téléchargement ne s'ouvre pas. Supprime-le, puis relance-le quand tu auras du réseau."); annoncer(); return }
+        }
+        guard enLigne || local else { attendReseau = true; etat = .attente; info = "Connexion perdue. Reprise automatique…"; return }
         // Un flux qui marchait mérite trois relances avant de changer de qualité.
         if aLu, relances < 3 { relances += 1 }
         // Ouverte juste après la précédente : le serveur comptait peut-être encore l'ancienne connexion. On lui laisse le temps, une fois.
@@ -394,7 +400,7 @@ final class Lecteur {
             // Le second essai, sans se presser, rate aussi : la vitesse n'y était pour rien.
             if !aLu { memoire.innocenter(); express = false }
             if !file.isEmpty { file.removeFirst() }
-            if aLu { attendu = 0; rates = 0 } else { attendu += Self.temps - ouvertA; rates += 1; if rates == 2 { verifierCompte() } }
+            if aLu { attendu = 0; rates = 0 } else { attendu += min(Self.temps - ouvertA, 25); rates += 1; if rates == 2 { verifierCompte() } }
             aLu = false; relances = 0
             if !file.isEmpty, attendu > patience { reste = file; file = [] } }
         etat = .attente

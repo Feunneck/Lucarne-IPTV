@@ -230,6 +230,35 @@ final class ModeleTests: XCTestCase {
         try Data("<tv></tv>".utf8).write(to: x)
         XCTAssertEqual(g.remplir(x, canaux: ["tf1.fr"], de: t, a: t.addingTimeInterval(86400)), 0); XCTAssertEqual(GuideLocal(dossier: d).etat?.nombre, 2)
     }
+    /// Lue par petits morceaux, une grille donne le même résultat : accents d'un vieil encodage, passage abîmé, coupure en route.
+    func testGrilleParMorceaux() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), x = d.appendingPathComponent("g.xml")
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: d) }
+        func lire(_ s: String, _ e: String.Encoding, _ m: Int) throws -> ([String], Bool) {
+            try XCTUnwrap(s.data(using: e)).write(to: x); var l: [String] = []
+            let ok = Xmltv(canaux: ["a"], de: 0, a: .max) { _, _, _, t, _ in l.append(t) }.lire(x, morceau: m)
+            return (l, ok)
+        }
+        func p(_ t: String) -> String { "<programme start=\"20261225201500 +0100\" stop=\"20261225230000 +0100\" channel=\"A\"><title>\(t)</title></programme>\n" }
+        let corps = (0..<50).map { p("Été \($0)") }.joined(), attendu = (0..<50).map { "Été \($0)" }
+        for m in [7, 90, 1000, 1 << 20] {
+            let a = try lire("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n<tv><channel id=\"a\"/>" + corps + "</tv>\n", .isoLatin1, m)
+            XCTAssertEqual(a.0, attendu); XCTAssertTrue(a.1)
+            let b = try lire("<tv>" + corps + "<programme start=", .utf8, m)
+            XCTAssertEqual(b.0, attendu); XCTAssertFalse(b.1)
+        }
+        // Un & mal écrit au milieu : le reste de la grille est gardé.
+        XCTAssertEqual(try lire("<tv>" + p("un") + p("Tom & Jerry") + p("trois") + "</tv>", .utf8, 60).0.last, "trois")
+        // Coupée au début, elle ne remplace pas un guide plus complet.
+        let g = GuideLocal(dossier: d), t = Date.now
+        func date(_ h: Double) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = "yyyyMMddHHmmss"; return f.string(from: t.addingTimeInterval(h * 3600)) + " +0000" }
+        let l = (0..<20).map { "<programme start=\"\(date(Double($0)))\" stop=\"\(date(Double($0) + 1))\" channel=\"a\"><title>T\($0)</title></programme>" }
+        try Data(("<tv>" + l.joined() + "</tv>").utf8).write(to: x)
+        XCTAssertEqual(g.remplir(x, canaux: ["a"], de: t.addingTimeInterval(-60), a: t.addingTimeInterval(9e5)), 20)
+        try Data(("<tv>" + l.prefix(3).joined()).utf8).write(to: x)
+        XCTAssertEqual(g.remplir(x, canaux: ["a"], de: t.addingTimeInterval(-60), a: t.addingTimeInterval(9e5)), 0); XCTAssertEqual(g.etat?.nombre, 20)
+    }
     func testDiffere() {
         let b = URL(string: "http://h.test/live/a/")!
         guard case .maitre(let m) = Differe.lire("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nbas.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900,RESOLUTION=1x1\nhaut.m3u8?j=1\n", base: b) else { return XCTFail() }
