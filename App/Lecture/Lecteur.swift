@@ -290,7 +290,21 @@ final class Lecteur {
         }
     }
     /// Un nouveau départ demandé à la main : le chrono repart.
-    private func chronoZero() { demande = Self.temps }
+    private func chronoZero() { demande = Self.temps; attendu = 0; rates = 0; reste = [] }
+    /// Au-delà, on le dit au lieu de faire patienter ; « Réessayer » continue avec les versions pas encore tentées.
+    @ObservationIgnored var patience = 40.0
+    /// Temps passé sur des versions muettes ; une coupure du réseau ou une pause ne compte pas.
+    @ObservationIgnored private var attendu = 0.0
+    @ObservationIgnored private var rates = 0
+    @ObservationIgnored private(set) var reste: [Flux] = []
+    /// Deux versions muettes de suite : si le compte est expiré ou refusé, inutile d'essayer les autres.
+    private func verifierCompte() {
+        guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
+        Task { [weak self] in
+            guard let self, let d = await self.diagnostiquer(), d.sur, self.media?.id == id, !self.aLu, self.etat == .attente, !self.attendReseau else { return }
+            self.couper(); self.info = nil; self.etat = .erreur(d.texte); self.annoncer()
+        }
+    }
     private func bientotApresCoupure() { ferme = Self.temps; etat = .attente; bientot(0.7) }
     private func lancer() {
         guard media != nil, let f = file.first else {
@@ -379,7 +393,10 @@ final class Lecteur {
         else {
             // Le second essai, sans se presser, rate aussi : la vitesse n'y était pour rien.
             if !aLu { memoire.innocenter(); express = false }
-            if !file.isEmpty { file.removeFirst() }; aLu = false; relances = 0 }
+            if !file.isEmpty { file.removeFirst() }
+            if aLu { attendu = 0; rates = 0 } else { attendu += Self.temps - ouvertA; rates += 1; if rates == 2 { verifierCompte() } }
+            aLu = false; relances = 0
+            if !file.isEmpty, attendu > patience { reste = file; file = [] } }
         etat = .attente
         if relances > 0 { info = "Reconnexion…" }
         else if let q = file.first?.qualite, q != flux?.qualite { info = "Essai en \(q)…" }
@@ -389,8 +406,8 @@ final class Lecteur {
     func reessayer() {
         couper(); terminerDiffere()
         // Reprend par la version en cours si elle avait marché, sinon depuis le début de la liste.
-        let l = media?.flux ?? []; chronoZero()
-        file = aLu && imageVue ? l.filter { $0.chaine == flux?.chaine && $0.moteur == flux?.moteur } + l.filter { $0.chaine != flux?.chaine || $0.moteur != flux?.moteur } : ordonner(l)
+        let l = media?.flux ?? [], suivants = reste; chronoZero()
+        file = aLu && imageVue ? l.filter { $0.chaine == flux?.chaine && $0.moteur == flux?.moteur } + l.filter { $0.chaine != flux?.chaine || $0.moteur != flux?.moteur } : suivants.isEmpty ? ordonner(l) : suivants + l.filter { !suivants.contains($0) }
         relances = 0; aLu = false; dernierMotif = nil; info = nil; etat = .attente; bientot()
     }
 
@@ -408,7 +425,7 @@ final class Lecteur {
         guard let m = media else { return }
         file = ordonner(m.flux.filter { $0.chaine == c.id } + m.flux.filter { $0.chaine != c.id })
         aLu = false; relances = 0; dernierMotif = nil
-        demande = automatique ? 0 : Self.temps
+        chronoZero(); if automatique { demande = 0 }
         if !automatique { plafond = paliers.firstIndex { $0.poids == c.poids } ?? 0; auto = false; qualite = AutoQualite(Self.temps) }
         couper(); terminerDiffere(); etat = .attente; info = "Passage en \(c.qualite ?? "autre version")…"
         bientot()

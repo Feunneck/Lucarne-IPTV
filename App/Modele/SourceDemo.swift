@@ -84,7 +84,9 @@ struct SourceDemo: Source {
         // « -noir » : une chaîne dont le lecteur d'Apple ne tire que du son.
         let noir = id != nil && ProcessInfo.processInfo.arguments.contains("-noir")
         let l = [Flux(url: noir ? URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/gear0/prog_index.m3u8")! : url, moteur: .natif, format: .hls, qualite: q, chaine: id), Flux(url: url, moteur: .vlc, format: .hls, qualite: q, chaine: id)]
-        return ProcessInfo.processInfo.arguments.contains("-vlc") ? [l[1]] : l
+        if ProcessInfo.processInfo.arguments.contains("-vlc") { return [l[1]] }
+        // Le film de démonstration a un secours : son serveur ne répond pas toujours.
+        return id == nil ? l + [Flux(url: URL(string: direct[1])!, moteur: .natif, format: .hls, qualite: q, chaine: id)] : l
     }
     func grilleComplete() -> URL? { nil }
 }

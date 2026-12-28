@@ -62,7 +62,7 @@ struct VueActiviteTele: View {
                 Image(systemName: "tv.and.mediabox").font(.title3.weight(.semibold)).foregroundStyle(Color.paille)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(etat.titre).font(.headline).lineLimit(1)
-                    (etat.suite.map { Text("Épisode suivant dans ") + Text(timerInterval: .now...max(.now, $0), countsDown: true, showsHours: false) } ?? Text(etat.avis ?? (etat.charge ? "Chargement sur \(appareil)" : "\(etat.detail.isEmpty ? "" : etat.detail + " · ")Sur \(appareil)"))).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
+                    (etat.suite.map { Text("Épisode suivant dans ") + Text(timerInterval: .now...max(.now, $0), countsDown: true, showsHours: false) } ?? Text(etat.avis ?? (etat.charge ? "Chargement sur \(appareil)" : "Sur \(appareil)\(etat.detail.isEmpty ? "" : " · " + etat.detail)"))).font(.caption).foregroundStyle(.craie.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if etat.avis == nil { BoutonsTele(etat: etat) }

@@ -18,7 +18,9 @@ struct ChoixRayon: View {
             List {
                 let r = derniers.compactMap { d in lignes.first { $0.id == d } }
                 if recherche.isEmpty, lignes.count > 12, !r.isEmpty { Section("Derniers choix") { ForEach(r) { ligne($0, "dernier-") } }.listRowBackground(Color.carte) }
-                Section { ForEach(l) { ligne($0, "rayon-") } } header: { if recherche.isEmpty, lignes.count > 12 { Text("Toutes") } }.listRowBackground(Color.carte)
+                // Un titre vide laisserait un trou au-dessus de la liste.
+                if recherche.isEmpty, lignes.count > 12 { Section("Toutes") { ForEach(l) { ligne($0, "rayon-") } }.listRowBackground(Color.carte) }
+                else { Section { ForEach(l) { ligne($0, "rayon-") } }.listRowBackground(Color.carte) }
             }
             .overlay { if l.isEmpty { Vide(icone: "magnifyingglass", titre: "Aucune catégorie", texte: "Essaie un autre mot.") } }
             .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "Chercher une catégorie").autocorrectionDisabled()

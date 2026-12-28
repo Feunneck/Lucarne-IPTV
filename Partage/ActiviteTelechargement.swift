@@ -42,7 +42,7 @@ struct ActiviteTelechargement: ActivityAttributes {
             case .attente: return motif ?? "En attente"
             case .pause: return "En pause · \(Self.taille(octets))" + (total > 0 ? " sur \(Self.taille(total))" : "")
             case .encours:
-                if let v = vitesse, total > 0 { return "\(Self.taille(total)) à \(Self.taille(Int64(v)))/s" }
+                if let v = vitesse, total > 0 { return "\(Self.taille(total)) · \(Self.taille(Int64(v)))/s" }
                 return total > 0 ? "\(Self.taille(octets)) sur \(Self.taille(total))" : "Connexion au serveur…"
             }
         }

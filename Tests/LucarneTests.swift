@@ -33,6 +33,26 @@ final class FauxServeur: URLProtocol {
 }
 
 final class LucarneTests: XCTestCase {
+    /// Un serveur muet : l'appli finit par le dire, et « Réessayer » passe aux versions pas encore tentées.
+    @MainActor func testPatience() async throws {
+        let f = (1...4).map { Flux(url: URL(string: "http://127.0.0.1:9/\($0).m3u8")!, moteur: .natif, format: .hls, qualite: nil, chaine: nil) }
+        let l = Lecteur(); l.patience = -1
+        l.ouvrir(Media(id: "essai", titre: "Essai", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: f))
+        for _ in 0..<300 { if case .erreur = l.etat { break }; try await Task.sleep(for: .milliseconds(100)) }
+        guard case .erreur = l.etat else { return XCTFail("L'appli insiste sans rien dire") }
+        XCTAssertEqual(l.reste.count, 3)
+        l.reessayer(); for _ in 0..<50 where l.flux == f[0] { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(l.flux, f[1]); l.arreter()
+    }
+    /// Compte refusé : on n'essaie pas les autres versions.
+    @MainActor func testCompteRefuse() async throws {
+        let f = (1...8).map { Flux(url: URL(string: "http://127.0.0.1:9/\($0).m3u8")!, moteur: .natif, format: .hls, qualite: nil, chaine: nil) }
+        let l = Lecteur(); l.diagnostiquer = { ("Abonnement expiré.", true) }
+        l.ouvrir(Media(id: "essai", titre: "Essai", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: f))
+        for _ in 0..<300 { if case .erreur = l.etat { break }; try await Task.sleep(for: .milliseconds(100)) }
+        guard case .erreur(let t) = l.etat else { return XCTFail() }
+        XCTAssertEqual(t, "Abonnement expiré."); l.arreter()
+    }
     /// Le dessin de la lucarne, la police et le contraste des boutons ; les images servent à la relecture.
     @MainActor func testIdentite() throws {
         let t = Trace.lire("M10 20H110V70L10 70C10 60 10 30 10 20Z")

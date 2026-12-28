@@ -211,7 +211,8 @@ struct LecteurView: View {
             if direct { simple("list.bullet", "Liste des chaînes") { withAnimation(.snappy) { liste.toggle() } }.foregroundStyle(liste ? Color.paille : .craie).accessibilityIdentifier("liste-chaines") }
         }
         .padding(.leading, 16).padding(.trailing, 6).frame(height: 54)
-        .background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.42)) } }.contour(18)
+        // Tant que la durée est inconnue, le panneau n'aurait rien à montrer.
+        .background { if direct || lecteur.duree != nil { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.42)) }.contour(18) } }
     }
     private var signeDirect: some View { HStack(spacing: 6) { Circle().fill(Color.tomate).frame(width: 7, height: 7); Text("EN DIRECT").font(.caption.weight(.heavy)).fixedSize() } }
     private var boutonDirect: some View {

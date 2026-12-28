@@ -23,7 +23,7 @@ struct BarreTele: View {
                 if diffusion.etat == .chargement { ProgressView() }
                 else { Button { diffusion.pauseOuLecture() } label: { Image(systemName: diffusion.icone).font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(diffusion.geste) }
             }
-            .padding(.leading, 18).padding(.trailing, 10).frame(height: 58).verre().padding(.horizontal, 12).padding(.bottom, 6)
+            .padding(.leading, 18).padding(.trailing, 10).frame(height: 58).background(Color.carte.opacity(0.88), in: Capsule()).verre().padding(.horizontal, 12).padding(.bottom, 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

@@ -68,7 +68,7 @@ final class ParcoursTests: XCTestCase {
         for _ in 0..<2 where !app.buttons["Tout afficher"].firstMatch.exists { app.buttons["trier"].firstMatch.tap(); sleep(3); photo("45-filtres"); app.buttons["Notés 7 et plus"].firstMatch.tap(); sleep(1); app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)).tap(); sleep(2) }; photo("46-filtre-actif"); XCTAssertTrue(app.buttons["Tout afficher"].firstMatch.exists, "Le filtre ne s'applique pas")
         app.swipeDown(); app.buttons["Aventure"].firstMatch.tap(); sleep(1); if app.buttons["À la une"].firstMatch.isHittable == false { app.buttons["Catalogue"].firstMatch.tap(); sleep(1) }; app.buttons["À la une"].firstMatch.tap(); sleep(2)
         app.buttons["film-101"].firstMatch.tap(); XCTAssertTrue(app.staticTexts["titre-fiche"].waitForExistence(timeout: 10)); sleep(2); photo("09-film"); app.buttons["vu"].firstMatch.tap(); sleep(1); photo("51-film-vu"); XCTAssertTrue(app.buttons["Revoir"].firstMatch.exists || app.buttons["lecture"].firstMatch.label.contains("Revoir")); app.buttons["vu"].firstMatch.tap(); sleep(1)
-        app.buttons["lecture"].tap(); XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(14); photo("10-film-lecture"); XCTAssertGreaterThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "Le film ne passe pas en largeur")
+        app.buttons["lecture"].tap(); XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(14); for _ in 0..<40 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; photo("10-film-lecture"); XCTAssertGreaterThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "Le film ne passe pas en largeur")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "Le film ne démarre pas")
         for _ in 0..<5 { app.buttons["Avancer de 10 secondes"].tap() }; sleep(4)
         arreter(app); photo("11-film-reprise")
@@ -83,7 +83,7 @@ final class ParcoursTests: XCTestCase {
         let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
         onglet(app, "Séries"); app.buttons["serie-500"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["titre-fiche"].waitForExistence(timeout: 10)); sleep(2); photo("13-serie")
-        app.buttons["lecture"].firstMatch.tap(); XCTAssertTrue(app.buttons["passer"].waitForExistence(timeout: 25)); photo("27-generique")
+        app.buttons["lecture"].firstMatch.tap(); XCTAssertTrue(app.buttons["passer"].waitForExistence(timeout: 65)); photo("27-generique")
         app.buttons["Options"].firstMatch.tap(); app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2)
         // Le premier appui tombe parfois pendant l'ouverture du menu.
         if !app.staticTexts["Démonstration.FR"].firstMatch.exists, app.buttons["Chercher des sous-titres"].firstMatch.exists { app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2) }
