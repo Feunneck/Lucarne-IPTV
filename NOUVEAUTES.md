@@ -1,0 +1,26 @@
+# Nouveautés
+
+## 2.1 (28 décembre 2026)
+
+**iPhone**
+
+* Plusieurs comptes, chacun avec ses favoris, sa liste et ses reprises
+* Date du prochain épisode sur la fiche d'une série (avec une clé TMDB)
+* Lucarne prévient quand une nouvelle version est sortie
+
+**Android TV**
+
+* Enregistrement du direct, à retrouver sur l'accueil
+* Recherche de sous-titres français sur OpenSubtitles
+* Mise à jour depuis les réglages
+* Mode démo sur l'écran de connexion
+
+## 2.0 (28 décembre 2026)
+
+* Lucarne arrive sur Android TV
+* Reprises, favoris et épisodes vus partagés entre l'iPhone et la télé, sur le Wi-Fi
+* iPhone : enregistrement du direct, épisodes préparés à l'avance, Siri et Raccourcis, rappel de l'histoire avant de reprendre une série
+
+## 1.0 (27 décembre 2026)
+
+* Aura devient Lucarne : nouveau nom, nouveau logo, nouvelles couleurs

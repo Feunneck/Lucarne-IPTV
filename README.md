@@ -2,20 +2,22 @@
   <img src="docs/logo.png" width="128" alt="La fenêtre allumée d'une lucarne, un chat assis sur le rebord">
 </p>
 
-<h1 align="center">Lucarne</h1>
+<h1 align="center">Lucarne-IPTV</h1>
 
 <p align="center">Lecteur IPTV pour iPhone et Android TV, compatible Xtream Codes.</p>
 
 <p align="center">
-  <a href="https://github.com/Feunneck/aura-ios/actions/workflows/compiler.yml"><img src="https://github.com/Feunneck/aura-ios/actions/workflows/compiler.yml/badge.svg" alt="Compilation"></a>
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml/badge.svg" alt="iPhone"></a>
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/tele.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/tele.yml/badge.svg" alt="Android TV"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Feunneck/aura-ios/raw/resultats/Lucarne.ipa">iPhone (IPA)</a> ·
-  <a href="https://github.com/Feunneck/aura-ios/raw/apk/Lucarne-TV.apk">Android TV (APK)</a> ·
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa">iPhone (IPA)</a> ·
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-TV.apk">Android TV (APK)</a> ·
   <a href="#installation">Installation</a> ·
+  <a href="NOUVEAUTES.md">Nouveautés</a> ·
   <a href="#compiler">Compiler</a> ·
-  <a href="https://github.com/Feunneck/aura-ios/issues">Signaler un bug</a>
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/issues">Signaler un bug</a>
 </p>
 
 <p align="center">
@@ -43,6 +45,7 @@
 * AVPlayer par défaut, VLC pour les formats qu'iOS ne lit pas
 * Sous-titres OpenSubtitles et saut du générique
 * Calendrier foot, rugby, basket et F1 avec la chaîne de diffusion, et rappels
+* Plusieurs comptes, chacun avec ses favoris et ses reprises
 * Widgets pour l'écran d'accueil et l'écran verrouillé
 * Siri et Raccourcis : « Mets France 2 sur la télé avec Lucarne »
 * Affiches, notes et tendances via TMDB (clé gratuite à ajouter dans les réglages)
@@ -50,9 +53,11 @@
 ## Sur la télé
 
 * Accueil avec « Reprendre » et les nouveautés, films, séries, favoris et recherche, tout à la télécommande
-* Guide en grille, replay et pause du direct
+* Guide en grille, replay, pause et enregistrement du direct
+* Sous-titres OpenSubtitles et saut du générique
 * Mêmes regroupements de qualités que sur l'iPhone
 * Calendrier sportif et rappels
+* Plusieurs comptes
 * Reprises dans « Continuer à regarder » de Google TV
 
 Le code est dans [`tele/`](tele). L'appli est en Kotlin, avec Compose pour TV et Media3.
@@ -88,22 +93,22 @@ Titres et chaînes inventés sur toutes les captures.
 
 iOS 18 minimum. L'appli n'est pas sur l'App Store, elle s'installe avec [AltStore](https://altstore.io) :
 
-1. Télécharge [Lucarne.ipa](https://github.com/Feunneck/aura-ios/raw/resultats/Lucarne.ipa).
+1. Télécharge [Lucarne.ipa](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa).
 2. Dans AltStore, va dans *My Apps*, touche *+* et ouvre le fichier.
 3. Choisis *Keep App Extensions* si AltStore pose la question. Sans ça, pas de widgets.
 
 Avec un compte Apple gratuit, la signature expire au bout de 7 jours et AltStore doit la renouveler.
-
-Pas d'abonnement sous la main ? L'écran de connexion a un mode démo.
 
 ### Android TV
 
 Android 8 minimum, sur Google TV ou Android TV (Chromecast avec Google TV, SHIELD…).
 
 1. Sur la télé, installe *Downloader* et autorise-le à installer des applis inconnues.
-2. Ouvre `github.com/Feunneck/aura-ios/raw/apk/Lucarne-TV.apk` dedans, puis *Installer*.
+2. Ouvre `github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-TV.apk` dedans, puis *Installer*.
 
-Les mises à jour s'installent par-dessus, de la même façon.
+Ensuite, les mises à jour se font depuis *Réglages*, *Aide*.
+
+Pas d'abonnement sous la main ? Les deux applis ont un mode démo sur l'écran de connexion.
 
 ## Compiler
 
@@ -114,8 +119,8 @@ Lucarne s'appelait Aura jusqu'à la version 0.9. L'identifiant technique (`io.au
 Il faut un Mac avec Xcode et [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
-git clone https://github.com/Feunneck/aura-ios.git
-cd aura-ios
+git clone https://github.com/Feunneck/Lucarne-IPTV.git
+cd Lucarne-IPTV
 # décompresser MobileVLCKit.xcframework dans Vendor/ (lien dans .github/workflows/compiler.yml)
 Decodeur/ffmpeg.sh
 xcodegen generate
@@ -137,6 +142,8 @@ Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `foot
 
 Dans le trousseau de l'iPhone, ou chiffrés avec le Keystore d'Android sur la télé. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
 
+Une fois par jour, l'appli demande à GitHub s'il existe une version plus récente. Ça se coupe dans les réglages.
+
 Deux limites à connaître :
 
 * Beaucoup de fournisseurs n'ont que du `http`. Dans ce cas, l'identifiant et le mot de passe passent en clair sur le réseau.
@@ -144,6 +151,10 @@ Deux limites à connaître :
 
 > [!WARNING]
 > Si tu ouvres une issue, retire l'adresse de ton serveur et tes identifiants des captures et des journaux.
+
+## Licence
+
+L'appli Android TV (dossier [`tele/`](tele)) est sous licence [GPL 3](tele/LICENSE) : tu peux la reprendre et la modifier, à condition de publier ton code sous la même licence.
 
 ## Crédits
 
