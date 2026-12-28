@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import Network
 import XCTest
 @testable import Lucarne
 
@@ -431,6 +432,32 @@ final class LucarneTests: XCTestCase {
         _ = await m.recevoir([:], de: "salon"); XCTAssertEqual(m.maListe, liste); XCTAssertNotNil(m.reprise(film: f))
         await m.repartirDeZero(); await m.attendreTout(); _ = await m.recevoir(tv, de: "salon"); XCTAssertTrue(m.maListe.contains("film-101"), "Repartir de zéro ne doit rien retirer à la télé")
         XCTAssertEqual(Magasin.marques("Serveur.exemple", "Nom", "cle"), ["8147f0b7759791de", "74049fe7f39b4530"])
+    }
+    /// Une fausse télé sur ce Mac : l'échange complet passe par le vrai réseau, avec un conflit au premier envoi.
+    @MainActor func testLienTeleReseau() async throws {
+        final class Fausse: @unchecked Sendable { var recu: [String] = []; var envois = 0; let verrou = NSLock() }
+        let f = Fausse(), etat = Echange.ecrire(["fav_vod": .ensemble(["101"]), "continue": .texte("{}")])
+        let l = try NWListener(using: .tcp); let pret = expectation(description: "prêt")
+        l.stateUpdateHandler = { if case .ready = $0 { pret.fulfill() } }
+        l.newConnectionHandler = { c in
+            var d = Data()
+            func lire() { c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { x, _, fin, _ in
+                if let x { d += x }
+                let t = String(decoding: d, as: UTF8.self)
+                guard let r = t.range(of: "\r\n\r\n"), let n = t[..<r.lowerBound].components(separatedBy: "Content-Length: ").last.flatMap({ Int($0.prefix(while: \.isNumber)) }), t[r.upperBound...].utf8.count >= n else { if !fin { lire() }; return }
+                f.verrou.lock(); f.recu.append(t); let envoi = t.hasPrefix("PUT"); if envoi { f.envois += 1 }; let k = f.envois; f.verrou.unlock()
+                let tete = envoi ? (k == 1 ? "412 Precondition Failed" : "200 OK") : "200 OK", corps = envoi ? Data("{}".utf8) : etat
+                c.send(content: Data("HTTP/1.1 \(tete)\r\nETag: \"t\"\r\nX-Compte: a.b\r\nContent-Length: \(corps.count)\r\nConnection: close\r\n\r\n".utf8) + corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+            } }
+            c.start(queue: .global()); lire()
+        }
+        l.start(queue: .global()); await fulfillment(of: [pret], timeout: 10); defer { l.cancel() }
+        let e = NWEndpoint.hostPort(host: "127.0.0.1", port: try XCTUnwrap(l.port))
+        let g = await LienTele.demander(e, "GET", "/etat", ["X-Cle": "k"]); XCTAssertEqual(g.code, 200); XCTAssertEqual(g.marque, "\"t\""); XCTAssertEqual(g.compte ?? [], ["a", "b"]); XCTAssertNotNil(Echange.lire(g.corps))
+        let gros = Data(repeating: 97, count: 300_000)
+        let p1 = await LienTele.demander(e, "PUT", "/etat", ["If-Match": "\"t\""], gros), p2 = await LienTele.demander(e, "PUT", "/etat", [:], gros)
+        XCTAssertEqual([p1.code, p2.code], [412, 200]); XCTAssertTrue(f.recu.first?.contains("X-Cle: k\r\n") == true); XCTAssertTrue(f.recu.last?.hasSuffix("aaa") == true)
+        let mort = await LienTele.demander(.hostPort(host: "127.0.0.1", port: 9), "GET", "/etat"); XCTAssertEqual(mort.code, 0)
     }
     func testSiriEtChat() {
         let l = ["TF1 Séries Films", "TF1", "France 2", "beIN SPORTS 1", "L'Équipe", "Canal+"].enumerated().map { ChainesSiri.Entree(id: $0.offset, nom: $0.element, proche: false) }

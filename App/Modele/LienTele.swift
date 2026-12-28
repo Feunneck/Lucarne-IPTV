@@ -125,6 +125,7 @@ final class LienTele {
                     for (k, v) in entetes { t += "\(k): \(v)\r\n" }
                     c.send(content: Data((t + "\r\n").utf8) + corps, completion: .contentProcessed { _ in }); recevoir()
                 case .failed, .cancelled: finir()
+                case .waiting(let x) where x == .posix(.ECONNREFUSED): finir()
                 default: break
                 }
             }
