@@ -12,8 +12,13 @@ final class ParcoursTests: XCTestCase {
     @MainActor func onglet(_ a: XCUIApplication, _ n: String) {
         // En défilant, la barre d'onglets se réduit : un petit geste vers le bas la redéploie.
         if !a.tabBars.buttons[n].firstMatch.exists { a.swipeDown(); sleep(1) }
-        a.tabBars.buttons[n].firstMatch.tap(); sleep(2)
+        // Une machine de test très lente peut perdre l'appui : on vérifie que l'onglet a bien changé.
+        let b = a.tabBars.buttons[n].firstMatch
+        for essai in 1...3 { b.tap(); sleep(2); if b.isSelected { return }; print("ONGLET \(n) pas ouvert à l'essai \(essai)") }
+        XCTAssertTrue(b.isSelected, "L'onglet \(n) ne s'ouvre pas")
     }
+    /// Attend qu'un bouton disparaisse, sans imposer la vitesse de la machine.
+    @MainActor func disparu(_ b: XCUIElement, _ s: Int = 30) -> Bool { for _ in 0..<s { if !b.exists { return true }; sleep(1) }; return !b.exists }
 
     @MainActor func test1Connexion() {
         let app = XCUIApplication(); app.launch()
@@ -25,7 +30,7 @@ final class ParcoursTests: XCTestCase {
         app.swipeUp(); sleep(1); photo("03-accueil-bas")
         onglet(app, "Direct"); photo("04-direct")
         app.buttons["chaine-9002"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(10)
+        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 30), "La chaîne ne s'ouvre pas"); sleep(10)
         // Le tout premier flux de la machine de test est parfois lent.
         for _ in 0..<25 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(2); photo("05-chaine")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "La vidéo ne démarre pas")
@@ -34,8 +39,8 @@ final class ParcoursTests: XCTestCase {
         // Pause du direct : la suite s'enregistre, puis reprend au même endroit.
         app.buttons["lecture-pause"].tap(); sleep(7); photo("25-direct-pause")
         app.buttons["lecture-pause"].tap(); sleep(9); photo("26-direct-differe")
-        XCTAssertTrue(app.buttons["revenir"].exists, "Le différé ne démarre pas"); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled)
-        reveiller(app, "revenir"); app.buttons["revenir"].tap(); sleep(8); XCTAssertFalse(app.buttons["revenir"].exists)
+        XCTAssertTrue(app.buttons["revenir"].waitForExistence(timeout: 20), "Le différé ne démarre pas"); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled)
+        reveiller(app, "revenir"); app.buttons["revenir"].tap(); XCTAssertTrue(disparu(app.buttons["revenir"]), "Le retour au direct ne se fait pas")
         reveiller(app, "Plein écran"); app.buttons["Plein écran"].tap(); sleep(2); photo("06-chaine-large")
         for _ in 0..<3 where !app.buttons["Fermer la liste"].exists { reveiller(app, "liste-chaines"); app.buttons["liste-chaines"].tap(); sleep(2) }; photo("37-liste-rapide")
         app.buttons["Fermer la liste"].tap(); sleep(1)
