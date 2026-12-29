@@ -13,7 +13,7 @@ private val RX_DOTS = Regex("""(\s*·\s*)+""")
 
 /**
  * Regroupe les doublons d'un même titre (chaîne, film, série) sous une seule entrée.
- * Règles calibrées sur un vrai catalogue : "|FR| TF1 FHD+ (Resolution Exclusive)", "Avengers : Endgame (MULTI) FHD 2019",
+ * Exemples de noms à regrouper : "|FR| TF1 FHD+ (Edition Spéciale)", "Avengers : Endgame (MULTI) FHD 2019",
  * "|IMAX UHD| Aquaman (2018)", "Superman (4K) HDR10+ 2025", "Le Charles (FR)"…
  */
 object Grouping {
@@ -65,7 +65,7 @@ object Grouping {
         return s.replace("( ", "(").replace(" )", ")")
     }
 
-    /** Entrées "▀▄ FR ▀▄ CANAL+ ▄▀" : en-têtes décoratifs du fournisseur, pas des chaînes. */
+    /** Entrées "■ FR ■ CANAL+ ■" : en-têtes décoratifs du fournisseur, pas des chaînes. */
     fun isSeparator(name: String): Boolean = separatorRegex.containsMatchIn(name)
 
     /** Code pays du préfixe ("FR", "DE"…), ou null. */
@@ -104,7 +104,7 @@ object Grouping {
         return if (withCountry && c != null && c != "FR") "$s · $c" else s
     }
 
-    /** Étiquette de la variante : ce qui reste du nom une fois le titre retiré ("FHD+ · Resolution Exclusive", "4K HDR", "IMAX UHD", "3D MULTI"). */
+    /** Étiquette de la variante : ce qui reste du nom une fois le titre retiré ("FHD+ · Edition Spéciale", "4K HDR", "IMAX UHD", "3D MULTI"). */
     fun label(name: String, category: String?): String {
         val title = cleanTitle(name).substringBefore(" (")
         var r = prefixRegex.replace(name, "")

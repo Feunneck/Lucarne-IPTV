@@ -33,7 +33,7 @@ final class ModeleTests: XCTestCase {
         XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":0}}"#)))
     }
     func testNoms() {
-        for (a, b) in [("|FR| TF1 4K HDR UHD (Version Longue)", "TF1"), ("|FR| CANAL+ FHD+ (Version Longue)", "CANAL+"), ("|FR| CANAL J HD", "CANAL J"), ("|AR| STADE_3 HD", "STADE 3 · AR"), ("|LIGUE 1+| MATCH 2 SD (MULTI AUDIO)", "MATCH 2 · LIGUE 1+"), ("|FR| TV5 MONDE SD", "TV5 MONDE"), ("RTL 9", "RTL 9"), ("HD", "HD"), ("|FR| BFM 2 HD", "BFM 2")] {
+        for (a, b) in [("|FR| TF1 4K HDR UHD (Edition Spéciale)", "TF1"), ("|FR| CANAL+ FHD+ (Edition Spéciale)", "CANAL+"), ("|FR| CANAL J HD", "CANAL J"), ("|AR| STADE_3 HD", "STADE 3 · AR"), ("|LIGUE 1+| MATCH 2 SD (MULTI AUDIO)", "MATCH 2 · LIGUE 1+"), ("|FR| TV5 MONDE SD", "TV5 MONDE"), ("RTL 9", "RTL 9"), ("HD", "HD"), ("|FR| BFM 2 HD", "BFM 2")] {
             XCTAssertEqual(Regroupement.chaine(a).nom, b, a)
         }
         XCTAssertNotEqual(Regroupement.chaine("|FR| CANAL+ HD").groupe, Regroupement.chaine("|FR| CANAL HD").groupe)
@@ -50,9 +50,9 @@ final class ModeleTests: XCTestCase {
         let f = Regroupement.fusionner(cats)
         XCTAssertEqual(f.categories.map(\.nom), ["FR TNT (France)", "FR STADES (France)"]); XCTAssertEqual(f.vers["3"], "1")
         let c = { (i: Int, n: String, k: String) in Chaine(id: i, nom: n, logo: nil, categorie: k, guide: i == 12) }
-        let p = Poste.regrouper([c(10, "|FR| TF1 SD", "1"), c(11, "|FR| TF1 HD", "2"), c(12, "|FR| TF1 FHD", "3"), c(13, "|FR| TF1 4K HDR UHD (Version Longue)", "3"), c(14, "|FR| M6 SD", "1"), c(15, "|BE| TF1 HD", "4")], categories: Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0.nom) }), vers: f.vers)
+        let p = Poste.regrouper([c(10, "|FR| TF1 SD", "1"), c(11, "|FR| TF1 HD", "2"), c(12, "|FR| TF1 FHD", "3"), c(13, "|FR| TF1 4K HDR UHD (Edition Spéciale)", "3"), c(14, "|FR| M6 SD", "1"), c(15, "|BE| TF1 HD", "4")], categories: Dictionary(uniqueKeysWithValues: cats.map { ($0.id, $0.nom) }), vers: f.vers)
         XCTAssertEqual(p.map(\.nom), ["TF1", "M6", "TF1 · BE"]); XCTAssertEqual(p[0].variantes.map(\.id), [12, 13, 11, 10]); XCTAssertEqual(p[0].qualites, ["4K", "FHD", "HD", "SD"])
-        XCTAssertEqual(p[0].categories, ["1"]); XCTAssertEqual(p[0].pourGuide.id, 12); XCTAssertEqual(p[0].variantes[1].etiquette, "4K HDR UHD · Version Longue"); XCTAssertFalse(p[2].francais)
+        XCTAssertEqual(p[0].categories, ["1"]); XCTAssertEqual(p[0].pourGuide.id, 12); XCTAssertEqual(p[0].variantes[1].etiquette, "4K HDR UHD · Edition Spéciale"); XCTAssertFalse(p[2].francais)
     }
     func testReplaySurUneSeuleQualite() {
         let p = Poste.regrouper([Chaine(id: 1, nom: "TF1 FHD", logo: nil, categorie: "", guide: true), Chaine(id: 2, nom: "TF1 SD", logo: nil, categorie: "", archive: 3, guide: true)], categories: [:], vers: [:])[0]
@@ -196,7 +196,7 @@ final class ModeleTests: XCTestCase {
         XCTAssertEqual(Date.soiree(f.date(from: "2026-12-25T22:59:00Z")!), f.date(from: "2026-12-26T20:15:00Z")!)
     }
     func testLibelles() {
-        XCTAssertEqual(Regroupement.libelle("|FR| Aurore 1 4K HDR UHD (Version Longue)", 4), "4K · HDR")
+        XCTAssertEqual(Regroupement.libelle("|FR| Aurore 1 4K HDR UHD (Edition Spéciale)", 4), "4K · HDR")
         XCTAssertEqual(Regroupement.libelle("|FR| Aurore 1 FHD", 3), "Full HD"); XCTAssertEqual(Regroupement.libelle("Aurore 1 HD", 2), "HD"); XCTAssertEqual(Regroupement.libelle("Aurore", 0), "Standard")
     }
     func testTri() {

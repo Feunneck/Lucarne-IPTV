@@ -2,7 +2,7 @@ package io.lucarne.tv.data
 
 /**
  * Découpage du Direct français en sections courtes, au-dessus des catégories du fournisseur (qui ne changent pas).
- *  - « FR TV » (3 qualités fusionnées) : le fournisseur y glisse des en-têtes « ▀▄ FR JEUNESSE ▄▀ » : la section d'une chaîne
+ *  - « FR TV » (3 qualités fusionnées) : le fournisseur y glisse des en-têtes « ■ FR JEUNESSE ■ » : la section d'une chaîne
  *    est le dernier en-tête vu avant elle (état par catégorie brute : chaque qualité répète les en-têtes) ;
  *  - le sport français (5 catégories) : une seule entrée « Sport », rangée par diffuseur ;
  *  - tout le reste (étranger, Pluto, Rakuten, Belgique, Suisse…) reste en catégories.
@@ -44,7 +44,7 @@ object LiveSections {
         "ligue 1", "canal", "bein", "eurosport", "rmc", "dazn", "f1", "moto", "nba", "basket", "lnb", "prime",
         "equipe", "france tv", "tf1", "liga", "serie a",
     )
-    private val EVENT = Regex("live uniquement|direct uniquement|live only|live match only|match only|event|evenement|canal live|^canal\\+? live \\d|magnus|fanseat|ppv")
+    private val EVENT = Regex("live uniquement|direct uniquement|live only|live match only|match only|event|evenement|canal live|^canal\\+? live \\d|fanseat|ppv")
 
     /** [normName] : titre nettoyé ; [rawNames] : noms bruts des variantes (« (LIVE UNIQUEMENT) » est retiré du titre nettoyé). */
     internal fun sportRank(normName: String, rawNames: List<String> = emptyList()): Int {

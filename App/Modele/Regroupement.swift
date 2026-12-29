@@ -16,7 +16,7 @@ struct Motif: @unchecked Sendable {
 
 /// Réunit les doublons d'un même titre (chaîne, film, série) sous une seule carte.
 /// Règles reprises d'Aura TV (Android) :
-/// « |FR| TF1 FHD+ (Version Longue) », « Avengers : Endgame (MULTI) FHD 2019 », « |IMAX UHD| Aquaman (2018) »…
+/// « |FR| TF1 FHD+ (Edition Spéciale) », « Avengers : Endgame (MULTI) FHD 2019 », « |IMAX UHD| Aquaman (2018) »…
 enum Regroupement {
     private static let avant = #"(?<![\p{L}\p{N}])"#, apres = #"(?![\p{L}\p{N}])"#
     private static let mots = #"fhd\+\+|fhd\+|hd\+|4k\+|uhd\+|4k|uhd|2160p|1080p|1080i|720p|576p|480p|fhd|full ?hd|hd|sd|hq|lq|hdr10\+|hdr10|hdr|dolby vision|dv|hevc|h\.?265|x265|h\.?264|x264|10 ?bit|multi|vf|vff|vfq|vfi|vo|vost|vostfr|vostf|vosta|subfrench|truefrench|true fr|french|fr|eng|english|dubbed|blu-?ray|brrip|bdrip|webrip|web-?dl|hdtv|dvdrip|hdrip|hdlight|low|bkp|backup|remux|imax|3d|extended|unrated|director's cut|atmos|ddp5\.1|5\.1|7\.1|aac|ac3|dts"#
@@ -92,7 +92,7 @@ enum Regroupement {
         return s
     }
     private static let crochets = Motif(#"[\[\]\(\)\{\}|]"#), points = Motif(#"(\s*·\s*)+"#)
-    /// Ce qui distingue une version : « FHD+ · Version Longue », « 4K HDR », « MULTI · FHD ».
+    /// Ce qui distingue une version : « FHD+ · Edition Spéciale », « 4K HDR », « MULTI · FHD ».
     static func etiquette(_ nom: String, _ titre: String, _ categorie: String) -> String {
         var r = prefixe.remplacer(nom, "")
         if let x = r.range(of: titre, options: [.caseInsensitive, .diacriticInsensitive]) { r.replaceSubrange(x, with: " ") }

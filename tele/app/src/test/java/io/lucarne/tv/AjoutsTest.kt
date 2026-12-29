@@ -20,7 +20,7 @@ class AjoutsTest {
         assertTrue((0 until full.length()).any { full.getJSONObject(it).getString("id") == e.getString("id") && full.getJSONObject(it).getString("title") == e.getString("title") })
         assertTrue(Demo.answer("get_series_info", now) { 500 }.contains("Contre-jour")); assertEquals("[]", Demo.answer("inconnu", now) { 0 })
         assertTrue(c.liveUrl(9001).startsWith("https://devstreaming")); assertFalse(XtreamClient(Account("http://serveur.exemple", "u", "p")).demo)
-        // toutes les réponses passent aussi par l'analyseur du vrai catalogue
+        // toutes les réponses passent aussi par le même analyseur qu'un vrai compte
         assertEquals(16, CatalogParser.vod(Demo.answer("get_vod_streams", now) { 0 }.byteInputStream()).size)
     }
     @Test fun demoParLeReseau() {

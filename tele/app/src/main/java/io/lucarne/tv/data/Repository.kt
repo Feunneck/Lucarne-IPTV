@@ -91,7 +91,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
             fromPre(pre?.live, liveById) { p, items -> LiveGroup(p.key, p.title, items, items.map { liveCat(it) }.toSet()) }?.let { return@lazy it }
             val order = LinkedHashMap<String, MutableList<LiveChannel>>()
             for (ch in live) {
-                if (Grouping.isSeparator(ch.name)) continue      // en-têtes décoratifs "▀▄ FR ▀▄ CANAL+ ▄▀"
+                if (Grouping.isSeparator(ch.name)) continue      // en-têtes décoratifs "■ FR ■ CANAL+ ■"
                 order.getOrPut(Grouping.key(ch.name, withCountry = true)) { ArrayList() }.add(ch)
             }
             order.map { (k, items) ->
