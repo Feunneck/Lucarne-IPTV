@@ -73,28 +73,21 @@ class HomeProvider : ContentProvider() {
     }
 
     /**
-     * Les 15 premiers films de la catégorie « Films récemment ajoutés » du fournisseur (comme l'accueil de Lucarne ;
-     * avant : les 15 derniers ajouts de tout le catalogue), regroupés par titre. Sans réseau dès que possible :
+     * Les 15 derniers films ajoutés, regroupés par titre, comme « Nouveaux films » de l'accueil. Sans réseau dès que possible :
      * 1. catalogue déjà chargé par l'appli (même processus) ; 2. copie du catalogue sur le disque ;
-     * 3. à défaut seulement, la catégorie « récemment ajoutés » demandée au serveur.
+     * 3. à défaut seulement, la liste demandée au serveur.
      */
     private fun fetchNew(ctx: android.content.Context): List<VodGroup>? {
         (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.repo?.catalog?.let { return it.homeRecentVod.take(15) }
         return kotlinx.coroutines.runBlocking {
             val account = appPrefs(ctx).account.first() ?: return@runBlocking null
             val cache = CatalogCache(ctx.filesDir, account)
-            val recentCat = if (cache.file("vod_cat").exists()) cache.open(cache.file("vod_cat")).use { CatalogParser.categories(it) }
-                .firstOrNull { c -> Search.norm(c.name).let { n -> "recemment ajout" in n || "recently added" in n || "derniers ajout" in n } } else null
-            val items = if (cache.file("vod").exists()) cache.open(cache.file("vod")).use { CatalogParser.vod(it) }
-                .let { all -> recentCat?.let { c -> all.filter { it.categoryId == c.id }.takeIf { l -> l.isNotEmpty() } } ?: all }
-            else {
-                val client = XtreamClient(account)
-                val recent = client.vodCategories().firstOrNull { Search.norm(it.name).let { n -> n.contains("recemment") || n.contains("nouveaute") || n.contains("ajout") } }
-                client.vodStreams(recent?.id)
-            }
-            items.sortedByDescending { it.added }.take(300).groupBy { Grouping.key(it.name) }.map { (k, v) ->
+            val items = if (cache.file("vod").exists()) cache.open(cache.file("vod")).use { CatalogParser.vod(it) } else XtreamClient(account).vodStreams(null)
+            val adult = if (!cache.file("vod_cat").exists() || appPrefs(ctx).showAdult.first()) emptySet() else cache.open(cache.file("vod_cat")).use { CatalogParser.categories(it) }.filter { Grouping.isAdult(it.name) }.map { it.id }.toSet()
+            Grouping.versions(items.filter { it.categoryId !in adult }.sortedByDescending { it.added }.take(300), { it.name }, { it.tmdb }, { it.year }).map { (k, v) ->
                 val sorted = v.sortedByDescending { Grouping.rank(it.name, null) }
-                VodGroup(k, Grouping.cleanTitle(sorted.first().name), sorted, emptySet())
+                val (t, y) = Grouping.title(sorted.first().name)
+                VodGroup(k, Grouping.withYear(t, y ?: sorted.first().year), sorted, emptySet())
             }.sortedByDescending { it.added }.take(15)
         }
     }

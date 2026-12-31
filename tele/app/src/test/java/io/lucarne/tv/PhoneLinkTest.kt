@@ -25,8 +25,8 @@ class PhoneLinkTest {
         assertEquals(PhoneProtocol.tag(tv), PhoneProtocol.tag(mapOf("continue" to "{}", "fav_vod" to setOf("2", "1"), "audio" to "vo"))); assertNotEquals(PhoneProtocol.tag(tv), PhoneProtocol.tag(r))
     }
     @Test fun generique() {
-        assertEquals(30_000L to 95_000L, IntroSkip.parse("""{"intro":[{"start_ms":30000,"end_ms":95000}],"recap":[]}"""))
-        assertEquals(0L to 60_000L, IntroSkip.parse("""{"intro":[{"start_ms":null,"end_ms":60000}]}""")); assertNull(IntroSkip.parse("""{"intro":[]}""")); assertNull(IntroSkip.parse("non"))
+        assertEquals(listOf(Passage(Passage.Kind.INTRO, 30_000L, 95_000L)), IntroSkip.parse("""{"intro":[{"start_ms":30000,"end_ms":95000}],"recap":[]}"""))
+        assertEquals(listOf(Passage(Passage.Kind.INTRO, 0L, 60_000L)), IntroSkip.parse("""{"intro":[{"start_ms":null,"end_ms":60000}]}""")); assertTrue(IntroSkip.parse("""{"intro":[]}""").isEmpty()); assertTrue(IntroSkip.parse("non").isEmpty())
     }
     @Test fun etageres() {
         val vus = ArrayList<String>()

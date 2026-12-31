@@ -38,7 +38,6 @@ import io.lucarne.tv.data.Category
 import io.lucarne.tv.data.EpgEntry
 import io.lucarne.tv.data.LiveChannel
 import io.lucarne.tv.data.LiveGroup
-import io.lucarne.tv.data.LiveSections
 import io.lucarne.tv.data.Repository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -48,6 +47,9 @@ import kotlinx.coroutines.launch
 private fun Modifier.focusGroupCompat(): Modifier = this.focusGroup()
 
 const val CAT_ALL = "all"
+/** À l'ouverture du Direct, comme sur l'iPhone : tes favoris, sinon la première catégorie du fournisseur. */
+fun startCat(repo: Repository, catalog: Repository.Catalog): String =
+    if (repo.prefs.favLiveNow.value?.let { catalog.favLive(it).isNotEmpty() } == true) CAT_FAV else catalog.liveColumn.firstOrNull()?.id ?: CAT_ALL
 const val CAT_FAV = "fav"
 /** Style streaming : chaînes regardées dernièrement (historique des Préférences), la plus récente d'abord. */
 const val CAT_RECENT = "recent"
@@ -62,14 +64,14 @@ fun newestGroups(catalog: Repository.Catalog): List<LiveGroup> =
 
 fun channelsFor(catalog: Repository.Catalog, cat: String, favs: Set<Int>): List<LiveChannel> = when (cat) {
     CAT_ALL, CAT_RECENT -> catalog.liveGroups.map { it.primary }
-    CAT_FAV -> catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }.map { g -> g.variants.firstOrNull { it.id in favs } ?: g.primary }
+    CAT_FAV -> catalog.favLive(favs).map { g -> g.variants.firstOrNull { it.id in favs } ?: g.primary }
     CAT_NEW -> newestGroups(catalog).map { it.primary }
-    else -> if (LiveSections.isSection(cat)) catalog.liveGroupsIn(cat).map { it.primary } else catalog.live.filter { catalog.liveCat(it) == cat && !io.lucarne.tv.data.Grouping.isSeparator(it.name) }
+    else -> catalog.liveGroupsIn(cat).map { it.primary }
 }
 
 fun groupsFor(catalog: Repository.Catalog, cat: String, favs: Set<Int>, recent: List<Int> = emptyList()): List<LiveGroup> = when (cat) {
     CAT_ALL -> catalog.liveGroups
-    CAT_FAV -> catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }
+    CAT_FAV -> catalog.favLive(favs)
     CAT_RECENT -> recent.mapNotNull { catalog.liveGroupById[it] }.distinctBy { it.key }
     CAT_NEW -> newestGroups(catalog)
     else -> catalog.liveGroupsIn(cat)
@@ -151,9 +153,12 @@ fun CategoryColumn(
 
 /** Entrées fixes de la colonne du Direct (vues Liste et Guide) : Favoris, Récemment regardées, Récemment ajoutées, Toutes. */
 @Composable
-fun LiveFixedEntries(catalog: Repository.Catalog, favs: Set<Int>, cat: String, sel: SafeFocus, onCat: (String) -> Unit) {
-    //) : seulement « Toutes les chaînes » puis les catégories du fournisseur
-    // (Favoris, Récemment regardées / ajoutées retirés ; les favoris restent dans l'onglet ♥ de la capsule)
+fun LiveFixedEntries(catalog: Repository.Catalog, favs: Set<Int>, cat: String, sel: SafeFocus, recent: Boolean = false, onCat: (String) -> Unit) {
+    val n = remember(catalog, favs) { catalog.favLive(favs).size }
+    if (n > 0) ListRow("Favoris", modifier = (if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier).previewFocus("cat:$CAT_FAV"),
+        leading = { SideIcon(EntryIcon.Heart) }, trailing = { CountText(n) }, selected = cat == CAT_FAV) { onCat(CAT_FAV) }
+    if (recent) ListRow("Récentes", modifier = (if (cat == CAT_RECENT) Modifier.safeFocus(sel) else Modifier).previewFocus("cat:$CAT_RECENT"),
+        leading = { SideIcon(EntryIcon.History) }, selected = cat == CAT_RECENT) { onCat(CAT_RECENT) }
     ListRow("Toutes les chaînes", modifier = (if (cat == CAT_ALL) Modifier.safeFocus(sel) else Modifier).previewFocus("cat:$CAT_ALL"),
         leading = { SideIcon(EntryIcon.Live) }, trailing = { CountText(catalog.liveGroups.size) }, selected = cat == CAT_ALL) { onCat(CAT_ALL) }
 }
@@ -194,18 +199,18 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
     LoadEffect(Unit) {
         if (shown == null) {
             val ll = repo.prefs.lastLive.first()
-            shown = catalog.liveGroupById[ll] ?: catalog.liveGroups.firstOrNull { g -> g.variants.any { it.id in favs } } ?: catalog.liveGroups.firstOrNull()
+            shown = catalog.liveGroupById[ll] ?: catalog.favLive(favs).firstOrNull() ?: catalog.liveGroups.firstOrNull()
         }
     }
     LaunchedEffect(focusedGroup) { val g = focusedGroup ?: return@LaunchedEffect; pause(350); shown = g }
 
-    /** Plusieurs qualités : celle retenue pour cette chaîne est lancée directement ; sinon la fenêtre de choix (FHD en tête). */
+    /** Plusieurs qualités : celle retenue pour cette chaîne, sinon la meilleure ; « Changer de qualité » est dans l'appui long. */
     fun play(g: LiveGroup, cat: String, inCat: List<LiveChannel> = g.variants) {
         if (inCat.size <= 1) { onPlay((inCat.firstOrNull() ?: g.primary).id, cat); return }
         scope.launch {
             val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull()
-            val id = q?.let { liveOptions(catalog, inCat).firstOrNull { o -> o.label == q }?.id }
-            if (id != null) onPlay(id, cat) else picking = g to cat
+            val id = q?.let { liveOptions(catalog, inCat).firstOrNull { o -> o.named(q) }?.id }
+            onPlay(id ?: inCat.first().id, cat)
         }
     }
     fun fromStart(g: LiveGroup) { scope.launch {
@@ -240,15 +245,16 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
             if (inCat.size > 1) MenuAction("Changer de qualité", "La qualité choisie sera retenue pour cette chaîne") { picking = g to cat } else null,
             if (fav) MenuAction("Retirer des favoris") { scope.launch { g.variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavLive(it.id) } } }
             else MenuAction("Ajouter aux favoris", "Elle apparaîtra dans la rangée Favoris et sur l'accueil") { scope.launch { repo.prefs.toggleFavLive(ch.id) } },
-            if (view == 1) MenuAction("▦  Vue « À la une »", "La chaîne en grand, puis les rangées") { setView(0) } else null,
-            if (view == 1) MenuAction("▤  Vue « Guide »", "La grille des programmes · touche Menu ≡") { setView(2) } else null,
+            *favMoves(catalog, favs, g).map { (label, by) -> MenuAction(label) { scope.launch { repo.prefs.moveFavLive(g.variants.map { it.id }.toSet(), by, catalog.favLive(favs).map { x -> x.variants.map { it.id }.toSet() }) } } }.toTypedArray(),
+            if (view == 1) MenuAction("Vue « À la une »", "La chaîne en grand, puis les rangées") { setView(0) } else null,
+            if (view == 1) MenuAction("Vue « Guide »", "La grille des programmes · touche Menu ≡") { setView(2) } else null,
         ), back = back))
     } }
     fun more(g: LiveGroup, back: FocusRequester) {
         menu(MenuSpec(g.title, null, listOfNotNull(
             if (g.hasArchive) MenuAction("↺  Replays", "Les émissions passées de cette chaîne") { replays(g, back) } else null,
             MenuAction("☰  Vue liste", "Catégories à gauche, chaînes en lignes · touche Menu ≡") { setView(1) },
-            MenuAction("▤  Vue guide", "La grille des programmes, la chaîne en aperçu") { setView(2) },
+            MenuAction("Vue guide", "La grille des programmes, la chaîne en aperçu") { setView(2) },
         ), back = back))
     }
 
@@ -269,7 +275,7 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
     }
 
     picking?.let { (g, cat) ->
-        val opts = (if (cat == CAT_ALL || cat == CAT_FAV) g.variants else catalog.liveVariantsIn(g, cat))
+        val opts = g.variants
         VariantPicker(g.title, "Chaîne disponible en plusieurs qualités", liveOptions(catalog, opts),
             memory = Triple(repo.prefs, "live", g.key), onPick = { id -> picking = null; onPlay(id, cat) }, onClose = { picking = null })
     }
@@ -377,8 +383,8 @@ private fun LiveFeatured(repo: Repository, catalog: Repository.Catalog, shown: L
                          onMenu: (LiveGroup, FocusRequester) -> Unit) {
     val rows = remember(catalog, favs) {
         listOfNotNull(
-            catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }.takeIf { it.isNotEmpty() }?.let { "Favoris" to it.take(30) },
-            catalog.liveFrench.takeIf { it.isNotEmpty() }?.let { (if (catalog.liveSections.sections.isEmpty()) "Chaînes françaises" else "En ce moment sur FR TV") to it.take(40) },
+            catalog.favLive(favs).takeIf { it.isNotEmpty() }?.let { "Favoris" to it.take(30) },
+            catalog.liveFrench.takeIf { it.isNotEmpty() }?.let { "Chaînes françaises" to it.take(40) },
             catalog.sportGroups.takeIf { it.isNotEmpty() }?.let { "Sport" to it.take(30) },
         )
     }
@@ -441,7 +447,7 @@ private fun LiveFeatured(repo: Repository, catalog: Repository.Catalog, shown: L
 private fun LiveList(repo: Repository, catalog: Repository.Catalog, favs: Set<Int>,
                      onFocusGroup: (LiveGroup) -> Unit, onPlay: (LiveGroup, String, List<LiveChannel>) -> Unit,
                      onMenu: (LiveGroup, LiveChannel, String, List<LiveChannel>, FocusRequester) -> Unit, onView: (Int) -> Unit, grab: Boolean = false) {
-    var cat by rememberSaveable { mutableStateOf(CAT_ALL) }
+    var cat by rememberSaveable { mutableStateOf(startCat(repo, catalog)) }
     val lastLive by repo.prefs.lastLive.collectAsState(initial = -1)
     val recent by repo.prefs.recentLive.collectAsState(initial = null)
     val backNav = LocalBackNav.current
@@ -480,24 +486,24 @@ private fun LiveList(repo: Repository, catalog: Repository.Catalog, favs: Set<In
     }
     Row(Modifier.fillMaxSize().padding(top = TopInset + 6.dp, start = SafeH, end = SafeH)) {
         CategoryColumn(repo, "live", catalog.liveColumn, cat, catalog.liveColumnCount, toRight = listReq, title = "Direct", header = { sel ->
-            LiveFixedEntries(catalog, favs, cat, sel) { cat = it }
+            LiveFixedEntries(catalog, favs, cat, sel, !recent.isNullOrEmpty()) { cat = it }
         }) { cat = it }
         Spacer(Modifier.width(28.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(catTitle.uppercase(), fontSize = LucarneType.Headline, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(catTitle, fontSize = LucarneType.Headline, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     Text("  ›", fontSize = LucarneType.Headline, color = Color.White.copy(alpha = 0.6f))
                 }
                 Spacer(Modifier.width(16.dp))
                 // changement de vue (aussi touche Menu ≡) : seul bouton de l'écran, discret
                 KeyCap({ onView(2) }, Modifier.height(34.dp).width(120.dp), radius = 17.dp, scale = 1f) {
-                    Text("▤  Guide", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text("Guide", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
                 Spacer(Modifier.width(10.dp))
                 KeyCap({ onView(0) }, Modifier.height(34.dp).width(132.dp), radius = 17.dp, scale = 1f) {
-                    Text("▦  À la une", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text("À la une", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -512,8 +518,8 @@ private fun LiveList(repo: Repository, catalog: Repository.Catalog, favs: Set<In
                 contentPadding = PaddingValues(top = 4.dp, bottom = SafeV, start = 4.dp, end = 4.dp)) {
                 itemsIndexed(groups, key = { _, g -> g.key }) { index, g ->
                     val virtual = isVirtualCat(cat)
-                    val ch = (if (virtual) null else catalog.liveVariantsIn(g, cat).firstOrNull()) ?: g.variants.firstOrNull { it.id in favs } ?: g.primary
-                    val inCat = if (virtual) g.variants else catalog.liveVariantsIn(g, cat)
+                    val ch = g.variants.firstOrNull { it.id in favs } ?: g.primary
+                    val inCat = g.variants
                     // les listes virtuelles zappent dans toutes les chaînes (« récemment » n'est pas une catégorie du fournisseur)
                     val playCat = if (cat == CAT_RECENT || cat == CAT_NEW) CAT_ALL else cat
                     val rowReq = remember { FocusRequester() }
@@ -578,11 +584,20 @@ private fun LiveRow(repo: Repository, g: LiveGroup, ch: LiveChannel, variants: I
 fun liveOptions(catalog: Repository.Catalog, variants: List<LiveChannel>): List<PickOption> {
     val multiCat = variants.map { catalog.liveCat(it) }.distinct().size > 1
     return variants.map { ch ->
-        val q = io.lucarne.tv.data.Grouping.label(ch.name, null).let { if (it == ch.name || it == "Standard") "Standard" else it }
+        val from = catalog.liveCategoryName[ch.categoryId]
+        val q = io.lucarne.tv.data.Grouping.clearLabel(ch.name, from)
         val cat = catalog.liveMergedName[catalog.liveCat(ch)]?.let(::prettyCat)
-        PickOption(ch.id, q, listOfNotNull(if (multiCat) cat else null, if (ch.hasArchive) "↺ replay" else null).joinToString("  ·  ").ifBlank { null })
+        PickOption(ch.id, q, listOfNotNull(if (multiCat) cat else null, if (ch.hasArchive) "↺ replay" else null).joinToString("  ·  ").ifBlank { null },
+            old = io.lucarne.tv.data.Grouping.label(ch.name, null, io.lucarne.tv.data.Grouping.channel(ch.name).first.substringBefore(" · ")))
     }
 }
+
+/** « Monter » et « Descendre » d'une chaîne parmi les favoris. */
+fun favMoves(catalog: Repository.Catalog, favs: Set<Int>, g: LiveGroup): List<Pair<String, Int>> {
+    val l = catalog.favLive(favs); val i = l.indexOfFirst { it.key == g.key }
+    return if (i < 0) emptyList() else listOfNotNull(if (i > 0) "Monter dans mes favoris" to -1 else null, if (i < l.lastIndex) "Descendre dans mes favoris" to 1 else null)
+}
+
 
 /** Nombre aligné à droite dans une ligne de catégorie. */
 @Composable

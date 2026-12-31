@@ -39,6 +39,8 @@ data class VodItem(
     val added: Long,
     val trailer: String? = null,   // certains panels le donnent déjà dans la liste
     val tmdb: Int = 0,             // identifiant TMDB donné par le fournisseur (0 : inconnu)
+    /** Année donnée à part du nom. */
+    val year: Int? = null,
 )
 
 data class VodInfo(
@@ -119,9 +121,8 @@ object EpgClean {
 data class UserInfo(val status: String, val expDate: Long?, val maxConnections: String?, val activeConnections: String?)
 
 object FinDeTitre {
-    fun marge(durationMs: Long, episode: Boolean): Long =
-        (durationMs * (if (episode) 0.05 else 0.07)).toLong().coerceIn(90_000L, if (episode) 240_000L else 600_000L)
-
-    fun atteinte(positionMs: Long, durationMs: Long, episode: Boolean): Boolean =
-        durationMs > 0 && durationMs - positionMs < marge(durationMs, episode)
+    /** Terminé au-delà de 94 %, la même règle que sur l'iPhone : le générique compte comme vu. */
+    fun atteinte(positionMs: Long, durationMs: Long): Boolean = durationMs > 0 && positionMs.toDouble() / durationMs > 0.94
+    /** En dessous d'une demi-minute, c'était un coup d'œil, pas une vraie lecture. */
+    const val COUP_D_OEIL = 30_000L
 }

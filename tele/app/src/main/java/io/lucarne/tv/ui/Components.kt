@@ -34,8 +34,6 @@ private val RX_PIPE = Regex("""\s*\|\s*""")
 private val RX_OPEN_PAR = Regex("""\(\s+""")
 private val RX_CLOSE_PAR = Regex("""\s+\)""")
 private val RX_MULTI_SP = Regex("""\s{2,}""")
-private val RX_WORD = Regex("""[\p{L}\p{N}+]+""")
-private val RX_ELISION = Regex("""(?<=\s)([DL])(?=['’])""")
 
 /** Ligne de liste (catégorie, chaîne, épisode) avec focus visible. Sur la ligne qui a le focus, un nom trop long
  * défile lentement après 1 s au lieu d'être coupé. */
@@ -314,14 +312,31 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 /** Dégradé propre à chaque titre (toujours le même pour un titre donné), pour les affiches manquantes. */
 fun posterBrush(title: String): androidx.compose.ui.graphics.Brush {
     val h = (title.hashCode() and 0x7fffffff) % 360
-    val a = Color.hsv(h.toFloat(), 0.55f, 0.42f)
-    val b = Color.hsv(((h + 40) % 360).toFloat(), 0.65f, 0.16f)
+    val a = Color.hsv(h.toFloat(), 0.42f, 0.38f)
+    val b = Color.hsv(((h + 40) % 360).toFloat(), 0.55f, 0.17f)
     return androidx.compose.ui.graphics.Brush.linearGradient(listOf(a, b))
 }
 
-/** Noms de catégories fournis en MAJUSCULES : affichés en casse normale (« PLUTO TV (FRANCE) » → « Pluto TV (France) »).
- *  Les sigles courts (FR, TV, 4K, HDR, UHD…) et les noms déjà en casse mixte restent tels quels. */
-fun prettyCat(name: String): String = tidyName(caseCat(name))
+private val SIGLES = setOf("FR", "TNT", "TV", "HD", "FHD", "4K", "HDR", "HDR10", "UHD", "IMAX", "NBA", "F1", "UFC", "DAZN", "HBO", "MLS", "UK", "USA", "US", "CA", "PPV", "LNB", "OSN", "3D", "BE", "DZ", "MA", "TN", "VOST", "PL", "CBS", "AF", "AD", "AR", "STC", "DSTV", "BBC")
+private val LIAISONS = setOf("DE", "DU", "DES", "ET", "LA", "LE", "LES", "EN", "AU", "AUX", "À", "OU", "THE", "OF", "BY")
+private val RX_ETUDES = Regex("""\([^)]*\|[^)]*\|[^)]*\)""")
+private val RX_BARRE = Regex("""\s*\|\s*""")
+
+/** Nom de catégorie lisible, le même que sur l'iPhone : « COMEDIE ( STUDIO A| STUDIO B | … ) » devient « Comedie »,
+ *  « |FR| SPORT » devient « FR / Sport » ; un nom déjà en casse mixte reste tel quel. */
+fun prettyCat(name: String): String {
+    val t = name.replaceFirst(RX_ETUDES, "").replace(RX_BARRE, " / ").replace(RX_OPEN_PAR, "(").replace(RX_CLOSE_PAR, ")").trim(' ', '/', '!')
+    if (t.count { it.isUpperCase() } <= t.count { it.isLowerCase() }) return t
+    return t.split(' ').filter { it.isNotEmpty() }.mapIndexed { i, m ->
+        val core = m.trim('(', ')')
+        if (core.split('/').filter { it.isNotEmpty() }.all { it in SIGLES } || '+' in m && m.length < 4) return@mapIndexed m
+        if (i > 0 && core in LIAISONS) return@mapIndexed m.lowercase()
+        val low = m.lowercase(); val k = low.indexOfFirst { it.isLetter() }
+        // « D'ANNÉE » : l'article reste petit, le nom prend la majuscule
+        if (k < 0) low else if (i > 0 && low.length > k + 2 && low[k] in "dl" && low[k + 1] in "'’") low.substring(0, k + 2) + low[k + 2].uppercase() + low.substring(k + 3)
+        else low.substring(0, k) + low[k].uppercase() + low.substring(k + 1)
+    }.joinToString(" ")
+}
 
 /** « FR TV Cinema FHD ( Dolby Digital) » → « FR TV Cinema FHD (Dolby Digital) » ; « LIGUE 1+ | DAZN » → « LIGUE 1+ · DAZN ». */
 fun tidyName(s: String): String = s
@@ -330,25 +345,6 @@ fun tidyName(s: String): String = s
     .replace(RX_MULTI_SP, " ")
     .trim(' ', '·', '-', '|')
 
-private fun caseCat(name: String): String {
-    val letters = name.filter { it.isLetter() }
-    if (letters.length < 4 || letters.count { it.isUpperCase() } < letters.length * 0.8) return name
-    var first = true
-    return RX_WORD.replace(name) { m ->
-        val w = m.value
-        val keep = w.any { it.isDigit() } || w in ACRONYMS || (w.length <= 2 && w !in COMMON_SHORT)
-        val out = when {
-            keep -> w
-            !first && w in COMMON_SHORT -> w.lowercase()
-            else -> w.lowercase().replaceFirstChar { it.uppercase() }   // noms propres (France, Pluto…) : majuscule à chaque mot
-        }
-        if (w.any { it.isLetter() }) first = false
-        out
-    }.replace(RX_ELISION) { it.value.lowercase() }   // « de fin d'Année »
-}
-
-private val COMMON_SHORT = setOf("LES", "DES", "DU", "DE", "LA", "LE", "ET", "EN", "UN", "UNE", "AUX", "SUR", "PAR", "THE", "AND", "NOS", "VOS", "FIN")
-private val ACRONYMS = setOf("HDR", "UHD", "FHD", "IMAX", "VOSTFR", "VF", "VO", "MULTI", "DAZN", "HBO", "BEIN", "RMC", "TNT", "NBA", "NFL", "UFC", "MMA", "OCS", "AMC", "MTV")
 /** Frontière de recomposition : l'état lu dans [content] ne fait recomposer que ce bloc, pas l'écran qui le contient. */
 @Composable
 fun Isolated(content: @Composable () -> Unit) = content()

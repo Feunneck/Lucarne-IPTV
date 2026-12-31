@@ -58,37 +58,34 @@ fun SeriesScreen(repo: Repository, catalog: Repository.Catalog, onOpen: (Int) ->
 private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOpen: (Int) -> Unit, onFeatured: () -> Unit) {
     val favs by repo.prefs.favSeries.collectAsState(initial = emptySet())
     val sort by repo.prefs.vodSort.collectAsState(initial = "recent")
-    var cat by rememberSaveable { mutableStateOf("recent") }
-    var picking by remember { mutableStateOf<SeriesGroup?>(null) }
+    var cat by rememberSaveable { mutableStateOf(CAT_ALL) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(emptySet<GridFilter>()) }
+    val watched by repo.prefs.watched.collectAsState(initial = emptySet())
     val scope = rememberCoroutineScope()
     val menu = LocalActionMenu.current
 
     fun compute(): List<SeriesGroup> {
         val base = when (cat) {
-            "recent" -> catalog.seriesByModified.take(400)
             CAT_ALL -> catalog.seriesByModified
-            CAT_FAV -> catalog.seriesByModified.filter { g -> g.variants.any { it.id in favs } }
+            CAT_FAV -> catalog.favSeries(favs)
             else -> catalog.seriesGroupsByCat[cat].orEmpty()
         }
-        return when (sort) {
-            "az" -> catalog.seriesAzRank.let { r -> base.sortedBy { r[it] ?: Int.MAX_VALUE } }
-            "rating" -> base.map { it to (it.rating?.toDoubleOrNull() ?: 0.0) }.sortedByDescending { it.second }.map { it.first }
-            else -> base
-        }
+        val begun = watched.mapNotNullTo(HashSet()) { k -> if (k.startsWith("ep:")) k.split(':').getOrNull(1)?.toIntOrNull() else null }
+        return gridItems(base, sort, filter, { it.title }, { it.rating }, { g -> g.variants.any { io.lucarne.tv.data.Grouping.weight(it.name, catalog.seriesCategoryName[it.categoryId]) == 4 } },
+            { g -> g.variants.any { it.id in begun } }, { catalog.seriesAzRank[it] ?: Int.MAX_VALUE })
     }
-    val firstKey = remember { listOf<Any?>(catalog, cat, favs, sort) }
+    val firstKey = remember { listOf<Any?>(catalog, cat, favs, sort, filter) }
     var items by remember { mutableStateOf(compute()) }
-    LaunchedEffect(catalog, cat, favs, sort) {
-        if (listOf<Any?>(catalog, cat, favs, sort) == firstKey) return@LaunchedEffect
+    LaunchedEffect(catalog, cat, favs, sort, filter) {
+        if (listOf<Any?>(catalog, cat, favs, sort, filter) == firstKey) return@LaunchedEffect
         items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { compute() }
     }
-    val favCount = remember(catalog, favs) { catalog.seriesGroups.count { g -> g.variants.any { it.id in favs } } }
+    val favCount = remember(catalog, favs) { catalog.favSeries(favs).size }
     val title = when (cat) {
-        "recent" -> "Mises à jour"; CAT_ALL -> "Toutes les séries"; CAT_FAV -> "Favoris"
+        CAT_ALL -> "Toutes les séries"; CAT_FAV -> "Favoris"
         else -> prettyCat(catalog.seriesCategoryName[cat] ?: "")
     }
     // séries suivies avec un épisode sorti depuis le dernier vu : badge « NOUVEAU »
-    val watched by repo.prefs.watched.collectAsState(initial = emptySet())
     val followed = remember(watched) { io.lucarne.tv.data.NewEpisodes.followed(watched).toSet() }
 
     val gridReq = remember { SafeFocus() }
@@ -99,14 +96,13 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
     var reopen by rememberSaveable { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxSize()) {
         CategoryColumn(repo, "series", catalog.seriesColumn, cat, catalog.seriesCatCount, toRight = gridReq, header = { sel ->
-            ListRow("Mises à jour récentes", modifier = if (cat == "recent") Modifier.safeFocus(sel) else Modifier, selected = cat == "recent") { cat = "recent"; toTop++ }
             ListRow("Toutes les séries", modifier = if (cat == CAT_ALL) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(catalog.seriesGroups.size) }, selected = cat == CAT_ALL) { cat = CAT_ALL; toTop++ }
             ListRow("$FAV_ON Favoris", modifier = if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(favCount) }, selected = cat == CAT_FAV) { cat = CAT_FAV; toTop++ }
         }) { cat = it; toTop++ }
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
-        GridHeader(title, items.size, "séries", sort, onFeatured) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
-        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur une série pour l'ajouter aux favoris" else "Aucune série")
+        GridHeader(title, items.size, "séries", sort, onFeatured, filter, { filter = it; toTop++ }) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
+        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur une série pour l'ajouter aux favoris" else if (filter.isEmpty()) "Aucune série" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
         else PosterGrid(items, gridState, key = { it.key }) { index, g ->
             val me = remember { FocusRequester() }
             LaunchedEffect(g.key) { if (reopen == g.key.toString()) { pause(50); runCatching { me.requestFocus() }; reopen = null } }
@@ -114,20 +110,14 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
             val fav = g.variants.any { it.id in favs }
             val isNew = remember(g, followed) { g.variants.any { it.id in followed } && g.lastModified > System.currentTimeMillis() / 1000 - 14 * 86400 }
             val genre = rememberGenre(repo, catalog, "series", g.primary.id)
-            val sub = remember(g, genre) { listOfNotNull(listOfNotNull(g.primary.releaseDate?.take(4)?.takeIf { it.length == 4 }, genre).joinToString(" | ").ifBlank { null }, if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · ").ifBlank { null } }
-            PosterCard(g.title, g.cover, badge = g.rating?.let(::ratingChip), favorite = fav, sub = sub, corner = if (isNew) "NOUVEAU" else null,
+            val sub = remember(g, genre) { listOfNotNull(listOfNotNull(yearOf(g.title), genre).joinToString(" | ").ifBlank { null }, if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · ").ifBlank { null } }
+            PosterCard(stripYear(g.title), g.cover, restLines = 2, badge = g.rating?.let(::ratingChip), favorite = fav, sub = sub, corner = if (isNew) "NOUVEAU" else null,
                 modifier = (if (isFirst) Modifier.safeFocus(gridReq) else Modifier).focusRequester(me).previewFocus("grid:$index"),
                 onLongClick = { menu(seriesMenu(g, fav, back = me, onOpen = onOpen,
                     toggleFav = { scope.launch { if (fav) g.variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavSeries(it.id) } else repo.prefs.toggleFavSeries(g.primary.id) } })) },
-                onClick = { reopen = g.key.toString(); if (g.variants.size > 1) picking = g else onOpen(g.primary.id) })
+                onClick = { reopen = g.key.toString(); onOpen(g.primary.id) })
         }
         }
-    }
-
-    picking?.let { g ->
-        VariantPicker(g.title, "La meilleure qualité est en premier",
-            g.variants.map { PickOption(it.id, catalog.seriesLabel(it), catalog.seriesCategoryName[it.categoryId]?.let(::prettyCat)) },
-            memory = Triple(repo.prefs, "series", g.key), onPick = { picking = null; onOpen(it) }, onClose = { picking = null })
     }
 }
 

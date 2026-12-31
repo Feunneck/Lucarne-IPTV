@@ -131,6 +131,8 @@ class EcransTest {
     @Test fun accueil() {
         val r = repo(); val cont = runBlocking { r.prefs.continueWatching.first() }; val fav = runBlocking { r.prefs.favLive.first() }
         val rails = io.lucarne.tv.v2.AccueilData.rails(catalog, cont, fav, emptyList(), emptyList(), catalog.vodGroups.takeLast(8).map { "vod" to it.primary.id }, HomeRows.DEFAULT)
+        val air = rails.map { r -> if (r.id != "channels") r else r.copy(items = r.items.mapIndexed { k, x -> x.copy(caption = listOf("Horizons lointains", "Le journal", "Nuit polaire")[k % 3], progress = 0.2f + k * 0.25f) }) }
+        shot("accueilSuite", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(air.drop(1), io.lucarne.tv.v2.AccueilActions(), Modifier) } }
         shot("accueil", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(rails, io.lucarne.tv.v2.AccueilActions(), Modifier) } }
     }
     /** La démo ne touche ni aux favoris ni aux reprises de l'utilisateur. */
@@ -179,6 +181,12 @@ class EcransTest {
     /** La colonne du Guide avec un fournisseur sans « FR TV » : toutes ses catégories, dans son ordre. */
     @Test fun guideCategories() = home("guideCategories", TAB_LIVE, "cat:3")
     @Test fun films() = home("films", TAB_VOD, null)
+    private fun vue(nom: String, tab: Int, focus: String?, regler: suspend (Prefs) -> Unit) { val r = repo(); runBlocking { regler(r.prefs) }; shot(nom, focus) { HomeScreen(r, {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, initialTab = tab) } }
+    @Test fun filmsGrille() = vue("filmsGrille", TAB_VOD, "grid:2") { it.setCatalogView(1) }
+    @Test fun directUne() = vue("directUne", TAB_LIVE, null) { it.setLiveView(0) }
+    @Test fun directListe() = vue("directListe", TAB_LIVE, null) { it.setLiveView(1) }
+    @Test fun ficheFilm() { val r = repo(); shot("ficheFilm", null) { VodDetailScreen(r, 103, {}) } }
+    @Test fun ficheSerie() { val r = repo(); shot("ficheSerie", null) { SeriesDetailScreen(r, 501, { _, _ -> }) } }
     @Test fun series() = home("series", TAB_SERIES, null)
     @Test fun favoris() = home("favoris", 6, "row:0:0")
     @Test fun recherche() = home("recherche", TAB_SEARCH, "res:vod:0", "le")

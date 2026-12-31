@@ -109,8 +109,10 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
     val title = stripYear((group?.title ?: vod.name))
     // version par défaut selon les langues préférées (Réglages › Lecture) ; le bouton « Version » permet d'en choisir une autre
     val audioLang by repo.prefs.audioLang.collectAsState(initial = "fr")
-    val subLang by repo.prefs.subLang.collectAsState(initial = "off")
-    val preferred = variants[io.lucarne.tv.data.Grouping.preferredIndex(variants, { it.name }, { catalog.vodCategoryName[it.categoryId] }, audioLang, subLang)]
+    // une version choisie à la main pour ce film passe avant
+    var kept by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(group?.key, picker) { kept = group?.key?.let { runCatching { repo.prefs.quality("vod", it) }.getOrNull() } }
+    val preferred = kept?.let { q -> vodOptions(catalog, variants).firstOrNull { it.named(q) }?.id }?.let { k -> variants.firstOrNull { it.id == k } } ?: variants[io.lucarne.tv.data.Grouping.preferredIndex(variants, { it.name }, { catalog.vodCategoryName[it.categoryId] }, audioLang)]
 
     LoadEffect(id) {
         val tmdbId = variants.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0
@@ -122,7 +124,7 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
             }
         }
         for (v in variants) { info = repo.vodInfo(v.id); if (!info?.plot.isNullOrBlank() || info?.trailer != null) break }
-        for (v in variants) { val p = repo.prefs.getPosition("vod:${v.id}"); if (p > 60_000) { resume = v.id to p; break } }
+        for (v in variants) { val p = repo.prefs.getPosition("vod:${v.id}"); if (p > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL) { resume = v.id to p; break } }
     }
     LaunchedEffect(Unit) { if (UiMode.focus == null) { pause(120); runCatching { mainReq.requestFocus() } } }
 
@@ -241,9 +243,9 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
     // cette série, sinon celle qui correspond aux langues préférées
     LaunchedEffect(group?.key) {
         if (group == null || variants.size < 2 || id != group.primary.id) return@LaunchedEffect
-        val kept = repo.prefs.quality("series", group.key)?.let { l -> variants.firstOrNull { seriesVersionLabel(catalog, it) == l } }
+        val kept = repo.prefs.quality("series", group.key)?.let { l -> seriesOptions(catalog, variants).firstOrNull { it.named(l) }?.id?.let { k -> variants.firstOrNull { it.id == k } } }
         val pick = kept ?: variants[io.lucarne.tv.data.Grouping.preferredIndex(variants, { it.name }, { catalog.seriesCategoryName[it.categoryId] },
-            repo.prefs.audioLang.first(), repo.prefs.subLang.first())]
+            repo.prefs.audioLang.first())]
         if (pick.id != variantId) variantId = pick.id
     }
 
@@ -269,7 +271,7 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
         val all = info?.seasons?.values?.flatten() ?: return@run null
         val c = cont.filter { it.key.startsWith("ep:$variantId:") }.maxByOrNull { it.updated }
         val ep = c?.let { e -> all.firstOrNull { "ep:$variantId:${it.id}" == e.key } }
-        if (c != null && ep != null && !c.next && c.positionMs > 60_000) {
+        if (c != null && ep != null && !c.next && c.positionMs > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL) {
             val left = ((c.durationMs - c.positionMs) / 60_000).toInt().coerceAtLeast(1)
             Triple(ep, "Reprendre S${ep.season} E${ep.number}" + if (c.durationMs > 0) " · $left min restantes" else "", true)
         } else info?.seasons?.let { s -> io.lucarne.tv.data.NewEpisodes.next(variantId, s, watched) }?.episode
@@ -282,12 +284,12 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
     val backdrop = tmdb?.backdrop ?: info?.backdrop?.takeIf { it.startsWith("http") }
     val look = rememberBackLook(backdrop)
     val tint = look?.tint ?: LucarneColors.Bg
-    val title = group?.title ?: series.name
+    val title = stripYear(group?.title ?: series.name)
     ActionMenuHost {
     val menu = LocalActionMenu.current
     Box(Modifier.fillMaxSize().background(LucarneColors.Bg)) {
         PageBackdrop(backdrop?.takeIf { look?.hide != true }, tint, scrim = look?.scrim ?: 0f, bottomFrom = if (below) 0.25f else 0.5f, left = 0.92f,
-            poster = if (backdrop == null) group?.cover ?: series.cover else null)
+            poster = if (backdrop == null) group?.cover ?: series.cover else null, posterH = 176.dp)
         Column(Modifier.fillMaxSize().padding(top = SafeV + if (below) 0.dp else 10.dp)) {
             Column(Modifier.padding(horizontal = SafeH)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -307,13 +309,13 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                     Spacer(Modifier.height(14.dp))
                     // bouton principal : reprendre l'épisode commencé, sinon le premier pas encore vu
                     val eps = info?.seasons?.get(season).orEmpty()
-                    val started = eps.firstOrNull { !seen(it) && (positions[it.id] ?: 0L) > 60_000 }
+                    val started = eps.firstOrNull { !seen(it) && (positions[it.id] ?: 0L) > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL }
                     val next = resume?.first ?: started ?: eps.firstOrNull { !seen(it) } ?: eps.firstOrNull()
                     ButtonRow {
                         if (next != null) {
                             val p = positions[next.id] ?: 0L
                             LaunchedEffect(Unit) { if (!mainFocused && UiMode.focus == null) { mainFocused = true; pause(30); runCatching { mainReq.requestFocus() } } }
-                            LucarneButton("▶  " + (resume?.takeIf { it.first.id == next.id }?.second ?: if (p > 60_000) "Reprendre S${next.season} E${next.number}" else "Lire S${next.season} E${next.number}"),
+                            LucarneButton("▶  " + (resume?.takeIf { it.first.id == next.id }?.second ?: if (p > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL) "Reprendre S${next.season} E${next.number}" else "Lire S${next.season} E${next.number}"),
                                 Modifier.focusRequester(mainReq).previewFocus("main"), primary = true) { onPlay(variantId, next.id) }
                         }
                         if (info?.trailer != null) LucarneButton("Bande-annonce") { Trailer.open(ctx, info!!.trailer!!) }
@@ -328,8 +330,8 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         // choix retenu pour cette série (s'applique à la prochaine ouverture et aux épisodes suivants)
-                        items(variants, key = { it.id }) { v -> Pill(seriesVersionLabel(catalog, v), null, v.id == variantId) {
-                            variantId = v.id; group?.key?.let { k -> scope.launch { repo.prefs.setQuality("series", k, seriesVersionLabel(catalog, v)) } } } }
+                        items(seriesOptions(catalog, variants), key = { it.id }) { v -> Pill(v.label, null, v.id == variantId) {
+                            variantId = v.id; group?.key?.let { k -> scope.launch { repo.prefs.setQuality("series", k, v.label) } } } }
                     }
                 }
             }
@@ -438,7 +440,7 @@ private fun EpisodeCard(ep: Episode, t: Tmdb.Episode?, pos: Long, seen: Boolean,
                 if (seen) Text("✓ vu", fontSize = LucarneType.Caption, fontWeight = FontWeight.Bold, color = LucarneColors.Bg,
                     modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color.White, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp))
                 val dur = ep.duration?.split(":")?.mapNotNull { it.toIntOrNull() }?.let { if (it.size == 3) (it[0] * 3600 + it[1] * 60 + it[2]) * 1000L else 0L } ?: 0L
-                if (pos > 60_000 && !seen) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) {
+                if (pos > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL && !seen) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp)) {
                     ProgressBar(if (dur > 0) (pos.toFloat() / dur).coerceIn(0.03f, 1f) else 0.5f, Modifier.fillMaxWidth(), Color.White, 3.dp) }
             }
             Spacer(Modifier.width(14.dp))
@@ -450,7 +452,7 @@ private fun EpisodeCard(ep: Episode, t: Tmdb.Episode?, pos: Long, seen: Boolean,
                     (prettyDuration(ep.duration) ?: t?.runtimeMin?.let { "$it min" })?.let { Spacer(Modifier.width(8.dp)); MetaChip(it) }
                 }
                 val date = t?.airDate?.let { runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.FRANCE)) }.getOrNull() }
-                val extra = listOfNotNull(date, if (pos > 60_000 && !seen) "reprendre à ${msToClock(pos)}" else null).joinToString("  ·  ")
+                val extra = listOfNotNull(date, if (pos > io.lucarne.tv.data.FinDeTitre.COUP_D_OEIL && !seen) "reprendre à ${msToClock(pos)}" else null).joinToString("  ·  ")
                 if (extra.isNotBlank()) Text(extra, fontSize = LucarneType.Caption, color = LucarneColors.Muted, modifier = Modifier.padding(top = 3.dp))
                 Text((ep.plot?.takeIf { it.isNotBlank() } ?: t?.overview) ?: "", fontSize = LucarneType.Caption, lineHeight = 17.sp, color = Color.White.copy(alpha = 0.78f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
@@ -518,6 +520,11 @@ fun seriesVersionLabel(catalog: io.lucarne.tv.data.Repository.Catalog, s: io.luc
     val cat = catalog.seriesCategoryName[s.categoryId]
     return listOfNotNull(io.lucarne.tv.data.Grouping.language(s.name, cat), io.lucarne.tv.data.Grouping.qualityLabel(s.name, cat)).joinToString(" · ").ifBlank { catalog.seriesLabel(s) }
 }
+
+fun seriesOptions(catalog: io.lucarne.tv.data.Repository.Catalog, l: List<io.lucarne.tv.data.SeriesItem>): List<PickOption> = l.map { v ->
+    val main = seriesVersionLabel(catalog, v)
+    PickOption(v.id, main, catalog.seriesLabel(v).takeIf { it != main }, old = catalog.seriesCategoryName[v.categoryId] ?: v.name)
+}.apart { id -> l.firstOrNull { it.id == id }?.let { catalog.seriesCategoryName[it.categoryId] } }
 
 /** « fin à 23:41 » : maintenant + la durée (moins la position de reprise) ; rien si la durée est inconnue. */
 fun endAt(minutes: Int?, resumeMs: Long?, now: Long): String? {

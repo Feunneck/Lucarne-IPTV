@@ -197,7 +197,7 @@ fun HomeScreen(
                         Box(Modifier.fillMaxSize().shownIf(active).padding(if (bleed(t)) PaddingValues(0.dp) else if (fullBleed(t)) PaddingValues(start = RailW) else pad)) {
                         CompositionLocalProvider(LocalBackNav provides navOf(t), LocalTabActive provides active, LocalRailInset provides (if (bleed(t)) RailW else 0.dp)) {
                         tabStates.SaveableStateProvider(t) { when (t) {
-                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform, onPlayRec)
+                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform, onPlayRec, onSport = { tab = TAB_SPORT })
                     1 -> LiveScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     2 -> GuideScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     3 -> VodScreen(repo, s.catalog, onOpenVod, onPlayVod)
@@ -223,6 +223,7 @@ fun HomeScreen(
         if ((switching || sportFirst && !faded) && !UiMode.preview && hoverTab == TAB_SPORT)
             Box(Modifier.fillMaxSize().background(LucarneColors.Bg).padding(pad)) { TabSkeleton() }
         }
+        if (railFocused) Box(Modifier.fillMaxSize().background(LucarneColors.Bg.copy(alpha = 0.5f)))   // menu ouvert : le contenu s'efface derrière
         LeftRail(tab, tabFocus, onHover = { hoverTab = it }, onPick = { hoverTab = it; tab = it },
             rightTarget = { backNav.downFocus?.orNull() ?: backNav.category }, onNavFocus = { v -> railFocused = v; if (!v) hoverTab = tab; backNavs.values.forEach { it.inRail = v } })
         if (exitArmed) Text("Appuie encore sur Retour pour quitter", fontSize = LucarneType.Body, color = Color.White,
@@ -237,35 +238,36 @@ fun HomeScreen(
 @Composable
 private fun LeftRail(tab: Int, focus: List<FocusRequester>, onHover: (Int) -> Unit, onPick: (Int) -> Unit, rightTarget: () -> FocusRequester?, onNavFocus: (Boolean) -> Unit) {
     val scrim = remember { BakedGradient.horizontal(0f to LucarneColors.Bg.copy(alpha = 0.92f), 0.6f to LucarneColors.Bg.copy(alpha = 0.7f), 1f to Color.Transparent) }
-    var label by remember { mutableIntStateOf(-1) }   // libellé de l'entrée au focus : à place fixe en haut, il ne masque plus le contenu
-    Box(Modifier.fillMaxHeight().width(RailW).drawBehind { drawBaked(scrim) }
-        .onFocusChanged { onNavFocus(it.hasFocus); if (!it.hasFocus) label = -1 }
+    val drawer = remember { BakedGradient.horizontal(0f to LucarneColors.Bg, 0.64f to LucarneColors.Bg, 1f to Color.Transparent) }
+    // au focus, le menu s'ouvre avec le nom de chaque onglet ; il se referme dès qu'on revient au contenu, qui n'a pas bougé
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxHeight().width(if (open) RAIL_OPEN + 110.dp else RailW).drawBehind { drawBaked(if (open) drawer else scrim) }
+        .onFocusChanged { onNavFocus(it.hasFocus); open = it.hasFocus }
         .exitOnlyRight { rightTarget() }
         // on n'entre dans le rail que par Gauche, Retour ou une demande explicite : Bas/Haut au bord du contenu n'y sautent pas
         .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Enter) focus[tab] else FocusRequester.Cancel } }
         .focusGroup()) {
         Column(Modifier.fillMaxHeight().padding(start = 12.dp, top = SafeV, bottom = SafeV), verticalArrangement = Arrangement.Center) {
-            for ((i, ic) in RAIL) RailItem(i, ic, tab == i, focus[i], onHover, onPick) { label = i }
+            for ((i, ic) in RAIL) RailItem(i, ic, tab == i, open, focus[i], onHover, onPick)
         }
-        Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp).width(RailW - 24.dp), contentAlignment = Alignment.Center) { Clock() }
-        if (label >= 0) Text(TABS[label], fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, softWrap = false,
-            modifier = Modifier.align(Alignment.TopStart).wrapContentWidth(align = Alignment.Start, unbounded = true).offset(x = RailW + 2.dp, y = 2.dp)
-                .background(LucarneColors.Panel.copy(alpha = 0.96f), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 4.dp))
+        Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 14.dp).width(RailW - 24.dp), contentAlignment = Alignment.Center) { Clock() }
     }
 }
+private val RAIL_OPEN = 196.dp
 
-/** Icône seule ; l'entrée au focus prend un fond clair et son libellé s'affiche à côté, par-dessus le contenu (le rail ne s'élargit plus). */
+/** Icône seule au repos ; menu ouvert : icône et nom, l'entrée au focus sur fond clair. */
 @Composable
-private fun RailItem(i: Int, ic: EntryIcon, selected: Boolean, req: FocusRequester, onHover: (Int) -> Unit, onPick: (Int) -> Unit, onLabel: (Int) -> Unit) {
+private fun RailItem(i: Int, ic: EntryIcon, selected: Boolean, open: Boolean, req: FocusRequester, onHover: (Int) -> Unit, onPick: (Int) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    val fg = if (focused) Color(0xFF111111) else if (selected) Color.White else Color.White.copy(alpha = 0.62f)
+    val fg = if (focused) LucarneColors.Bg else if (selected) LucarneColors.Text else LucarneColors.Text.copy(alpha = if (open) 0.82f else 0.62f)
     Box(Modifier.height(48.dp).padding(vertical = 2.dp)) {
-        Row(Modifier.height(46.dp).width(RailW - 24.dp)
-            .background(if (focused) Color.White else Color.Transparent, shape)
-            .focusRequester(req).onFocusChanged { focused = it.isFocused; if (it.isFocused) { onHover(i); onLabel(i) } }
-            .clickable { onPick(i) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Row(Modifier.height(46.dp).width(if (open) RAIL_OPEN - 24.dp else RailW - 24.dp)
+            .background(if (focused) LucarneColors.Text else Color.Transparent, shape)
+            .focusRequester(req).onFocusChanged { focused = it.isFocused; if (it.isFocused) onHover(i) }
+            .clickable { onPick(i) }.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             LucarneIcon(ic, fg, size = 24.dp)
+            if (open) Text(TABS[i], Modifier.padding(start = 16.dp), fontSize = 17.sp, fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, softWrap = false)
         }
         if (selected) Box(Modifier.align(Alignment.CenterStart).offset(x = (-9).dp).width(4.dp).height(22.dp).background(LucarneColors.Accent, RoundedCornerShape(2.dp)))
     }

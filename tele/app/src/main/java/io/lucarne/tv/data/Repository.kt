@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +37,24 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         val pre: Precomputed? = null,
         /** Relu depuis le binaire ([ItemCache]) : inutile de le réenregistrer. */
         val fromItems: Boolean = false,
+        /** Le catalogue entier, quand celui-ci n'en est qu'une vue (catégories masquées, adultes). */
+        private val base: Catalog? = null,
+        /** « live:ID », « vod:ID », « series:ID ». */
+        private val masked: Set<String> = emptySet(),
+        private val adult: Boolean = true,
     ) {
+        /**
+         * Le même catalogue sans ce qui est masqué, comme sur l'iPhone : accueil, nouveautés, recherche et « tout » n'en tiennent plus
+         * compte. Les reprises et les favoris, eux, gardent leurs titres.
+         */
+        fun view(masked: Set<String>, adult: Boolean): Catalog = (base ?: this).let { b ->
+            Catalog(b.liveCategories, b.live, b.vodCategories, b.vod, b.seriesCategories, b.series, b.userInfo, b.pre, b.fromItems, b, masked, adult) }
+        private fun offered(name: String) = adult || !Grouping.isAdult(name)
+        private fun <G> visible(l: List<G>, kind: String, cats: List<Category>, of: (G) -> Set<String>): List<G> {
+            val out = cats.filter { "$kind:${it.id}" in masked || !offered(it.name) }.map { it.id }.toSet()
+            return if (out.isEmpty()) l else l.filter { g -> of(g).any { it !in out } }
+        }
+
         /** Groupes reconstruits à partir des identifiants enregistrés (null si une variante a disparu : on recalcule). */
         private fun <T, G> fromPre(pre: List<Precomputed.Pre>?, byId: Map<Int, T>, make: (Precomputed.Pre, List<T>) -> G): List<G>? {
             if (pre == null) return null
@@ -46,9 +66,9 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
             }
             return out
         }
-        val liveById by lazy { live.associateBy { it.id } }
-        val vodById by lazy { vod.associateBy { it.id } }
-        val seriesById by lazy { series.associateBy { it.id } }
+        val liveById: Map<Int, LiveChannel> by lazy { base?.liveById ?: live.associateBy { it.id } }
+        val vodById: Map<Int, VodItem> by lazy { base?.vodById ?: vod.associateBy { it.id } }
+        val seriesById: Map<Int, SeriesItem> by lazy { base?.seriesById ?: series.associateBy { it.id } }
         val liveCategoryName by lazy { liveCategories.associate { it.id to it.name } }
 
         /**
@@ -57,6 +77,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
          * La qualité se choisit ensuite dans la fenêtre de la chaîne. Identifiant fusionné = celui de la 1re catégorie.
          */
         val liveCatMerge: Map<String, String> by lazy {
+            base?.let { return@lazy it.liveCatMerge }
             val m = HashMap<String, String>()
             for (grp in liveCategories.groupBy(::mergeKey).values) for (c in grp) m[c.id] = grp.first().id
             m
@@ -70,51 +91,39 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
             }
         }
         val liveMergedName by lazy { liveCategoriesMerged.associate { it.id to it.name } }
-        /** Sections françaises (en-têtes du fournisseur, sport réuni) : voir [LiveSections]. Vide si le fournisseur n'a pas d'en-têtes. */
-        val liveSections: LiveSections.Result by lazy { runCatching { LiveSections.build(live, liveCategories, liveGroups, ::liveCatOfId) }.getOrDefault(LiveSections.Result.EMPTY) }
-        private fun liveCatOfId(rawId: String) = liveCatMerge[rawId] ?: rawId
-        /** Colonne du Direct : sections d'abord (Généralistes, Sport, puis le reste du découpage), puis les catégories restantes. */
-        val liveColumn: List<Category> by lazy {
-            val s = liveSections
-            val left = liveCategoriesMerged.filter { (liveCatCount[it.id] ?: 0) > 0 }   // un titre de rubrique sans chaîne n'est pas une catégorie
-            if (s.sections.isEmpty()) left
-            else s.sections.map { Category(it.id, it.title) } + left.filter { it.id !in s.absorbed }
-        }
-        /** Colonne du Guide : à gauche, ce qui est montré ; à droite, ce qui va dans « Chaînes du monde ». Sans découpage français, tout est montré, dans l'ordre du fournisseur. */
-        val guideColumn: Pair<List<Category>, List<Category>> by lazy {
-            if (liveSections.sections.isEmpty()) liveColumn to emptyList()
-            else liveColumn.groupBy { c -> if (LiveSections.isSection(c.id)) (if (c.id == LiveSections.SPORT) 1 else 0) else LiveSections.kind(c.name) }.let { k -> k[0].orEmpty() + k[1].orEmpty() to k[2].orEmpty() }
-        }
-        /** Grandes chaînes françaises : la section, sinon « FR TV », sinon les catégories françaises hors sport du fournisseur. */
+        /** Colonne du Direct : les catégories du fournisseur, dans son ordre ; un titre de rubrique sans chaîne n'en est pas une. */
+        val liveColumn: List<Category> by lazy { liveCategoriesMerged.filter { (liveCatCount[it.id] ?: 0) > 0 && offered(it.name) } }
+        /** Grandes chaînes françaises : « FR TV », sinon les catégories françaises hors sport du fournisseur. */
         val liveFrench: List<LiveGroup> by lazy {
-            liveSections.groups(LiveSections.GENERAL)
-                ?: liveCategoriesMerged.firstOrNull { Search.norm(it.name).startsWith("fr tv") }?.let { liveGroupsByCat[it.id] }
-                ?: liveColumn.filter { LiveSections.isFrench(it.name) && !Sport.isSportCategory(it.name) && !Grouping.isAdult(it.name) }.flatMap { liveGroupsByCat[it.id].orEmpty() }.distinctBy { it.key }
+            liveColumn.firstOrNull { Search.norm(it.name).startsWith("fr tv") }?.let { liveGroupsByCat[it.id] }
+                ?: liveColumn.filter { Grouping.isFrenchCategory(it.name) && !Sport.isSportCategory(it.name) }.flatMap { liveGroupsByCat[it.id].orEmpty() }.distinctBy { it.key }
         }
-        val vodColumn: List<Category> by lazy { vodCategories.filter { (vodCatCount[it.id] ?: 0) > 0 } }
-        val seriesColumn: List<Category> by lazy { seriesCategories.filter { (seriesCatCount[it.id] ?: 0) > 0 } }
-        /** Cartes d'une catégorie ou d'une section. */
-        fun liveGroupsIn(cat: String): List<LiveGroup> = liveSections.groups(cat) ?: liveGroupsByCat[cat].orEmpty()
-        /** Qualités d'une carte à proposer dans cette catégorie (toutes, pour une section). */
-        fun liveVariantsIn(g: LiveGroup, cat: String): List<LiveChannel> = if (LiveSections.isSection(cat)) g.variants else g.variants.filter { liveCat(it) == cat }
-        fun liveColumnTitle(cat: String): String? = liveSections.title(cat) ?: liveCategoriesMerged.firstOrNull { it.id == cat }?.name
-        val liveColumnCount: Map<String, Int> by lazy { liveCatCount + liveSections.sections.associate { it.id to it.groups.size } }
+        val vodColumn: List<Category> by lazy { vodCategories.filter { (vodCatCount[it.id] ?: 0) > 0 && offered(it.name) } }
+        val seriesColumn: List<Category> by lazy { seriesCategories.filter { (seriesCatCount[it.id] ?: 0) > 0 && offered(it.name) } }
+        fun liveGroupsIn(cat: String): List<LiveGroup> = liveGroupsByCat[cat].orEmpty()
+        fun liveColumnTitle(cat: String): String? = liveMergedName[cat]
+        val liveColumnCount: Map<String, Int> get() = liveCatCount
         fun liveCat(ch: LiveChannel): String = liveCatMerge[ch.categoryId] ?: ch.categoryId
         val vodCategoryName by lazy { vodCategories.associate { it.id to it.name } }
 
         /** Chaînes regroupées par nom nettoyé, dans l'ordre d'apparition, meilleure qualité en premier. */
-        val liveGroups: List<LiveGroup> by lazy {
+        val liveGroupsAll: List<LiveGroup> by lazy {
+            base?.let { return@lazy it.liveGroupsAll }
             fromPre(pre?.live, liveById) { p, items -> LiveGroup(p.key, p.title, items, items.map { liveCat(it) }.toSet()) }?.let { return@lazy it }
-            val order = LinkedHashMap<String, MutableList<LiveChannel>>()
+            val order = LinkedHashMap<String, MutableList<LiveChannel>>(); val names = HashMap<String, String>()
             for (ch in live) {
                 if (Grouping.isSeparator(ch.name)) continue      // en-têtes décoratifs "■ FR ■ CANAL+ ■"
-                order.getOrPut(Grouping.key(ch.name, withCountry = true)) { ArrayList() }.add(ch)
+                val (name, k) = Grouping.channel(ch.name)
+                order.getOrPut(k) { names[k] = name; ArrayList() }.add(ch)
             }
             order.map { (k, items) ->
-                val sorted = items.sortedByDescending { Grouping.rank(it.name, liveCategoryName[it.categoryId]) }
-                LiveGroup(k, Grouping.cleanTitle(sorted.first().name, withCountry = true), sorted, items.map { liveCat(it) }.toSet())
+                var sorted: List<LiveChannel> = items.sortedByDescending { Grouping.rank(it.name, liveCategoryName[it.categoryId]) }
+                if (Grouping.eco) sorted.map { Grouping.weight(it.name, liveCategoryName[it.categoryId]) }.let { w ->
+                    w.filter { it > 0 }.minOrNull()?.let { m -> sorted = sorted.filterIndexed { i, _ -> w[i] == m } + sorted.filterIndexed { i, _ -> w[i] != m } } }
+                LiveGroup(k, names.getValue(k), sorted, items.map { liveCat(it) }.toSet())
             }
         }
+        val liveGroups: List<LiveGroup> by lazy { visible(liveGroupsAll, "live", liveCategoriesMerged) { it.categoryIds } }
         /**
          * Écran Sport : chaînes de sport qui ont un guide (chaînes connues d'abord, puis celles des catégories sport
          * françaises), 60 au plus, pour ne charger le guide que de celles-là.
@@ -145,38 +154,45 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         val sportByName: Map<String, LiveGroup> by lazy {
             HashMap<String, LiveGroup>().also { m -> sportChannels.values.flatten().forEach { g -> m.putIfAbsent(TvRights.norm(g.title), g) } }
         }
-        val liveGroupById by lazy { HashMap<Int, LiveGroup>().also { m -> liveGroups.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
+        val liveGroupById: Map<Int, LiveGroup> by lazy { base?.liveGroupById ?: HashMap<Int, LiveGroup>().also { m -> liveGroupsAll.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
         fun liveLabel(ch: LiveChannel): String {
             val cat = liveCategoryName[ch.categoryId]
-            val q = Grouping.label(ch.name, null)
+            val q = Grouping.clearLabel(ch.name, cat)
             return listOfNotNull(cat, q.takeIf { it != "Standard" }).distinct().joinToString("  ·  ").ifBlank { ch.name }
         }
         val seriesCategoryName by lazy { seriesCategories.associate { it.id to it.name } }
 
         /** Films regroupés par titre (toutes qualités confondues), meilleure qualité en premier. */
-        val vodGroups: List<VodGroup> by lazy {
+        val vodGroupsAll: List<VodGroup> by lazy {
+            base?.let { return@lazy it.vodGroupsAll }
             fromPre(pre?.vod, vodById) { p, items -> VodGroup(p.key, p.title, items, items.map { it.categoryId }.toSet()) }?.let { return@lazy it }
-            Grouping.versions(vod, { it.name }, { it.tmdb }).also { m ->
-                runCatching { android.util.Log.i("Lucarne", "films : ${vod.size} entrées → ${m.size} cartes (sans fusion des versions : ${vod.map { Grouping.key(it.name) }.toSet().size})") }
+            Grouping.versions(vod, { it.name }, { it.tmdb }, { it.year }).also { m ->
+                runCatching { android.util.Log.i("Lucarne", "films : ${vod.size} entrées → ${m.size} cartes") }
             }.map { (k, items) ->
                 val sorted = items.sortedByDescending { Grouping.rank(it.name, vodCategoryName[it.categoryId]) }
-                VodGroup(k, Grouping.cleanTitle(sorted.first().name), sorted, items.map { it.categoryId }.toSet())
+                val (t, y) = Grouping.title(sorted.first().name)
+                VodGroup(k, Grouping.withYear(t, y ?: sorted.firstNotNullOfOrNull { Grouping.title(it.name).second ?: it.year }), sorted, items.map { it.categoryId }.toSet())
             }
         }
-        val vodGroupById by lazy { HashMap<Int, VodGroup>().also { m -> vodGroups.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
+        val vodGroups: List<VodGroup> by lazy { visible(vodGroupsAll, "vod", vodCategories) { it.categoryIds } }
+        val vodGroupById: Map<Int, VodGroup> by lazy { base?.vodGroupById ?: HashMap<Int, VodGroup>().also { m -> vodGroupsAll.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
         /** Films par identifiant TMDB (Tendances, page acteur, « La saga » : seulement ce qui est dans le catalogue). */
         val vodGroupByTmdb by lazy { HashMap<Int, VodGroup>().also { m -> vodGroups.forEach { g -> g.variants.forEach { if (it.tmdb > 0) m.putIfAbsent(it.tmdb, g) } } } }
 
-        val seriesGroups: List<SeriesGroup> by lazy {
+        val seriesGroupsAll: List<SeriesGroup> by lazy {
+            base?.let { return@lazy it.seriesGroupsAll }
             fromPre(pre?.series, seriesById) { p, items -> SeriesGroup(p.key, p.title, items, items.map { it.categoryId }.toSet()) }?.let { return@lazy it }
-            Grouping.versions(series, { it.name }, { it.tmdb }).also { m ->
-                runCatching { android.util.Log.i("Lucarne", "séries : ${series.size} entrées → ${m.size} cartes (sans fusion des versions : ${series.map { Grouping.key(it.name) }.toSet().size})") }
+            fun year(x: SeriesItem) = x.releaseDate?.take(4)?.toIntOrNull()
+            Grouping.versions(series, { it.name }, { it.tmdb }, ::year).also { m ->
+                runCatching { android.util.Log.i("Lucarne", "séries : ${series.size} entrées → ${m.size} cartes") }
             }.map { (k, items) ->
                 val sorted = items.sortedByDescending { Grouping.rank(it.name, seriesCategoryName[it.categoryId]) }
-                SeriesGroup(k, Grouping.cleanTitle(sorted.first().name), sorted, items.map { it.categoryId }.toSet())
+                val (t, y) = Grouping.title(sorted.first().name)
+                SeriesGroup(k, Grouping.withYear(t, y ?: sorted.firstNotNullOfOrNull { Grouping.title(it.name).second ?: year(it) }), sorted, items.map { it.categoryId }.toSet())
             }
         }
-        val seriesGroupById by lazy { HashMap<Int, SeriesGroup>().also { m -> seriesGroups.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
+        val seriesGroups: List<SeriesGroup> by lazy { visible(seriesGroupsAll, "series", seriesCategories) { it.categoryIds } }
+        val seriesGroupById: Map<Int, SeriesGroup> by lazy { base?.seriesGroupById ?: HashMap<Int, SeriesGroup>().also { m -> seriesGroupsAll.forEach { g -> g.variants.forEach { m[it.id] = g } } } }
         val seriesGroupByTmdb by lazy { HashMap<Int, SeriesGroup>().also { m -> seriesGroups.forEach { g -> g.variants.forEach { if (it.tmdb > 0) m.putIfAbsent(it.tmdb, g) } } } }
 
         // ---------- Listes par catégorie, triées une fois pour toutes (ouverture d'une catégorie instantanée) ----------
@@ -185,42 +201,45 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
             for (g in groups) for (c in cats(g)) m.getOrPut(c) { ArrayList() }.add(g)
             return m
         }
-        val liveGroupsByCat: Map<String, List<LiveGroup>> by lazy { byCat(liveGroups) { it.categoryIds } }
+        val liveGroupsByCat: Map<String, List<LiveGroup>> by lazy { base?.liveGroupsByCat ?: byCat(liveGroupsAll) { it.categoryIds } }
         val vodByAdded: List<VodGroup> by lazy { vodGroups.sortedByDescending { it.added } }
-        val vodGroupsByCat: Map<String, List<VodGroup>> by lazy { byCat(vodByAdded) { it.categoryIds } }
+        val vodGroupsByCat: Map<String, List<VodGroup>> by lazy { base?.vodGroupsByCat ?: byCat(vodByAdded) { it.categoryIds } }
         val seriesByModified: List<SeriesGroup> by lazy { seriesGroups.sortedByDescending { it.lastModified } }
-        /** Catégorie « Récemment ajoutées » du fournisseur pour les séries (comme [vodRecentCategory]), si elle existe. */
-        val seriesRecentCategory: Category? by lazy {
-            seriesCategories.firstOrNull { c -> Search.norm(c.name).let { n -> "recemment ajout" in n || "recently added" in n || "derniers ajout" in n } }
-        }
-        /** Rien de réservé aux adultes sur l'accueil de la télé : cela reste dans sa catégorie. */
-        private fun <G> horsAdulte(l: List<G>, cats: List<Category>, de: (G) -> Set<String>): List<G> {
-            val a = cats.filter { Grouping.isAdult(it.name) }.map { it.id }.toSet()
-            return if (a.isEmpty()) l else l.filter { g -> de(g).none { it in a } }
-        }
-        /** « Nouveautés » des séries : la catégorie du fournisseur (récentes d'abord), sinon les séries mises à jour. */
-        val homeRecentSeries: List<SeriesGroup> by lazy {
-            seriesRecentCategory?.let { c -> seriesGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: horsAdulte(seriesByModified, seriesCategories) { it.categoryIds }
-        }
-
-        /** Catégorie « Films récemment ajoutés » du fournisseur, si elle existe. */
-        val vodRecentCategory: Category? by lazy {
-            vodCategories.firstOrNull { c -> Search.norm(c.name).let { n -> "recemment ajout" in n || "recently added" in n || "derniers ajout" in n } }
-        }
-        /** Films de l'accueil : la catégorie du fournisseur, dans le même ordre que dans Films ; à défaut, les derniers ajoutés. */
-        val homeRecentVod: List<VodGroup> by lazy {
-            vodRecentCategory?.let { c -> vodGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: horsAdulte(vodByAdded, vodCategories) { it.categoryIds }
+        /** Les derniers ajouts, un titre une seule fois. */
+        private fun <G> recent(l: List<G>, title: (G) -> String): List<G> { val seen = HashSet<String>(); return l.asSequence().filter { seen.add(Search.norm(bare(title(it)))) }.take(300).toList() }
+        /** Mieux notés : de 7 à 9,6 (un 10 isolé est presque toujours une note fantaisiste), avec une affiche. */
+        private fun <G> rated(l: List<G>, title: (G) -> String, rating: (G) -> String?, poster: (G) -> String?): List<G> { val seen = HashSet<String>()
+            return l.mapNotNull { g -> rating(g)?.toDoubleOrNull()?.takeIf { it in 7.0..9.6 && poster(g) != null }?.let { g to it } }.sortedByDescending { it.second }
+                .asSequence().map { it.first }.filter { seen.add(Search.norm(bare(title(it)))) }.take(24).toList() }
+        private fun bare(t: String) = if (t.endsWith(')')) t.substringBeforeLast(" (") else t
+        val homeRecentVod: List<VodGroup> by lazy { recent(vodByAdded) { it.title } }
+        val homeRecentSeries: List<SeriesGroup> by lazy { recent(seriesByModified) { it.title } }
+        val vodRated: List<VodGroup> by lazy { rated(vodByAdded, { it.title }, { it.rating }, { it.icon }) }
+        val seriesRated: List<SeriesGroup> by lazy { rated(seriesByModified, { it.title }, { it.rating }, { it.cover }) }
+        /** Favoris dans l'ordre choisi (les chaînes), ou le dernier ajouté d'abord (films et séries), même d'une catégorie masquée. */
+        fun favLive(ids: Set<Int>): List<LiveGroup> = ids.mapNotNull { liveGroupById[it] }.distinctBy { it.key }
+        fun favVod(ids: Set<Int>): List<VodGroup> = ids.reversed().mapNotNull { vodGroupById[it] }.distinctBy { it.key }
+        fun favSeries(ids: Set<Int>): List<SeriesGroup> = ids.reversed().mapNotNull { seriesGroupById[it] }.distinctBy { it.key }
+        /** « Récemment ajoutés » du fournisseur : sert seulement à voir, sans tout télécharger, si le catalogue a bougé. */
+        val vodRecentCategory: Category? by lazy { vodCategories.firstOrNull { added(it.name) } }
+        val seriesRecentCategory: Category? by lazy { seriesCategories.firstOrNull { added(it.name) } }
+        private fun added(name: String) = Search.norm(name).let { n -> "recemment ajout" in n || "recently added" in n || "derniers ajout" in n }
+        /** Clés d'avant la 2.4 vers les nouvelles, quand elles diffèrent (épisodes vus, qualités choisies). */
+        fun oldKeys(): Map<String, String> = HashMap<String, String>().also { m ->
+            for (g in seriesGroupsAll) for (v in g.variants) Grouping.oldKey(v.name, false).let { if (it != g.key) m["series:$it"] = g.key }
+            for (g in vodGroupsAll) for (v in g.variants) Grouping.oldKey(v.name, false).let { if (it != g.key) m["vod:$it"] = g.key }
+            for (g in liveGroupsAll) for (v in g.variants) Grouping.oldKey(v.name, true).let { if (it != g.key) m["live:$it"] = g.key }
         }
         /** Rang A→Z de chaque film / série (ordre français : accents et casse ignorés), calculé une fois en arrière-plan :
          *  trier une catégorie revient ensuite à comparer des entiers (avant : lowercase() à chaque comparaison, pendant l'affichage). */
-        val vodAzRank: java.util.IdentityHashMap<VodGroup, Int> by lazy { azRank(vodGroups) { it.title } }
-        val seriesAzRank: java.util.IdentityHashMap<SeriesGroup, Int> by lazy { azRank(seriesGroups) { it.title } }
-        val seriesGroupsByCat: Map<String, List<SeriesGroup>> by lazy { byCat(seriesByModified) { it.categoryIds } }
+        val vodAzRank: java.util.IdentityHashMap<VodGroup, Int> by lazy { base?.vodAzRank ?: azRank(vodGroupsAll) { it.title } }
+        val seriesAzRank: java.util.IdentityHashMap<SeriesGroup, Int> by lazy { base?.seriesAzRank ?: azRank(seriesGroupsAll) { it.title } }
+        val seriesGroupsByCat: Map<String, List<SeriesGroup>> by lazy { base?.seriesGroupsByCat ?: byCat(seriesByModified) { it.categoryIds } }
 
         // ---------- Compteurs par catégorie (titres regroupés) ----------
-        val liveCatCount: Map<String, Int> by lazy { countBy(liveGroups.map { it.categoryIds }) }
-        val vodCatCount: Map<String, Int> by lazy { countBy(vodGroups.map { it.categoryIds }) }
-        val seriesCatCount: Map<String, Int> by lazy { countBy(seriesGroups.map { it.categoryIds }) }
+        val liveCatCount: Map<String, Int> by lazy { base?.liveCatCount ?: countBy(liveGroupsAll.map { it.categoryIds }) }
+        val vodCatCount: Map<String, Int> by lazy { base?.vodCatCount ?: countBy(vodGroupsAll.map { it.categoryIds }) }
+        val seriesCatCount: Map<String, Int> by lazy { base?.seriesCatCount ?: countBy(seriesGroupsAll.map { it.categoryIds }) }
         private fun countBy(sets: List<Set<String>>): Map<String, Int> {
             val m = HashMap<String, Int>()
             for (set in sets) for (id in set) m[id] = (m[id] ?: 0) + 1
@@ -229,8 +248,8 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
 
         // ---------- Recherche globale (sans accents, tous les mots) ----------
         private val liveIndex by lazy { liveGroups.map { Search.norm(it.title) to it } }
-        private val vodIndex by lazy { vodGroups.map { Search.norm(it.title) to it } }
-        private val seriesIndex by lazy { seriesGroups.map { Search.norm(it.title) to it } }
+        private val vodIndex by lazy { vodByAdded.map { Search.norm(it.title) to it } }
+        private val seriesIndex by lazy { seriesByModified.map { Search.norm(it.title) to it } }
         // mots de chaque titre, pour la tolérance aux fautes (préparés en arrière-plan avec les index)
         private val liveSplit by lazy { liveIndex.map { it.first.split(' ') } }
         private val vodSplit by lazy { vodIndex.map { it.first.split(' ') } }
@@ -241,16 +260,16 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         fun search(query: String): SearchResult {
             val words = Search.norm(query).split(' ').filter { it.isNotBlank() }
             if (words.isEmpty()) return SearchResult()
-            val (l, lt) = Search.find(liveIndex, words, prefer = { g -> Grouping.country(g.primary.name) == "FR" })
+            val (l, lt) = Search.find(liveIndex, words, prefer = { g -> Grouping.isFrenchTitle(g.title) })
             val (v, vt) = Search.find(vodIndex, words)
             val (s, st) = Search.find(seriesIndex, words)
-            if (lt + vt + st >= 5) return SearchResult(l, lt, v, vt, s, st)
-            // peu de résultats : on tolère les fautes de frappe (exacts d'abord, puis approchants)
-            val (fl, flt) = Search.findFuzzy(liveIndex, words, prefer = { g -> Grouping.country(g.primary.name) == "FR" }, split = liveSplit)
+            // une faute de frappe n'est cherchée que si rien ne correspond : sinon les approchants noieraient les bons
+            if (lt + vt + st > 0 || words.none { it.length >= 4 }) return SearchResult(l, lt, v, vt, s, st)
+            val (fl, flt) = Search.findFuzzy(liveIndex, words, prefer = { g -> Grouping.isFrenchTitle(g.title) }, split = liveSplit)
             val (fv, fvt) = Search.findFuzzy(vodIndex, words, split = vodSplit)
             val (fs, fst) = Search.findFuzzy(seriesIndex, words, split = seriesSplit)
             if (flt + fvt + fst == 0) return SearchResult(l, lt, v, vt, s, st)
-            return SearchResult((l + fl).distinct(), lt + flt, (v + fv).distinct(), vt + fvt, (s + fs).distinct(), st + fst, fuzzy = true)
+            return SearchResult(fl, fl.size, fv, fv.size, fs, fs.size, fuzzy = true)
         }
 
         fun vodLabel(v: VodItem) = Grouping.label(v.name, vodCategoryName[v.categoryId])
@@ -291,6 +310,15 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
     private val vodInfoCache = lru<Int, VodInfo>(80)   // bornés : une fiche série pèse 100 Ko à 1 Mo
     private val seriesInfoCache = lru<Int, SeriesInfo>(40)
 
+    /** La vue sur le catalogue suit les réglages « catégories masquées » et « adultes ». */
+    private suspend fun viewed(c: Catalog): Catalog = c.view(prefs.hiddenCats.first(), prefs.showAdult.first())
+    private suspend fun followFilters() = kotlinx.coroutines.flow.combine(prefs.hiddenCats, prefs.showAdult) { h, a -> h to a }.distinctUntilChanged().drop(1).collectLatest { (h, a) ->
+        val from = catalog ?: return@collectLatest
+        val v = from.view(h, a); warm(v)
+        // un nouveau catalogue est arrivé pendant ce temps : il a déjà lu les réglages à jour
+        _state.compareAndSet(State.Ready(from), State.Ready(v))
+    }
+
     val catalog: Catalog? get() = (_state.value as? State.Ready)?.catalog
 
     /** Teste les identifiants sans charger le catalogue. */
@@ -300,6 +328,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    init { if (!DataMode.offline) bg.launch { runCatching { followFilters() } } }
     /** Heure (ms) de la dernière mise à jour du catalogue depuis le serveur (Réglages › À propos) ; 0 si inconnue. */
     @Volatile var catalogUpdatedAt: Long = 0L; private set
 
@@ -312,6 +341,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
     fun reloadAsync() { if (loadMutex.isLocked || _refreshing.value) return; bg.launch { load(force = true) } }
 
     suspend fun load(force: Boolean = false) = loadMutex.withLock {
+        prefs.favLiveNow   // prêt avant l'ouverture du Direct, qui s'ouvre sur les favoris
         if (!force && _state.value is State.Ready) return@withLock
         val account = prefs.account.first() ?: run { _state.value = State.Idle; return@withLock }
         val c = XtreamClient(account)
@@ -323,7 +353,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
             if (!force && cache.complete()) {
                 _state.value = State.Loading("Ouverture du catalogue…", 0.3f)
                 val t0 = System.currentTimeMillis()
-                val cat = runCatching { withContext(Dispatchers.IO) { build(cache, null, pending = false) } }.getOrNull()
+                val cat = runCatching { withContext(Dispatchers.IO) { viewed(build(cache, null, pending = false)) } }.getOrNull()
                 if (cat != null) {
                     timing("lecture des 6 fichiers", t0)
                     _state.value = State.Loading("Ouverture du catalogue…", 0.9f)
@@ -346,7 +376,9 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                     "${mo(got)} / ${mo(maxOf(got, expected))} Mo")
             }
             _state.value = State.Loading("Préparation du catalogue…", 0.88f)
-            val cat = withContext(Dispatchers.IO) { build(cache, user, pending = true) }
+            val cat = withContext(Dispatchers.IO) { viewed(build(cache, user, pending = true)) }
+            // une liste vide là où il y avait des titres : une panne du serveur, pas un abonnement vidé
+            prevReady?.catalog?.let { o -> if (o.live.isNotEmpty() && cat.live.isEmpty() || o.vod.isNotEmpty() && cat.vod.isEmpty() || o.series.isNotEmpty() && cat.series.isEmpty()) throw XtreamException("Le serveur a renvoyé une liste vide") }
             cache.commit(sizes)
             _state.value = State.Loading("Préparation du catalogue…", 0.95f)
             warm(cat, cache)
@@ -433,6 +465,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                 cat.vodAzRank; cat.seriesAzRank
                 cat.warmSearch()
             }
+            if (cache != null) runCatching { prefs.renameKeysOnce(cat::oldKeys) }
             // regroupements calculés : on les garde sur le disque pour les prochaines ouvertures
             if (cat.pre == null && cache != null) timed("enregistrement des regroupements") { GroupCache.write(cache.groupsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
             if (!cat.fromItems && cache != null) timed("enregistrement du catalogue binaire") { ItemCache.write(cache.itemsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
@@ -501,13 +534,13 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                 android.util.Log.i("Lucarne", "mise à jour silencieuse : catalogue inchangé")
                 return
             }
-            val cat = withContext(lowPrio) { build(cache, user, pending = true) }
-            withContext(lowPrio) { cat.liveGroups.size; cat.vodGroups.size; cat.seriesGroups.size }   // regroupements complets en priorité basse, pas sur le fil de l'écran
+            val cat = withContext(lowPrio) { viewed(build(cache, user, pending = true)) }
+            withContext(lowPrio) { cat.liveGroupsAll.size; cat.vodGroupsAll.size; cat.seriesGroupsAll.size }   // regroupements complets en priorité basse, pas sur le fil de l'écran
             // réponse du fournisseur absurde (liste vide, objet d'erreur lu comme un catalogue vide) : on garde le catalogue affiché
             (_state.value as? State.Ready)?.catalog?.let { old ->
                 fun bad(n: Int, o: Int) = o >= 20 && n < o / 2
-                if (bad(cat.liveGroups.size, old.liveGroups.size) || bad(cat.vodGroups.size, old.vodGroups.size) || bad(cat.seriesGroups.size, old.seriesGroups.size)) {
-                    android.util.Log.w("Lucarne", "mise à jour silencieuse refusée : catalogue réduit de moitié (chaînes ${old.liveGroups.size}→${cat.liveGroups.size}, films ${old.vodGroups.size}→${cat.vodGroups.size}, séries ${old.seriesGroups.size}→${cat.seriesGroups.size})")
+                if (bad(cat.liveGroupsAll.size, old.liveGroupsAll.size) || bad(cat.vodGroupsAll.size, old.vodGroupsAll.size) || bad(cat.seriesGroupsAll.size, old.seriesGroupsAll.size)) {
+                    android.util.Log.w("Lucarne", "mise à jour silencieuse refusée : catalogue réduit de moitié (chaînes ${old.liveGroupsAll.size}→${cat.liveGroupsAll.size}, films ${old.vodGroupsAll.size}→${cat.vodGroupsAll.size}, séries ${old.seriesGroupsAll.size}→${cat.seriesGroupsAll.size})")
                     cache.discardPending()
                     return
                 }

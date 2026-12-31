@@ -39,7 +39,13 @@ fun vodOptions(catalog: Repository.Catalog, variants: List<io.lucarne.tv.data.Vo
     val lang = io.lucarne.tv.data.Grouping.language(it.name, cat)
     val q = io.lucarne.tv.data.Grouping.qualityLabel(it.name, cat)
     val main = listOfNotNull(lang, q).joinToString(" · ").ifBlank { catalog.vodLabel(it) }
-    PickOption(it.id, main, listOfNotNull(catalog.vodLabel(it).takeIf { l -> l != main }, it.ext.uppercase()).distinct().joinToString("  ·  "))
+    PickOption(it.id, main, listOfNotNull(catalog.vodLabel(it).takeIf { l -> l != main }, it.ext.uppercase()).distinct().joinToString("  ·  "), old = cat ?: it.name)
+}.apart { id -> variants.firstOrNull { it.id == id }?.let { catalog.vodCategoryName[it.categoryId] } }
+
+/** Deux versions au même libellé : leur catégorie les départage. */
+fun List<PickOption>.apart(category: (Int) -> String?): List<PickOption> {
+    val twice = groupingBy { it.label }.eachCount()
+    return map { o -> if (twice[o.label] == 1) o else o.copy(label = listOfNotNull(o.label, category(o.id)?.let { prettyCat(it) }).joinToString(" · ")) }
 }
 
 /**
@@ -56,9 +62,8 @@ fun vodPosterOf(repo: Repository, g: io.lucarne.tv.data.VodGroup): String? {
 
 /**
  * Onglet Films (style gris anthracite) : catégories dans la colonne de gauche, grille d'affiches à
- * droite (note, versions, titre et année dessous), tri en pastilles au-dessus. Ordre des catégories :
- * « Films récemment ajoutés » du fournisseur en premier (ouverte par défaut), puis Tous, puis les autres catégories du
- * fournisseur. Clic : la fiche (ou la fenêtre des versions).
+ * droite (note, versions, titre et année dessous), tri et filtres au-dessus. Tous les films, tes favoris, puis les catégories
+ * du fournisseur dans son ordre. Clic : la fiche.
  */
 @Composable
 fun VodScreen(repo: Repository, catalog: Repository.Catalog, onOpen: (Int) -> Unit, onPlay: (Int) -> Unit) {
@@ -76,36 +81,30 @@ fun VodScreen(repo: Repository, catalog: Repository.Catalog, onOpen: (Int) -> Un
 private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen: (Int) -> Unit, onPlay: (Int) -> Unit, onFeatured: () -> Unit) {
     val favs by repo.prefs.favVod.collectAsState(initial = emptySet())
     val sort by repo.prefs.vodSort.collectAsState(initial = "recent")
-    val recentCat = catalog.vodRecentCategory
-    var cat by rememberSaveable { mutableStateOf(recentCat?.id ?: "recent") }
-    var picking by remember { mutableStateOf<VodGroup?>(null) }
+    var cat by rememberSaveable { mutableStateOf(CAT_ALL) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(emptySet<GridFilter>()) }
+    val watched by repo.prefs.watched.collectAsState(initial = emptySet())
     val scope = rememberCoroutineScope()
     val menu = LocalActionMenu.current
 
     fun compute(): List<VodGroup> {
         val base = when (cat) {
-            "recent" -> catalog.vodByAdded.take(400)
             CAT_ALL -> catalog.vodByAdded
-            CAT_FAV -> catalog.vodByAdded.filter { g -> g.variants.any { it.id in favs } }
+            CAT_FAV -> catalog.favVod(favs)
             else -> catalog.vodGroupsByCat[cat].orEmpty()
         }
-        return when (sort) {
-            "az" -> catalog.vodAzRank.let { r -> base.sortedBy { r[it] ?: Int.MAX_VALUE } }
-            "rating" -> base.map { it to (it.rating?.toDoubleOrNull() ?: 0.0) }.sortedByDescending { it.second }.map { it.first }
-            else -> base
-        }
+        return gridItems(base, sort, filter, { it.title }, { it.rating }, { g -> g.variants.any { io.lucarne.tv.data.Grouping.weight(it.name, catalog.vodCategoryName[it.categoryId]) == 4 } },
+            { g -> g.variants.any { "vod:${it.id}" in watched } }, { catalog.vodAzRank[it] ?: Int.MAX_VALUE })
     }
-    val firstKey = remember { listOf<Any?>(catalog, cat, favs, sort) }
+    val firstKey = remember { listOf<Any?>(catalog, cat, favs, sort, filter) }
     var items by remember { mutableStateOf(compute()) }
-    LaunchedEffect(catalog, cat, favs, sort) {
-        if (listOf<Any?>(catalog, cat, favs, sort) == firstKey) return@LaunchedEffect
+    LaunchedEffect(catalog, cat, favs, sort, filter) {
+        if (listOf<Any?>(catalog, cat, favs, sort, filter) == firstKey) return@LaunchedEffect
         items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { compute() }
     }
-    val favCount = remember(catalog, favs) { catalog.vodGroups.count { g -> g.variants.any { it.id in favs } } }
-    val otherCats = remember(catalog) { catalog.vodColumn.filter { it.id != recentCat?.id } }
+    val favCount = remember(catalog, favs) { catalog.favVod(favs).size }
     val title = when (cat) {
-        "recent" -> "Ajouts récents"; CAT_ALL -> "Tous les films"; CAT_FAV -> "Favoris"
-        recentCat?.id -> "Récemment ajoutés"
+        CAT_ALL -> "Tous les films"; CAT_FAV -> "Favoris"
         else -> prettyCat(catalog.vodCategoryName[cat] ?: "")
     }
 
@@ -118,16 +117,14 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
     // au retour d'une fiche, le focus revient sur la carte ouverte
     var reopen by rememberSaveable { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxSize()) {
-        CategoryColumn(repo, "vod", otherCats, cat, catalog.vodCatCount, toRight = gridReq, header = { sel ->
-            if (recentCat != null) ListRow("Films récemment ajoutés", modifier = if (cat == recentCat.id) Modifier.safeFocus(sel) else Modifier,
-                trailing = { catalog.vodCatCount[recentCat.id]?.let { CountText(it) } }, selected = cat == recentCat.id) { cat = recentCat.id; toTop++ }
-            else ListRow("Ajouts récents", modifier = if (cat == "recent") Modifier.safeFocus(sel) else Modifier, selected = cat == "recent") { cat = "recent"; toTop++ }
+        CategoryColumn(repo, "vod", catalog.vodColumn, cat, catalog.vodCatCount, toRight = gridReq, header = { sel ->
             ListRow("Tous les films", modifier = if (cat == CAT_ALL) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(catalog.vodGroups.size) }, selected = cat == CAT_ALL) { cat = CAT_ALL; toTop++ }
+            if (favCount > 0) ListRow("$FAV_ON Favoris", modifier = if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(favCount) }, selected = cat == CAT_FAV) { cat = CAT_FAV; toTop++ }
         }) { cat = it; toTop++ }
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
-        GridHeader(title, items.size, "films", sort, onFeatured) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
-        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur un film pour l'ajouter aux favoris" else "Aucun film dans cette catégorie")
+        GridHeader(title, items.size, "films", sort, onFeatured, filter, { filter = it; toTop++ }) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
+        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur un film pour l'ajouter aux favoris" else if (filter.isEmpty()) "Aucun film dans cette catégorie" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
         else PosterGrid(items, gridState, key = { it.key }) { index, g ->
             val me = remember { FocusRequester() }
             LaunchedEffect(g.key) { if (reopen == g.key.toString()) { pause(50); runCatching { me.requestFocus() }; reopen = null } }
@@ -135,19 +132,13 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
             val fav = g.variants.any { it.id in favs }
             val genre = rememberGenre(repo, catalog, "vod", g.primary.id)
             val sub = remember(g, genre) { listOfNotNull(listOfNotNull(yearOf(g.title), genre).joinToString(" | ").ifBlank { null }, if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · ").ifBlank { null } }
-            PosterCard(stripYear(g.title), vodPosterOf(repo, g), badge = g.rating?.let(::ratingChip), favorite = fav, sub = sub,
+            PosterCard(stripYear(g.title), vodPosterOf(repo, g), restLines = 2, badge = g.rating?.let(::ratingChip), favorite = fav, sub = sub,
                 modifier = (if (isFirst) Modifier.safeFocus(gridReq) else Modifier).focusRequester(me).previewFocus("grid:$index"),
-                onLongClick = { menu(vodMenu(g, fav, back = me, onOpen = onOpen, onPlay = { if (g.variants.size > 1) picking = g else onPlay(g.primary.id) },
+                onLongClick = { menu(vodMenu(g, fav, back = me, onOpen = onOpen, onPlay = { onPlay(g.primary.id) },
                     toggleFav = { scope.launch { if (fav) g.variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavVod(it.id) } else repo.prefs.toggleFavVod(g.primary.id) } })) },
-                onClick = { reopen = g.key.toString(); if (g.variants.size > 1) picking = g else onOpen(g.primary.id) })
+                onClick = { reopen = g.key.toString(); onOpen(g.primary.id) })
         }
         }
-    }
-
-    picking?.let { g ->
-        VariantPicker(g.title, "Lecture directe · la meilleure qualité est en premier", vodOptions(catalog, g.variants),
-            extraLabel = "Voir la fiche (synopsis, bande-annonce)", onExtra = { picking = null; onOpen(g.primary.id) },
-            memory = Triple(repo.prefs, "vod", g.key), onPick = { picking = null; onPlay(it) }, onClose = { picking = null })
     }
 }
 

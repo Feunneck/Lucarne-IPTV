@@ -13,7 +13,7 @@ class Precomputed(val stamp: String, val live: List<Pre>, val vod: List<Pre>, va
 
 object ItemCache {
     private const val MAGIC = 0x41555249   // « AURI »
-    private const val VERSION = 3   // 2 : identifiant TMDB des films et séries ; 3 : date d'ajout des chaînes
+    private const val VERSION = 4   // 4 : année des films ; 2 : identifiant TMDB des films et séries ; 3 : date d'ajout des chaînes
 
     class Items(val liveCats: List<Category>, val live: List<LiveChannel>, val vodCats: List<Category>, val vod: List<VodItem>,
                 val seriesCats: List<Category>, val series: List<SeriesItem>)
@@ -27,7 +27,7 @@ object ItemCache {
             val lc = cats()
             val live = List(d.readInt()) { LiveChannel(d.readInt(), d.readInt(), d.readUTF(), str(), str(), d.readUTF().intern(), d.readBoolean(), d.readLong()) }
             val vc = cats()
-            val vod = List(d.readInt()) { VodItem(d.readInt(), d.readUTF(), str(), d.readUTF().intern(), str(), d.readUTF().intern(), d.readLong(), str(), d.readInt()) }
+            val vod = List(d.readInt()) { VodItem(d.readInt(), d.readUTF(), str(), d.readUTF().intern(), str(), d.readUTF().intern(), d.readLong(), str(), d.readInt(), d.readInt().takeIf { it > 0 }) }
             val sc = cats()
             val series = List(d.readInt()) { SeriesItem(d.readInt(), d.readUTF(), str(), str(), str(), d.readUTF().intern(), str(), d.readLong(), d.readInt()) }
             Items(lc, live, vc, vod, sc, series)
@@ -45,7 +45,7 @@ object ItemCache {
                 cats(cat.liveCategories)
                 d.writeInt(cat.live.size); for (c in cat.live) { d.writeInt(c.id); d.writeInt(c.num); s(c.name); str(c.icon); str(c.epgId); s(c.categoryId); d.writeBoolean(c.hasArchive); d.writeLong(c.added) }
                 cats(cat.vodCategories)
-                d.writeInt(cat.vod.size); for (v in cat.vod) { d.writeInt(v.id); s(v.name); str(v.icon); s(v.ext); str(v.rating); s(v.categoryId); d.writeLong(v.added); str(v.trailer); d.writeInt(v.tmdb) }
+                d.writeInt(cat.vod.size); for (v in cat.vod) { d.writeInt(v.id); s(v.name); str(v.icon); s(v.ext); str(v.rating); s(v.categoryId); d.writeLong(v.added); str(v.trailer); d.writeInt(v.tmdb); d.writeInt(v.year ?: 0) }
                 cats(cat.seriesCategories)
                 d.writeInt(cat.series.size); for (x in cat.series) { d.writeInt(x.id); s(x.name); str(x.cover); str(x.plot); str(x.rating); s(x.categoryId); str(x.releaseDate); d.writeLong(x.lastModified); d.writeInt(x.tmdb) }
             }
@@ -58,7 +58,7 @@ object GroupCache {
     private const val MAGIC = 0x41555247   // « AURG »
 
     fun stamp(cache: CatalogCache): String =
-        "r${Grouping.RULES}|${if (Grouping.prefer4k) "4k|" else ""}${if (Grouping.av1) "" else "sans-av1|"}" + CatalogCache.PARTS.joinToString("|") { p -> cache.file(p).let { "${it.length()}:${it.lastModified()}" } }
+        "r${Grouping.RULES}|${if (Grouping.prefer4k) "4k|" else ""}${if (Grouping.eco) "eco|" else ""}${if (Grouping.av1) "" else "sans-av1|"}" + CatalogCache.PARTS.joinToString("|") { p -> cache.file(p).let { "${it.length()}:${it.lastModified()}" } }
 
     fun read(f: File, stamp: String): Precomputed? = runCatching {
         if (!f.exists()) return null
@@ -93,9 +93,9 @@ object GroupCache {
                         val l = ids(g); d.writeInt(l.size); for (i in l) d.writeInt(i)
                     }
                 }
-                list(cat.liveGroups, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
-                list(cat.vodGroups, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
-                list(cat.seriesGroups, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
+                list(cat.liveGroupsAll, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
+                list(cat.vodGroupsAll, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
+                list(cat.seriesGroupsAll, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
             }
             if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
         }

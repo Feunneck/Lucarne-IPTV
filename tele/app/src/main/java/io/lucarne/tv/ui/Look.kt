@@ -131,7 +131,7 @@ fun rememberLogoFix(url: String?, bg: Color): LogoFix? {
  * de la page ; [scrim] : voile en plus quand l'image est claire ou chargée de texte. Sans image : la couleur de la page.
  */
 @Composable
-fun PageBackdrop(url: String?, tint: Color, scrim: Float = 0f, bottomFrom: Float = 0.45f, left: Float = 0.9f, poster: String? = null) {
+fun PageBackdrop(url: String?, tint: Color, scrim: Float = 0f, bottomFrom: Float = 0.45f, left: Float = 0.9f, poster: String? = null, posterH: androidx.compose.ui.unit.Dp = 300.dp) {
     if (tint.alpha >= 0.999f) DisposableEffect(Unit) { Ambient.covered++; onDispose { Ambient.covered-- } }
     var imageReady by remember(url == null) { mutableStateOf(false) }   // remis à faux quand le fond passe sans image (puis de nouveau avec)
     // Couche mise en cache (une texture) : l'image et ses trois dégradés ne sont plus redessinés à chaque image du défilement
@@ -147,7 +147,7 @@ fun PageBackdrop(url: String?, tint: Color, scrim: Float = 0f, bottomFrom: Float
         }
         else if (poster != null) {
             // sans image de fond : l'affiche nette à droite (agrandie en fond, une affiche verticale devient floue)
-            Img(poster, null, Modifier.align(Alignment.TopEnd).padding(top = TopInset + 10.dp, end = SafeH + 20.dp).height(300.dp).aspectRatio(2f / 3f)
+            Img(poster, null, Modifier.align(Alignment.TopEnd).padding(top = TopInset + 10.dp, end = SafeH + 20.dp).height(posterH).aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         }
         if (url != null && scrim > 0f) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
@@ -171,7 +171,7 @@ fun PageBackdrop(url: String?, tint: Color, scrim: Float = 0f, bottomFrom: Float
 fun TitleLogo(title: String, logo: String?, bg: Color, height: Dp, maxWidth: Dp, textSize: Int, maxLines: Int = 2) {
     val fix = rememberLogoFix(logo, bg)
     if (logo == null || fix == LogoFix.TEXT)
-        Text(title, fontSize = textSize.sp, lineHeight = (textSize * 1.15f).sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = maxLines,
+        Text(title, fontSize = textSize.sp, lineHeight = (textSize * 1.15f).sp, fontFamily = TitleFont, fontWeight = FontWeight.Normal, color = Color.White, maxLines = maxLines,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = maxWidth))
     else Box(Modifier.height(height).widthIn(max = maxWidth)) {
         if (fix == LogoFix.VEIL) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))

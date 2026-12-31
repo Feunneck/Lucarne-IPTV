@@ -3,6 +3,8 @@ package io.lucarne.tv.ui
 import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +30,8 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
     val preview by repo.prefs.preview.collectAsState(initial = !repo.prefs.lightDevice)
     val livePause by repo.prefs.livePause.collectAsState(initial = true)
     val liveAuto by repo.prefs.liveAutoQuality.collectAsState(initial = true)
+    val autoSkip by repo.prefs.autoSkip.collectAsState(initial = false)
+    val adult by repo.prefs.showAdult.collectAsState(initial = false)
     val autoNext by repo.prefs.autoNext.collectAsState(initial = true)
     val zapFavs by repo.prefs.zapFavs.collectAsState(initial = false)
     val audioLang by repo.prefs.audioLang.collectAsState(initial = "fr")
@@ -122,7 +126,7 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
     DisposableEffect(Unit) { backNavS.downFocus = catSafe; onDispose { if (backNavS.downFocus === catSafe) backNavS.downFocus = null } }
     var detailFocus by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(300.dp).padding(top = 6.dp).onPreviewKeyEvent { e ->
+        Column(Modifier.width(240.dp).padding(top = 6.dp).onPreviewKeyEvent { e ->
             if (e.key == androidx.compose.ui.input.key.Key.DirectionRight) {
                 if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) {
                     val first = when (cat) { 0 -> statusReq; 1 -> firstPlayReq; 2 -> rowReqs[io.lucarne.tv.data.HomeRows.parse(homeRows).firstOrNull()?.row?.code]; 6 -> helpReq; else -> firstReqs[cat] }
@@ -137,13 +141,13 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
         }
         Spacer(Modifier.width(24.dp))
         val rowList = remember(homeRows) { io.lucarne.tv.data.HomeRows.parse(homeRows) }   // une seule analyse par changement
-        LazyColumn(Modifier.width(760.dp).onFocusChanged { detailFocus = it.hasFocus }.onPreviewKeyEvent { e ->
+        LazyColumn(Modifier.weight(1f).padding(bottom = SafeV).background(Color.White.copy(alpha = 0.045f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).onFocusChanged { detailFocus = it.hasFocus }.onPreviewKeyEvent { e ->
             // Gauche depuis le détail : retour à la catégorie courante (sinon le focus filait vers le rail)
             if (e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
                 if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) runCatching { catReqs[cat].requestFocus() }
                 true
             } else false
-        }, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(vertical = 6.dp, horizontal = 6.dp)) {
+        }, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 12.dp)) {
             if (cat == 6) item { ListRow("Aide : touches de la télécommande", secondary = "Direct, films et séries, listes, guide",
                 modifier = Modifier.focusRequester(helpReq)) { help = true } }
             if (cat == 0) item { ListRow("État du service", secondary = "Internet, serveur du fournisseur, abonnement, connexions en cours",
@@ -209,9 +213,9 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item {
                 var qOrder by remember { mutableStateOf(io.lucarne.tv.data.QualityOrder.mode(ctx)) }
                 val screen4k = remember { io.lucarne.tv.data.QualityOrder.display4k(ctx) }
-                val names = listOf("Auto (${if (screen4k) "écran 4K : 4K d'abord" else "FHD d'abord"})", "FHD d'abord", "4K d'abord")
-                ListRow("Qualité préférée des versions : ${names[qOrder.coerceIn(0, 2)]}", secondary = "Choisit la version lancée par défaut ; pris en compte au prochain lancement de Lucarne") {
-                    qOrder = (qOrder + 1) % 3; io.lucarne.tv.data.QualityOrder.setMode(ctx, qOrder)
+                val names = listOf("Auto (${if (screen4k) "écran 4K : 4K d'abord" else "FHD d'abord"})", "FHD d'abord", "4K d'abord", "Économique (la plus légère, en Direct)")
+                ListRow("Qualité préférée des versions : ${names[qOrder.coerceIn(0, 3)]}", secondary = "Choisit la version lancée par défaut ; pris en compte au prochain lancement de Lucarne") {
+                    qOrder = (qOrder + 1) % 4; io.lucarne.tv.data.QualityOrder.setMode(ctx, qOrder)
                 }
             }
             if (!io.lucarne.tv.BuildConfig.LIGHT) item {
@@ -227,12 +231,14 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
                 }
             }
             item { ListRow("Aperçu vidéo dans l'onglet Direct : ${if (preview) "activé" else "désactivé"}", secondary = "Désactive-le si l'appareil manque de souffle") { scope.launch { repo.prefs.setPreview(!preview) } } }
+            item { ListRow("Passer les génériques tout seul : ${if (autoSkip) "oui" else "non"}", secondary = "Résumé et générique de début, quand ils sont connus") { scope.launch { repo.prefs.setAutoSkip(!autoSkip) } } }
             item { ListRow("Épisode suivant automatique : ${if (autoNext) "oui" else "non"}") { scope.launch { repo.prefs.setAutoNext(!autoNext) } } }
             }
             if (cat == 3) {
             item { ListRow("Accueil : ${listOf("bandeau réduit", "affiches réduites", "comme avant")[homeLayout.coerceIn(0, 2)]}", modifier = Modifier.focusRequester(firstReqs[3]), secondary = "Change la place du grand bandeau et des rangées de l'accueil") { scope.launch { repo.prefs.setHomeLayout((homeLayout + 1) % 3) } } }
             item { ListRow("Format d'image : ${listOf("Ajusté", "Zoom", "Étiré")[aspect.coerceIn(0, 2)]}", secondary = "Modifiable aussi pendant la lecture (bouton menu)") { scope.launch { repo.prefs.setAspect((aspect + 1) % 3) } } }
             item { ListRow("Marge d'écran : ${listOf("aucune", "2 %", "3 %", "4 %", "5 %")[margin.coerceIn(0, 4)]}", secondary = "Si ta télé coupe les bords de l'image : réduit l'interface et la vidéo, avec de fines bandes noires") { scope.launch { repo.prefs.setScreenMargin((margin + 1) % 5) } } }
+            item { ListRow("Catégories adultes : ${if (adult) "affichées" else "cachées"}", secondary = "Cachées partout : Direct, Films, Séries, recherche et accueil") { scope.launch { repo.prefs.setShowAdult(!adult) } } }
             item { ListRow("Catégories masquées (${hidden.size}) : ${if (showHidden) "affichées" else "cachées"}", secondary = "Appui long sur OK sur une catégorie pour la masquer") { scope.launch { repo.prefs.setShowHidden(!showHidden) } } }
             if (hidden.isNotEmpty()) item { ListRow("Réafficher toutes les catégories masquées", secondary = "Direct, Films et Séries") { scope.launch { repo.prefs.clearHiddenCats(); repo.prefs.setShowHidden(false) } } }
 

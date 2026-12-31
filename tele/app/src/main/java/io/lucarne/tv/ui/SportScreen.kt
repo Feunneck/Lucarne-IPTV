@@ -326,5 +326,5 @@ internal fun channelLine(c: Card): String = when {
 /** Identifiant de la chaîne dans la qualité retenue pour ce groupe (sinon la meilleure). */
 suspend fun rememberedLiveId(repo: Repository, catalog: Repository.Catalog, g: LiveGroup): Int {
     val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull()
-    return q?.let { liveOptions(catalog, g.variants).firstOrNull { o -> o.label == q }?.id } ?: g.primary.id
+    return q?.let { liveOptions(catalog, g.variants).firstOrNull { o -> o.named(q) }?.id } ?: g.primary.id
 }

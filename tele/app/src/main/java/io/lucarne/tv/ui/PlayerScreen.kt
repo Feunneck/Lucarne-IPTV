@@ -277,16 +277,26 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
 
     /** Sous-titres cherchés sur OpenSubtitles pour ce titre : (clé de reprise, fichier SRT). */
     var subFile by remember { mutableStateOf<Pair<String, java.io.File>?>(null) }
+    /** Décalage (demi-secondes) du fichier trouvé : + les retarde, − les avance. */
+    var subShift by remember { mutableIntStateOf(0) }
     var lastUrl by remember { mutableStateOf("") }
     fun play(url: String, startMs: Long = 0L) {
         error = null; buffering = true; lastUrl = url
-        val sub = subFile?.takeIf { it.first == resumeKey() }?.second
+        val sub = subFile?.takeIf { it.first == resumeKey() }?.second?.let { f ->
+            if (subShift == 0) f else runCatching { java.io.File(ctx.cacheDir, "decale-$subShift.srt").apply { writeText(io.lucarne.tv.data.SrtShift.shift(f.readText(), subShift * 500L)) } }.getOrDefault(f) }
         val item = if (sub == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(sub))
             .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("OpenSubtitles").setId(SUB_ID).build())).build()
         player.setMediaItem(item, if (startMs > 0) startMs else C.TIME_UNSET)
         player.prepare(); player.play()
     }
 
+    // le décalage s'applique une fois réglé, pas à chaque appui (la lecture repart au même endroit)
+    var subApplied by remember { mutableIntStateOf(0) }
+    LaunchedEffect(subShift, subFile) {
+        if (subFile?.first != resumeKey()) return@LaunchedEffect
+        delay(800)
+        if (subShift != subApplied) { subApplied = subShift; subAuto = true; play(lastUrl, player.currentPosition) }
+    }
     // le fichier trouvé est choisi dès que le lecteur le connaît
     LaunchedEffect(tracks, subFile) {
         if (subFile?.first != resumeKey()) return@LaunchedEffect
@@ -497,6 +507,8 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         }
     }
 
+    fun introEpOf(id: Int) = episodes.firstOrNull { it.id == id }?.let { e ->
+        io.lucarne.tv.data.IntroSkip.all(catalog.seriesGroupById[serId]?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0, e.season, e.number) }
     // « Épisode suivant » avant la fin du fichier : 30 s avant la fin réelle ; durée inconnue :
     // pas de carte avant la fin (voir [UpNextRule]). Retour en arrière avant le seuil : la carte se cache.
     LaunchedEffect(epId, autoNext) {
@@ -505,8 +517,10 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
             delay(1000)
             if (resumeKey() != playingKey) continue   // nouvel épisode pas encore chargé : position de l'ancien fichier
             val dur = player.duration; val pos = player.currentPosition
-            val inWindow = io.lucarne.tv.data.UpNextRule.show(dur, pos)
-            if (upNext != null && upNextEarly && io.lucarne.tv.data.UpNextRule.backBefore(dur, pos)) upNext = null
+            // dès le début du générique de fin quand il est connu, sinon 30 s avant la fin
+            val inCredits = dur > 0 && introEpOf(epId)?.let { io.lucarne.tv.data.IntroSkip.at(pos, it, dur) }?.kind == io.lucarne.tv.data.Passage.Kind.CREDITS
+            val inWindow = inCredits || io.lucarne.tv.data.UpNextRule.show(dur, pos)
+            if (upNext != null && upNextEarly && !inCredits && io.lucarne.tv.data.UpNextRule.backBefore(dur, pos)) upNext = null
             if (autoNext && upNext == null && upNextDismissed != epId && player.isPlaying && inWindow) {
                 val idx = episodes.indexOfFirst { it.id == epId }
                 if (idx >= 0 && idx + 1 < episodes.size) { upNextAuto = false; upNextEarly = true; upNext = episodes[idx + 1] }
@@ -520,7 +534,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         if (player.duration <= 0) return
         val pos = player.currentPosition; val dur = player.duration
         val t = title; val img = poster; val sub = subtitle
-        val finished = io.lucarne.tv.data.FinDeTitre.atteinte(pos, dur, target is PlayerTarget.Episode)   // générique compris
+        val finished = io.lucarne.tv.data.FinDeTitre.atteinte(pos, dur)   // générique compris
         val nextEp = if (finished && target is PlayerTarget.Episode) episodes.getOrNull(episodes.indexOfFirst { it.id == epId } + 1) else null
         val sid = if (target is PlayerTarget.Episode) serId else null
         val ep = if (sid != null) episodes.firstOrNull { it.id == epId } else null
@@ -840,7 +854,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         val g = catalog.liveGroupById[id]
         scope.launch {
             val q = g?.let { runCatching { repo.prefs.quality("live", it.key) }.getOrNull() }
-            liveId = if (g != null && q != null) liveOptions(catalog, g.variants).firstOrNull { it.label == q }?.id ?: id else id
+            liveId = if (g != null && q != null) liveOptions(catalog, g.variants).firstOrNull { it.named(q) }?.id ?: id else id
         }
     }
     // guide des 3 chaînes de chaque côté, demandé 2 s après l'arrivée sur une chaîne (appels courts, pas de flux vidéo) :
@@ -873,11 +887,25 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
     // générique détecté par le serveur (audio) : le bouton n'apparaît que pendant cet intervalle
     val introEp = if (target is PlayerTarget.Episode) episodes.firstOrNull { it.id == epId } else null
     val introTmdb = remember(serId, catalog) { catalog?.seriesGroupById?.get(serId)?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0 }
-    LaunchedEffect(introTmdb, introEp?.id) { introEp?.let { io.lucarne.tv.data.IntroSkip.load(introTmdb, it.season, it.number); introTick++ } }
-    val introRange = introTick.let { introEp }?.let { io.lucarne.tv.data.IntroSkip.range(introTmdb, it.season, it.number) }
-    // lu à la seconde mais ne change que deux fois par épisode : ne recompose plus tout l'écran à chaque seconde
-    val introRangeNow by rememberUpdatedState(introRange)
-    val introActive by remember { derivedStateOf { introRangeNow?.let { r -> position in (r.first - 2_000)..(r.second - 1_500) } == true } }
+    // la durée du fichier part avec la demande : la base rend les repères de cette version-là
+    LaunchedEffect(introTmdb, introEp?.id) {
+        val e = introEp ?: return@LaunchedEffect
+        if (introTmdb <= 0) return@LaunchedEffect
+        var n = 0; while ((resumeKey() != playingKey || player.duration <= 0) && n++ < 60) delay(500)
+        io.lucarne.tv.data.IntroSkip.load(introTmdb, e.season, e.number, player.duration.coerceAtLeast(0)); introTick++
+    }
+    val passages = introTick.let { introEp }?.let { io.lucarne.tv.data.IntroSkip.all(introTmdb, it.season, it.number) }.orEmpty()
+    // lu à la seconde mais ne change que quelques fois par épisode : ne recompose plus tout l'écran à chaque seconde
+    val passagesNow by rememberUpdatedState(passages)
+    val passage by remember { derivedStateOf { if (duration <= 0) null else io.lucarne.tv.data.IntroSkip.at(position, passagesNow, duration) } }
+    // le générique de fin est proposé par la carte « Épisode suivant »
+    val skip = passage?.takeIf { it.kind != io.lucarne.tv.data.Passage.Kind.CREDITS }
+    val introActive = skip != null
+    fun skipPassage() { skip?.end?.let { vodTarget = -1L; player.seekTo(it) } }
+    val autoSkip by repo.prefs.autoSkip.collectAsState(initial = false)
+    // une seule fois par passage : revenir en arrière dedans le laisse voir
+    val skipped = remember(introEp?.id) { HashSet<Long>() }
+    LaunchedEffect(skip, autoSkip) { if (autoSkip && skip != null && (skip.end ?: 0L) - skip.start <= 300_000L && resumeKey() == playingKey && skipped.add(skip.start)) { val t = skip.kind; skipPassage(); tsNote = if (t == io.lucarne.tv.data.Passage.Kind.RECAP) "Résumé passé" else "Générique passé" } }
     val nextEpisode = if (target is PlayerTarget.Episode) episodes.getOrNull(episodes.indexOfFirst { it.id == epId }.let { if (it < 0) Int.MAX_VALUE else it + 1 }) else null
     val vodActions = if (isLive) emptyList() else if (tl != null) listOf(VodAction.PLAY, VodAction.BACK10, VodAction.FWD10, VodAction.TRACKS, VodAction.LIVE) else buildList {
         add(VodAction.PLAY); add(VodAction.BACK10); add(VodAction.FWD10)
@@ -910,7 +938,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
             VodAction.PLAY -> if (player.playWhenReady) { player.pause(); saveProgress() } else player.play()
             VodAction.BACK10 -> if (tl != null) replaySeek(-10_000) else seekBy(-10_000)
             VodAction.FWD10 -> if (tl != null) replaySeek(10_000) else seekBy(10_000)
-            VodAction.SKIPINTRO -> introRange?.let { vodTarget = -1L; player.seekTo(it.second); vodSel = 0 }
+            VodAction.SKIPINTRO -> { skipPassage(); vodSel = 0 }
             VodAction.TRACKS -> optionsVisible = true
             VodAction.NEXT -> nextEpisode?.let { saveProgress(); upNext = null; vodSel = 0; epId = it.id }
             VodAction.RESTART -> { vodTarget = -1L; player.seekTo(0); player.play() }
@@ -950,7 +978,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         // plafond = la qualité retenue pour cette chaîne (si elle en a une)
         val g = group ?: return@LaunchedEffect
         val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull() ?: return@LaunchedEffect
-        capId = liveOptions(catalog, g.variants).firstOrNull { it.label == q }?.id ?: -1
+        capId = liveOptions(catalog, g.variants).firstOrNull { it.named(q) }?.id ?: -1
     }
     LaunchedEffect(abrNote) { if (abrNote != null) { delay(6_000); abrNote = null } }
     fun switchLevel(to: Int, why: String) {
@@ -1055,7 +1083,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 }
                 // générique détecté en cours, barre cachée : OK le passe tout de suite, sans ouvrir la barre
                 if (!isLive && !barShown && introActive && (k == AndroidKeyEvent.KEYCODE_DPAD_CENTER || k == AndroidKeyEvent.KEYCODE_ENTER)) {
-                    introRange?.let { vodTarget = -1L; player.seekTo(it.second); miniTick++ }
+                    skipPassage(); miniTick++
                     return@onPreviewKeyEvent true
                 }
                 if (!isLive && vodActions.isNotEmpty()) {
@@ -1176,7 +1204,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         }
 
         if (introActive && !barShown && !isLive && !optionsVisible && error == null) {
-            Text("Passer le générique  ·  OK", fontSize = LucarneType.Body, fontWeight = FontWeight.SemiBold, color = Color.White,
+            Text("${skip?.kind?.label}  ·  OK", fontSize = LucarneType.Body, fontWeight = FontWeight.SemiBold, color = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = SafeH, bottom = SafeV + 24.dp)
                     .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp))
         }
@@ -1208,7 +1236,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 val delayed = tsActive && (!player.playWhenReady || liveDelay >= 10_000)
                 val num = zapIndex() + 1
                 val chTitle = catalog.liveGroupById[channel.id]?.title ?: channel.name
-                val quality = io.lucarne.tv.data.Grouping.label(channel.name, null).takeIf { it != channel.name && it != "Standard" && it.length <= 14 }
+                val quality = io.lucarne.tv.data.Grouping.clearLabel(channel.name, catalog.liveCategoryName[channel.categoryId]).takeIf { it != "Standard" && it.length <= 14 }
                 val onBar = tsActive && liveWindow > 0
                 PlayerBar(
                     title = (if (num > 0) "$num  " else "") + chTitle,
@@ -1314,7 +1342,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 val qualities: List<PickOption> = when (target) {
                     is PlayerTarget.Live -> catalog.liveGroupById[liveId]?.variants?.let { liveOptions(catalog, it) }.orEmpty()
                     is PlayerTarget.Vod -> catalog.vodGroupById[vodId]?.variants?.let { vodOptions(catalog, it) }.orEmpty()
-                    is PlayerTarget.Episode -> catalog.seriesGroupById[serId]?.variants?.map { PickOption(it.id, seriesVersionLabel(catalog, it), catalog.seriesLabel(it).takeIf { l -> l != seriesVersionLabel(catalog, it) }) }.orEmpty()
+                    is PlayerTarget.Episode -> catalog.seriesGroupById[serId]?.variants?.let { seriesOptions(catalog, it) }.orEmpty()
                     else -> emptyList()
                 }
                 val currentId = if (isLive) liveId else if (target is PlayerTarget.Episode) serId else vodId
@@ -1429,6 +1457,13 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                             closePanels(); if (io.lucarne.tv.data.SubsKey.get(ctx) == null) tsNote = "Ajoute d'abord ta clé OpenSubtitles : Réglages, Contenus." else { player.pause(); subsOpen = true }
                         }
                     }
+                    if (subFile != null && subFile?.first == resumeKey()) item {
+                        val v = if (subShift == 0) "aucun" else (if (subShift > 0) "+" else "−") + String.format(java.util.Locale.FRANCE, "%.1f s", kotlin.math.abs(subShift) / 2f)
+                        Column {
+                            ListRow("Retarder les sous-titres", secondary = "Décalage : $v") { subShift++ }
+                            ListRow("Avancer les sous-titres", secondary = "Par demi-seconde") { subShift-- }
+                        }
+                    }
                     items(text) { o ->
                         ListRow(o.label, selected = o.group?.isTrackSelected(o.index) == true) {
                             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -1445,7 +1480,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
             val ep = episodes.firstOrNull { it.id == epId }
             val ids = if (target is PlayerTarget.Episode) catalog.seriesGroupById[serId]?.variants?.map { it.tmdb } else catalog.vodGroupById[vodId]?.variants?.map { it.tmdb }
             SubtitlesDialog(stripYear(title), Regex("\\((\\d{4})\\)\\s*$").find(title)?.groupValues?.get(1)?.toIntOrNull(), ids?.firstOrNull { it > 0 } ?: 0, ep?.takeIf { target is PlayerTarget.Episode }?.let { it.season to it.number },
-                onPick = { f -> subsOpen = false; resumeKey()?.let { k -> subFile = k to f; subAuto = true; play(lastUrl, player.currentPosition) }; runCatching { rootFocus.requestFocus() } },
+                onPick = { f -> subsOpen = false; resumeKey()?.let { k -> subFile = k to f; subShift = 0; subApplied = 0; subAuto = true; play(lastUrl, player.currentPosition) }; runCatching { rootFocus.requestFocus() } },
                 onClose = { subsOpen = false; player.play(); runCatching { rootFocus.requestFocus() } })
         }
         recNow?.takeIf { overlayVisible && !optionsVisible && !listVisible }?.let {

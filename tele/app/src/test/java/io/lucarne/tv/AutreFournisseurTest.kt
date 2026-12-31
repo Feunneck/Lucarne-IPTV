@@ -18,16 +18,13 @@ class AutreFournisseurTest {
 
     @Test fun directToutMontreDansLOrdre() {
         assertEquals(noms - "== VIDE ==", c.liveColumn.map { it.name })
-        assertEquals(c.liveColumn, c.guideColumn.first); assertTrue(c.guideColumn.second.isEmpty())
         c.liveColumn.forEach { assertEquals(it.name, 2, c.liveGroupsIn(it.id).size) }
     }
     @Test fun chainesFrancaisesTrouvees() = assertEquals(setOf("3"), c.liveFrench.flatMap { it.categoryIds }.toSet())
     @Test fun filmsDansLOrdreDuFournisseur() {
         assertEquals(listOf("p", "g", "x"), c.vodColumn.map { it.id })
-        assertFalse(c.homeRecentVod.any { "x" in it.categoryIds }); assertEquals(20, c.homeRecentVod.size)
-    }
-    @Test fun premierFournisseurInchange() {
-        assertEquals(0, LiveSections.kind("FR TV HD (France)")); assertEquals(1, LiveSections.kind("|FR| SPORT")); assertEquals(2, LiveSections.kind("ARABES"))
+        val v = c.view(emptySet(), false); assertEquals(listOf("p", "g"), v.vodColumn.map { it.id })
+        assertFalse(v.homeRecentVod.any { "x" in it.categoryIds }); assertEquals(20, v.homeRecentVod.size)
     }
     @Test fun adulte() { assertTrue(Grouping.isAdult("FOR ADULTS")); assertTrue(Grouping.isAdult("VOD +18")); assertFalse(Grouping.isAdult("FILMS 2018")); assertFalse(Grouping.isAdult("ADULTERE")); assertFalse(Grouping.isAdult("ADULT SWIM")) }
 }

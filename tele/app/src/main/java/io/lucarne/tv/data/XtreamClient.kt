@@ -1,6 +1,5 @@
 package io.lucarne.tv.data
 
-import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -33,17 +32,28 @@ class XtreamClient(private val account: Account) {
     fun vodUrl(id: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
     fun seriesUrl(episodeId: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
 
+    /** Heure du serveur : les adresses de rediffusion sont à la sienne, pas à celle de la télé. L'écart lu dans le guide passe avant le fuseau annoncé. */
+    @Volatile private var zone: java.time.ZoneId? = null
+    @Volatile private var shift: Long? = null
+    internal fun serverStart(sec: Long): String {
+        val off = shift?.let { java.time.ZoneOffset.ofTotalSeconds(it.toInt()) } ?: zone ?: java.time.ZoneId.systemDefault()
+        return java.time.Instant.ofEpochSecond(sec).atZone(off).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm", java.util.Locale.US))
+    }
+    /** « 2026-12-24 20:05:00 » comparé à l'instant réel : l'écart du serveur, au quart d'heure. */
+    internal fun learnShift(start: String?, sec: Long) {
+        val t = runCatching { java.time.LocalDateTime.parse(start!!.trim().take(19).replace(' ', 'T')).toEpochSecond(java.time.ZoneOffset.UTC) }.getOrNull() ?: return
+        val d = t - sec; if (d % 900 == 0L && d in -14 * 3600L..14 * 3600L) shift = d
+    }
+
     /** Replay (catch-up) : début au format yyyy-MM-dd:HH-mm, durée en minutes. */
     fun timeshiftUrl(streamId: Int, startEpochSec: Long, durationMin: Int, ext: String = "m3u8"): String {
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
-        val start = fmt.format(java.util.Date(startEpochSec * 1000))
+        val start = serverStart(startEpochSec)
         return "${account.base}/timeshift/${account.user}/${account.pass}/$durationMin/$start/$streamId.$ext"
     }
 
     /** Même replay par l'autre point d'entrée des serveurs Xtream (flux TS direct). */
     fun timeshiftPhpUrl(streamId: Int, startEpochSec: Long, durationMin: Int): String {
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", java.util.Locale.US)
-        val start = fmt.format(java.util.Date(startEpochSec * 1000))
+        val start = serverStart(startEpochSec)
         return "${account.base}/streaming/timeshift.php?username=${enc(account.user)}&password=${enc(account.pass)}&stream=$streamId&start=$start&duration=$durationMin"
     }
 
@@ -96,8 +106,8 @@ class XtreamClient(private val account: Account) {
     suspend fun authenticate(): UserInfo {
         val root = get("")
         val ui = root.jsonObject["user_info"]?.jsonObject ?: throw XtreamException("Réponse invalide du serveur")
-        val auth = ui.int("auth") ?: 0
-        if (auth != 1) throw XtreamException("Identifiants refusés par le serveur")
+        refusal(ui.int("auth"), ui.str("status"))?.let { throw XtreamException(it) }
+        (root.jsonObject["server_info"] as? JsonObject)?.str("timezone")?.let { z -> runCatching { java.time.ZoneId.of(z) }.getOrNull()?.let { zone = it } }
         return UserInfo(
             status = ui.str("status") ?: "?",
             expDate = ui.long("exp_date"),
@@ -190,24 +200,25 @@ class XtreamClient(private val account: Account) {
         val root = get("&action=get_series_info&series_id=$id").jsonObject
         val info = root["info"] as? JsonObject
         val episodesEl = root["episodes"]
-        val seasons = sortedMapOf<Int, List<Episode>>()
+        val seasons = sortedMapOf<Int, List<Episode>>(); val seen = HashSet<Int>()
 
         // "episodes" peut être un objet {"1":[...],"2":[...]} ou un tableau [[...],[...]]
         val seasonLists: List<Pair<Int?, JsonArray>> = when (episodesEl) {
             is JsonObject -> episodesEl.entries.map { (k, v) -> k.toIntOrNull() to (v as? JsonArray ?: JsonArray(emptyList())) }
-            is JsonArray -> episodesEl.mapIndexed { i, v -> (i + 1) to (v as? JsonArray ?: JsonArray(emptyList())) }
+            // une saison par tableau, ou tous les épisodes à plat
+            is JsonArray -> if (episodesEl.all { it is JsonObject }) listOf(null to episodesEl) else episodesEl.mapIndexed { i, v -> (i + 1) to (v as? JsonArray ?: JsonArray(emptyList())) }
             else -> emptyList()
         }
         for ((seasonKey, arr) in seasonLists) {
-            val eps = arr.mapNotNull { e ->
+            val eps = arr.withIndex().mapNotNull { (rank, e) ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val epInfo = o["info"] as? JsonObject
                 val season = o.int("season") ?: seasonKey ?: 1
                 Episode(
-                    id = o.int("id") ?: return@mapNotNull null,
+                    id = o.int("id")?.takeIf(seen::add) ?: return@mapNotNull null,
                     title = o.str("title")?.trim() ?: "Épisode",
                     season = season,
-                    number = o.int("episode_num") ?: 0,
+                    number = o.int("episode_num") ?: (rank + 1),
                     ext = o.str("container_extension") ?: "mp4",
                     image = epInfo?.str("movie_image")?.takeIf { it.isNotBlank() },
                     plot = epInfo?.str("plot"),
@@ -244,6 +255,7 @@ class XtreamClient(private val account: Account) {
         val list = (root as? JsonObject)?.get("epg_listings") as? JsonArray ?: return emptyList()
         return list.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
+            o.long("start_timestamp")?.let { learnShift(o.str("start"), it) }
             EpgEntry(
                 title = b64(o.str("title")),
                 description = b64(o.str("description")),
@@ -270,7 +282,7 @@ class XtreamClient(private val account: Account) {
     suspend fun downloadTo(query: String, out: java.io.File, onBytes: (Long) -> Unit): Long = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(apiBase + query).header("User-Agent", USER_AGENT).build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw XtreamException("Erreur serveur HTTP ${resp.code}")
+            if (!resp.isSuccessful) throw XtreamException(httpError(resp.code))
             val body = resp.body ?: throw XtreamException("Réponse vide")
             var total = 0L
             var last = 0L
@@ -300,7 +312,7 @@ class XtreamClient(private val account: Account) {
             .header("User-Agent", USER_AGENT)
             .build()
         http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw XtreamException("Erreur serveur HTTP ${resp.code}")
+            if (!resp.isSuccessful) throw XtreamException(httpError(resp.code))
             val body = resp.body ?: throw XtreamException("Réponse vide")
             if (onBytes == null) return@use body.string()
             val out = java.io.ByteArrayOutputStream(maxOf(64 * 1024, body.contentLength().toInt()))
@@ -329,13 +341,22 @@ class XtreamClient(private val account: Account) {
 
     private fun b64(s: String?): String {
         if (s.isNullOrBlank()) return ""
-        return runCatching { String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault(s)
+        // normalement en base64, mais pas chez tous les fournisseurs : un titre en clair n'est pas décodé de travers
+        if (s.length % 4 == 0 && s.none { it == ' ' }) runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(java.util.Base64.getDecoder().decode(s))).toString().trim() }.getOrNull()?.let { return it }
+        return s.trim()
     }
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     companion object {
         const val USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 7.1.2; AFTMM Build/NS6711)"
+        /** Pourquoi le serveur refuse ce compte ; null s'il l'accepte. Un champ absent ne vaut pas un refus. */
+        fun refusal(auth: Int?, status: String?): String? = when {
+            auth == 0 -> "Identifiants refusés par le serveur"
+            status.isNullOrBlank() || status.equals("active", true) || status == "?" -> null
+            else -> "Ton abonnement n'est pas actif (${when (status.lowercase()) { "expired" -> "expiré"; "banned" -> "bloqué"; "disabled" -> "désactivé"; else -> status }})"
+        }
+        fun httpError(code: Int) = if (code == 401 || code == 403) "Identifiants refusés par le serveur" else "Erreur serveur HTTP $code"
         fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
         fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull()?.toInt() }
         fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull()?.toLong() }

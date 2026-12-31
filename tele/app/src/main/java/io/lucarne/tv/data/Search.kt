@@ -15,20 +15,20 @@ data class SearchResult(
 
 object Search {
     private val marks = Regex("\\p{M}+")
-    private val junk = Regex("[^a-z0-9]+")
+    private val junk = Regex("[^\\p{L}\\p{N}]+")   // toutes les écritures : arabe, cyrillique…
 
     fun norm(s: String): String =
         junk.replace(marks.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), ""), " ").trim()
 
     /**
      * Chaque mot tapé doit être le DÉBUT d'un mot du titre (« eric » trouve « Éric » mais pas « America »).
-     * Tri : titre qui commence par la recherche, puis titre qui la contient d'un bloc, puis le reste ;
-     * à égalité `prefer` (chaînes françaises d'abord), puis le titre le plus court.
+     * Tri : titre qui commence par la recherche, puis le reste ;
+     * à égalité `prefer` (chaînes françaises d'abord), puis le plus court pour un début exact, sinon l'ordre de la liste (les plus récents).
      */
-    fun <T> find(index: List<Pair<String, T>>, words: List<String>, limit: Int = 80, prefer: (T) -> Boolean = { true }): Pair<List<T>, Int> {
+    fun <T> find(index: List<Pair<String, T>>, words: List<String>, limit: Int = 60, prefer: (T) -> Boolean = { true }): Pair<List<T>, Int> {
         val joined = words.joinToString(" ")
         val spaced = Array(words.size) { " " + words[it] }
-        val jStart = "$joined "; val jIn = " $joined "; val jEnd = " $joined"
+        val jStart = "$joined "
         var keys = LongArray(256); var n = 0
         for (i in index.indices) {
             val t = index[i].first
@@ -38,14 +38,12 @@ object Search {
             val rank = when {
                 t == joined || t.startsWith(jStart) -> 0        // « star » → « Star », « Star Wars »
                 t.startsWith(joined) -> 1                        // « Stardust »
-                t.contains(jIn) || t.endsWith(jEnd) -> 2
-                t.contains(jEnd) -> 3
-                else -> 4
+                else -> 2
             }
             val pref = if (prefer(index[i].second)) 0 else 1
             // clé de tri : rang, préférence, longueur du titre, puis position (tri d'entiers, sans comparateur)
             if (n == keys.size) keys = keys.copyOf(n * 2)
-            keys[n++] = ((rank * 2L + pref) shl 40) or (minOf(t.length, 0xFFFF).toLong() shl 24) or i.toLong()
+            keys[n++] = ((rank * 2L + pref) shl 40) or ((if (rank == 0) minOf(t.length, 0xFFFF).toLong() else 0L) shl 24) or i.toLong()
         }
         val sorted = keys.copyOf(n).also { it.sort() }
         val out = ArrayList<T>(minOf(limit, n))
@@ -58,7 +56,7 @@ object Search {
      * comparé au début de chaque mot du titre (« titanik » → « titanic », « academi » → « academy »). Les mots de moins de
      * 4 lettres doivent être exacts. Utilisé seulement quand la recherche exacte trouve peu de chose.
      */
-    fun <T> findFuzzy(index: List<Pair<String, T>>, words: List<String>, limit: Int = 40, prefer: (T) -> Boolean = { true },
+    fun <T> findFuzzy(index: List<Pair<String, T>>, words: List<String>, limit: Int = 20, prefer: (T) -> Boolean = { true },
                       /** mots de chaque titre, découpés une fois pour toutes (sinon découpés ici à chaque recherche) */
                       split: List<List<String>>? = null): Pair<List<T>, Int> {
         val hits = ArrayList<Pair<Pair<String, T>, Int>>()   // (entrée, nombre de fautes)
@@ -73,7 +71,7 @@ object Search {
             }
             if (ok && cost > 0) hits += entry to cost
         }
-        val sorted = hits.sortedWith(compareBy({ it.second }, { if (prefer(it.first.second)) 0 else 1 }, { it.first.first.length }))
+        val sorted = hits.sortedWith(compareBy({ it.second }, { if (prefer(it.first.second)) 0 else 1 }))
         return sorted.take(limit).map { it.first.second } to hits.size
     }
 

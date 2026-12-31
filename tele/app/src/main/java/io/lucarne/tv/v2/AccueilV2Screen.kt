@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.lucarne.tv.data.NewEpisodes
+import io.lucarne.tv.ui.nowEntry
+import io.lucarne.tv.ui.progress
 import io.lucarne.tv.data.Repository
 import io.lucarne.tv.ui.CAT_FAV
 import io.lucarne.tv.ui.HeroCache
@@ -40,6 +42,7 @@ fun AccueilV2Screen(
     onSeeAll: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
     onPlayRec: (String) -> Unit = {},
+    onSport: () -> Unit = {},
 ) {
     val recordings = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings
     val recs by (recordings?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
@@ -51,6 +54,8 @@ fun AccueilV2Screen(
     val favVodS = repo.prefs.favVod.collectAsState(initial = emptySet())
     val favSeriesS = repo.prefs.favSeries.collectAsState(initial = emptySet())
     val favLiveS = repo.prefs.favLive.collectAsState(initial = emptySet())
+    val recentLive by repo.prefs.recentLive.collectAsState(initial = emptyList())
+    val hiddenCats by repo.prefs.hiddenCats.collectAsState(initial = emptySet())
     val menuHost = LocalActionMenu.current
 
     LaunchedEffect(Unit) { runCatching { repo.prefs.migrateHomeRowsOnce() }; runCatching { repo.prefs.migrateLiveViewOnce() }; runCatching { repo.prefs.restoreGuideOnce() } }
@@ -104,8 +109,23 @@ fun AccueilV2Screen(
         }
     }
 
-    val baseRails by produceState(emptyList<Rail>(), catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs) {
-        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs) }
+    // Sport du jour : les matchs en cours et des 24 prochaines heures, relus chaque minute depuis le calendrier enregistré
+    var sport by remember { mutableStateOf<List<Item>>(emptyList()) }
+    val wantSport = remember(rowsOrder) { io.lucarne.tv.data.HomeRows.parse(rowsOrder).any { it.shown && it.row == io.lucarne.tv.data.HomeRows.Row.SPORT } }
+    LaunchedEffect(repo.sportHub, wantSport, catalog) {
+        val hub = repo.sportHub
+        if (hub == null || !wantSport) { sport = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(1200)
+        var asked = false
+        while (true) {
+            sport = withContext(Dispatchers.IO) { runCatching { sportToday(hub.known(), System.currentTimeMillis() / 1000) }.getOrDefault(emptyList()) }
+            if (!asked) { asked = true; scope.launch(Dispatchers.IO) { runCatching { hub.refresh() } } }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    val baseRails by produceState(emptyList<Rail>(), listOf(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, recentLive, favVodS.value, favSeriesS.value, sport, hiddenCats)) {
+        val vods = favVodS.value; val sers = favSeriesS.value
+        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, recentLive, vods, sers, sport, hiddenCats) }
     }
     val resumeBg = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(baseRails) {
@@ -123,15 +143,35 @@ fun AccueilV2Screen(
         if (bgSnap.isEmpty()) baseRails
         else baseRails.map { r -> if (r.id != "resume") r else r.copy(items = r.items.map { x -> bgSnap[x.id]?.let { u -> x.copy(image = u) } ?: x }) }
     }
+    // ce qui passe en ce moment sur tes chaînes : titre et avancement sous le logo
+    val onAir = remember { mutableStateMapOf<String, Pair<String, Float>>() }
+    val liveIds = remember(baseRails) { baseRails.firstOrNull { it.id == "channels" }?.items?.map { it.id }.orEmpty() }
+    val shown = io.lucarne.tv.ui.LocalTabActive.current
+    val emptyAt = remember { HashMap<String, Long>() }   // chaîne sans programme : redemandée au bout d'un quart d'heure
+    LaunchedEffect(liveIds, shown) {
+        if (!shown) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        while (true) {
+            for (k in liveIds) {
+                if (System.currentTimeMillis() - (emptyAt[k] ?: 0L) < 15 * 60_000L) continue
+                val g = k.substringAfter(':').toIntOrNull()?.let { catalog.liveGroupById[it] } ?: continue
+                val now = try { repo.epg(g.epgVariant.id).nowEntry() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                if (now == null) { onAir.remove(k); emptyAt[k] = System.currentTimeMillis() } else (now.title to (kotlin.math.round((now.progress() ?: 0f) * 50) / 50f)).let { if (onAir[k] != it) onAir[k] = it }
+            }
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
+    val airSnap = onAir.toMap()
     // à la suite des rangées de l'Accueil : plateformes, tendances du jour, humeurs, sagas, « Parce que tu as regardé » (ex-onglet Découvrir)
     val discover = rememberDiscoverRails(repo, catalog)
     // retour d'une carte d'une rangée « d:… » : on attend (0,7 s au plus) que cette rangée soit arrivée, sinon le focus partirait sur la 1re carte
     val wantId = remember { AccueilV2Return.key?.substringBefore('|')?.takeIf { it.startsWith("d:") } }
     var gate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); gate = true }
-    val rails = remember(own, discover, gate) {
+    val withAir = remember(own, airSnap) { if (airSnap.isEmpty()) own else own.map { r -> if (r.id != "channels") r else r.copy(items = r.items.map { x -> airSnap[x.id]?.let { (t, p) -> x.copy(caption = t, progress = p) } ?: x }) } }
+    val rails = remember(withAir, discover, gate) {
         if (wantId != null && !gate && discover.none { it.id == wantId }) emptyList()
-        else own + discover.filter { d -> own.none { it.title.equals(d.title, true) } }
+        else withAir + discover.filter { d -> own.none { it.title.equals(d.title, true) } }
     }
 
     fun parse(item: Item): Triple<String, Int, Int?> {
@@ -140,13 +180,17 @@ fun AccueilV2Screen(
     }
     val actions = remember(repo, catalog, cont, menuHost) {
         AccueilActions(
-            open = { item -> val (k, id, _) = parse(item); when (k) { "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onOpenVod(id); "series", "ep" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
+            open = { item -> val (k, id, _) = parse(item); when (k) { "m" -> onSport(); "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onOpenVod(id); "series", "ep" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
             play = { item -> val (k, id, ep) = parse(item)
-                when (k) { "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onPlayVod(id); "ep" -> if (ep != null) onPlayEp(id, ep) else onOpenSeries(id); "series" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
+                when (k) { "m" -> onSport(); "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onPlayVod(id); "ep" -> if (ep != null) onPlayEp(id, ep) else onOpenSeries(id); "series" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
             fav = { item -> val (k, id, _) = parse(item)
                 scope.launch { when (k) { "vod" -> repo.prefs.toggleFavVod(id); "series", "ep" -> repo.prefs.toggleFavSeries(id); "live" -> repo.prefs.toggleFavLive(id) } } },
             enrich = { item ->
                 val (k, id, _) = parse(item)
+                if (k == "live") {
+                    val now = catalog.liveGroupById[id]?.let { g -> try { repo.epg(g.epgVariant.id).nowEntry() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } }
+                    return@AccueilActions if (now == null) item.copy(sub = "En direct") else item.copy(sub = "En direct · ${io.lucarne.tv.ui.hhmm(now.start)} – ${io.lucarne.tv.ui.hhmm(now.stop)} · ${now.title}", overview = now.description.ifBlank { null }, progress = now.progress())
+                }
                 val kind = when (k) { "vod" -> "vod"; "series", "ep" -> "series"; else -> null }
                 val d = kind?.let { try { HeroCache.load(repo, catalog, it, id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                     android.util.Log.w("Lucarne", "vedette : ${e.javaClass.simpleName}"); null } }
@@ -190,4 +234,13 @@ fun AccueilV2Screen(
         owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
     }
     AccueilAffiche(rails, actions, Modifier, restoreKeyOf = { AccueilV2Return.key }, restoreTick = tick, userMoved = { StartKeys.touched })
+}
+
+/** Les matchs en cours puis ceux des 24 prochaines heures, les grandes compétitions d'abord : la rangée « Sport du jour » de l'iPhone. */
+internal fun sportToday(events: List<io.lucarne.tv.data.SportEvent>, nowSec: Long): List<Item> {
+    val cards = io.lucarne.tv.data.SportBoard.build(events, null, { null }, nowSec, nowSec + 86_400, nowSec + 2 * 86_400, "", null).cards
+        .filter { it.liveAt(nowSec) || !it.ev.finished && it.start > nowSec && it.start < nowSec + 86_400 }
+        .sortedWith(compareBy({ if (it.liveAt(nowSec)) 0 else 1 }, { io.lucarne.tv.data.SportBoard.compRank(it.comp) }, { it.start })).take(12)
+    val byId = sportRails(cards, nowSec, null).first.flatMap { it.items }.associateBy { it.id }
+    return cards.mapNotNull { byId["m:" + it.key] }
 }

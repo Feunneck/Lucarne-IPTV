@@ -5,16 +5,22 @@ object HomeRows {
         RESUME("R", "Reprendre", false),
         NEW_EPISODES("N", "Nouveaux épisodes", false),
         UPCOMING("V", "À venir", false),
-        TRENDING("T", "Tendances cette semaine", true),
-        FILMS("F", "Films récemment ajoutés", true),
-        SERIES("S", "Séries mises à jour", true),
-        CHANNELS("C", "Chaînes favorites", false),
+        TRENDING("T", "Top 10 de la semaine", true),
+        FILMS("F", "Nouveaux films", true),
+        SERIES("S", "Nouvelles séries", true),
+        CHANNELS("C", "Tes chaînes en direct", false),
+        SPORT("P", "Sport du jour", false),
+        LIST("L", "Ma liste", false),
+        BEST_FILMS("B", "Films les mieux notés", false),
+        BEST_SERIES("D", "Séries les mieux notées", false),
+        SHELVES("G", "Rayons de films", false),
     }
     data class Entry(val row: Row, val shown: Boolean)
 
-    const val DEFAULT = "R,F,N,V,T,S,C"
-    /** Ancien ordre par défaut : encore enregistré tel quel chez qui n'a jamais changé l'ordre, il passe au nouveau. */
-    const val OLD_DEFAULT = "R,N,V,T,F,S,C"
+    /** Le même ordre que sur l'iPhone, « À venir » en plus. */
+    const val DEFAULT = "R,C,P,N,V,L,T,F,S,B,D,G"
+    /** Anciens ordres par défaut : encore enregistrés tels quels chez qui n'a jamais rien changé, ils passent au nouveau. */
+    val OLD_DEFAULTS = setOf("R,F,N,V,T,S,C", "R,N,V,T,F,S,C", "R,N,T,F,S,C", "F,R,N,V,T,S,C")
 
     fun byCode(c: String): Row? = Row.entries.firstOrNull { it.code == c }
 

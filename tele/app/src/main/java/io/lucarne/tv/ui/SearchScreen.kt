@@ -48,9 +48,6 @@ fun SearchScreen(
 ) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf(if (initialQuery.length >= 2) catalog.search(initialQuery) else SearchResult()) }
-    var pickLive by remember { mutableStateOf<LiveGroup?>(null) }
-    var pickVod by remember { mutableStateOf<VodGroup?>(null) }
-    var pickSeries by remember { mutableStateOf<SeriesGroup?>(null) }
     val firstKey = remember { FocusRequester() }
     val keysState = rememberLazyListState()
     var opened by rememberSaveable { mutableStateOf("") }
@@ -70,7 +67,7 @@ fun SearchScreen(
     val favs by repo.prefs.favLive.collectAsState(initial = emptySet())
     var tvGuide by remember { mutableStateOf<List<Pair<LiveGroup, io.lucarne.tv.data.EpgEntry>>>(emptyList()) }
     LaunchedEffect(catalog, favs) {
-        val fav = catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }
+        val fav = catalog.favLive(favs)
         val fr = catalog.liveFrench.take(40)
         val chans = (fav + fr).distinctBy { it.key }.filter { g -> g.variants.any { it.epgId != null } }.take(50)
         val sem = kotlinx.coroutines.sync.Semaphore(4)
@@ -107,20 +104,20 @@ fun SearchScreen(
         trends = bg {
             refs.mapNotNull { r ->
                 if (r.type == "movie") catalog.vodGroupByTmdb[r.id]?.let { "vod" to it.primary.id } else catalog.seriesGroupByTmdb[r.id]?.let { "series" to it.primary.id }
-            }.distinct().take(12)
+            }.distinct().take(10)
         }
     }
     val trendRow: @Composable () -> Unit = {
         if (trends.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
-            SectionHeader("Tendances cette semaine")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 6.dp, start = 6.dp, end = SafeH)) {
+            SectionHeader("Top 10 de la semaine")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 6.dp, start = 10.dp, end = SafeH)) {
                 itemsIndexed(trends, key = { _, it -> it.first + it.second }) { _, (kind, id) ->
                     if (kind == "vod") catalog.vodGroupById[id]?.let { g ->
                         PosterCard(stripYear(g.title), vodPosterOf(repo, g), width = POSTER_W, badge = g.rating?.let(::ratingChip), sub = "Film", oneLine = false,
                             onClick = { onOpenVod(g.primary.id) })
                     } else catalog.seriesGroupById[id]?.let { g ->
-                        PosterCard(g.title, g.cover, width = POSTER_W, badge = g.rating?.let(::ratingChip), sub = "Série", oneLine = false, onClick = { onOpenSeries(g.primary.id) })
+                        PosterCard(stripYear(g.title), g.cover, width = POSTER_W, badge = g.rating?.let(::ratingChip), sub = "Série", oneLine = false, onClick = { onOpenSeries(g.primary.id) })
                     }
                 }
             }
@@ -247,7 +244,7 @@ fun SearchScreen(
                         if (onTv.isNotEmpty()) item {
                             ResultTitle("À la télé", onTv.size, onTv.size)
                             LazyRow(state = tvState, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 6.dp, end = SafeH)) {
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 10.dp, end = SafeH)) {
                                 itemsIndexed(onTv, key = { _, (g, e) -> "${g.key}:${e.start}" }) { i, (g, e) ->
                                     TvTile(g, e, reminders.covering(reminderFor(repo, g.primary.id, e)) != null,
                                         Modifier.shotFocus("res:tv:$i").focusRequester(cardReq("tv|${g.key}:${e.start}")).noDown(last == "tv"),
@@ -263,7 +260,7 @@ fun SearchScreen(
                         if (live.isNotEmpty()) item {
                             ResultTitle("Chaînes", results.liveTotal, live.size)
                             LazyRow(state = liveState, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 6.dp, end = SafeH)) {
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 10.dp, end = SafeH)) {
                                 itemsIndexed(live, key = { _, g -> g.key }) { i, g ->
                                     var now by remember(g.key) { mutableStateOf<io.lucarne.tv.data.EpgEntry?>(null) }
                                     LoadEffect(g.key) { pause(300); now = runCatching { repo.epg(g.epgVariant.id).nowEntry() }.getOrNull() }
@@ -271,7 +268,7 @@ fun SearchScreen(
                                         Modifier.shotFocus("res:live:$i").focusRequester(cardReq("live|${g.key}")).noDown(last == "live"),
                                         variants = g.variants.size, archive = g.hasArchive,
                                         favorite = g.variants.any { it.id in favs }, w = 128.dp) {
-                                        keepQuery("live|${g.key}"); if (g.variants.size > 1) pickLive = g else onPlayLive(g.primary.id, CAT_ALL)
+                                        keepQuery("live|${g.key}"); scope.launch { onPlayLive(rememberedLiveId(repo, catalog, g), CAT_ALL) }
                                     }
                                 }
                             }
@@ -279,24 +276,24 @@ fun SearchScreen(
                         if (vod.isNotEmpty()) item {
                             ResultTitle("Films", results.vodTotal, vod.size)
                             LazyRow(state = vodState, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 6.dp, end = SafeH)) {
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 10.dp, end = SafeH)) {
                                 itemsIndexed(vod, key = { _, g -> g.key }) { i, g ->
                                     PosterCard(stripYear(g.title), vodPosterOf(repo, g), width = POSTER_W, badge = g.rating?.let(::ratingChip), restLines = 2,
                                         sub = listOfNotNull(yearOf(g.title), if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · "),
                                         modifier = Modifier.shotFocus("res:vod:$i").focusRequester(cardReq("vod|${g.key}")).noDown(last == "vod"),
-                                        onClick = { keepQuery("vod|${g.key}"); if (g.variants.size > 1) pickVod = g else onOpenVod(g.primary.id) })
+                                        onClick = { keepQuery("vod|${g.key}"); onOpenVod(g.primary.id) })
                                 }
                             }
                         }
                         if (series.isNotEmpty()) item {
                             ResultTitle("Séries", results.seriesTotal, series.size)
                             LazyRow(state = seriesState, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 6.dp, end = SafeH)) {
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp, start = 10.dp, end = SafeH)) {
                                 itemsIndexed(series, key = { _, g -> g.key }) { i, g ->
-                                    PosterCard(g.title, g.cover, width = POSTER_W, badge = g.rating?.let(::ratingChip), restLines = 2,
-                                        sub = listOfNotNull(g.primary.releaseDate?.take(4)?.takeIf { it.length == 4 }, if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · "),
+                                    PosterCard(stripYear(g.title), g.cover, width = POSTER_W, badge = g.rating?.let(::ratingChip), restLines = 2,
+                                        sub = listOfNotNull(yearOf(g.title), if (g.variants.size > 1) "${g.variants.size} versions" else null).joinToString(" · "),
                                         modifier = Modifier.shotFocus("res:series:$i").focusRequester(cardReq("series|${g.key}")).noDown(last == "series"),
-                                        onClick = { keepQuery("series|${g.key}"); if (g.variants.size > 1) pickSeries = g else onOpenSeries(g.primary.id) })
+                                        onClick = { keepQuery("series|${g.key}"); onOpenSeries(g.primary.id) })
                                 }
                             }
                         }
@@ -305,22 +302,6 @@ fun SearchScreen(
                 }
             }
         }
-    }
-
-    pickLive?.let { g ->
-        VariantPicker(g.title, "Chaîne disponible en plusieurs qualités",
-            liveOptions(catalog, g.variants),
-            memory = Triple(repo.prefs, "live", g.key), onPick = { pickLive = null; onPlayLive(it, CAT_ALL) }, onClose = { pickLive = null; restoreTick++ })
-    }
-    pickVod?.let { g ->
-        VariantPicker(g.title, "Lecture directe · la meilleure qualité est en premier", vodOptions(catalog, g.variants),
-            extraLabel = "Voir la fiche (synopsis, bande-annonce)", onExtra = { pickVod = null; onOpenVod(g.primary.id) },
-            memory = Triple(repo.prefs, "vod", g.key), onPick = { pickVod = null; onPlayVod(it) }, onClose = { pickVod = null; restoreTick++ })
-    }
-    pickSeries?.let { g ->
-        VariantPicker(g.title, "La meilleure qualité est en premier",
-            g.variants.map { PickOption(it.id, catalog.seriesLabel(it), catalog.seriesCategoryName[it.categoryId]?.let(::prettyCat)) },
-            memory = Triple(repo.prefs, "series", g.key), onPick = { pickSeries = null; onOpenSeries(it) }, onClose = { pickSeries = null; restoreTick++ })
     }
 }
 
@@ -374,7 +355,7 @@ private fun TvTile(g: LiveGroup, e: io.lucarne.tv.data.EpgEntry, bell: Boolean, 
 @Composable
 private fun ResultTitle(text: String, total: Int, shown: Int) {
     // une seule ligne (avant : le texte passait à la ligne et décalait le titre de la section)
-    SectionHeader(text, total, Modifier.padding(top = 6.dp, end = SafeH), note = if (total > shown) "·  les $shown plus pertinents" else null)
+    SectionHeader(text, total, Modifier.padding(start = 10.dp, top = 6.dp, end = SafeH), note = if (total > shown) "·  les $shown plus pertinents" else null)
 }
 
 /** Dernière rangée de résultats : Bas ne fait rien (sans cela, le focus sautait sur le clavier, à gauche). */

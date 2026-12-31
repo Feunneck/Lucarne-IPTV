@@ -29,7 +29,7 @@ object DecouvrirData {
     fun item(catalog: Repository.Catalog, repo: Repository?, code: String): Item? {
         val tmdb = code.drop(1).toIntOrNull() ?: return null
         return if (code[0] == 'm') catalog.vodGroupByTmdb[tmdb]?.let { g -> Item("vod:${g.primary.id}", stripYear(g.title), null, g.icon ?: repo?.knownPoster(g.primary.id), badge = g.rating?.let(::usefulRating)) }
-        else catalog.seriesGroupByTmdb[tmdb]?.let { g -> Item("series:${g.primary.id}", g.title, null, g.cover, badge = g.rating?.let(::usefulRating)) }
+        else catalog.seriesGroupByTmdb[tmdb]?.let { g -> Item("series:${g.primary.id}", stripYear(g.title), null, g.cover, badge = g.rating?.let(::usefulRating)) }
     }
     private fun items(catalog: Repository.Catalog, repo: Repository?, ids: List<String>, ranked: Boolean = false, limit: Int = MAX): List<Item> =
         ids.mapNotNull { item(catalog, repo, it) }.distinctBy { it.id }.take(limit).let { l -> if (ranked) l.mapIndexed { i, x -> x.copy(rank = i + 1) } else l }
@@ -41,7 +41,7 @@ object DecouvrirData {
     /** « Films récemment ajoutés » et « Séries récemment ajoutées » : toujours en tête de Découvrir. */
     fun recentRails(catalog: Repository.Catalog, repo: Repository?): List<Rail> {
         val f = catalog.homeRecentVod.take(MAX).map { g -> Item("vod:${g.primary.id}", stripYear(g.title), null, g.icon ?: repo?.knownPoster(g.primary.id), badge = g.rating?.let(::usefulRating)) }
-        val t = catalog.homeRecentSeries.take(MAX).map { g -> Item("series:${g.primary.id}", g.title, null, g.cover, badge = g.rating?.let(::usefulRating)) }
+        val t = catalog.homeRecentSeries.take(MAX).map { g -> Item("series:${g.primary.id}", stripYear(g.title), null, g.cover, badge = g.rating?.let(::usefulRating)) }
         return listOfNotNull(f.takeIf { it.isNotEmpty() }?.let { Rail("d:recentf", "Nouveautés · films", Shape.POSTER, it) },
             t.takeIf { it.isNotEmpty() }?.let { Rail("d:recents", "Nouveautés · séries", Shape.POSTER, it) })
     }

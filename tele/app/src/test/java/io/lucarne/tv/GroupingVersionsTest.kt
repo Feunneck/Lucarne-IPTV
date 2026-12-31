@@ -57,12 +57,12 @@ class GroupingVersionsTest {
 
     @Test fun versionPrefereeSelonLesLangues() {
         val v = listOf("Dune (MULTI) FHD 2021", "Dune VOSTFR FHD 2021", "EN - Dune FHD 2021", "|FR| Dune HD 2021")
-        fun pick(a: String, s: String) = v[Grouping.preferredIndex(v, { it }, { null }, a, s)]
-        assertEquals("|FR| Dune HD 2021", pick("fr", "off"))
-        assertEquals("Dune VOSTFR FHD 2021", pick("orig", "fr"))
-        assertEquals("EN - Dune FHD 2021", pick("en", "off"))
+        fun pick(a: String) = v[Grouping.preferredIndex(v, { it }, { null }, a)]
+        assertEquals("Dune (MULTI) FHD 2021", pick("fr"))
+        assertEquals("Dune (MULTI) FHD 2021", pick("orig"))
+        assertEquals("Dune (MULTI) FHD 2021", pick("en"))
         // une seule version : rien à choisir
-        assertEquals(0, Grouping.preferredIndex(listOf("Dune 2021"), { it }, { null }, "en", "off"))
+        assertEquals(0, Grouping.preferredIndex(listOf("Dune 2021"), { it }, { null }, "en"))
     }
 
     @Test fun langueEtQualiteLisibles() {

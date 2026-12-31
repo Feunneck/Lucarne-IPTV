@@ -66,7 +66,7 @@ fun reminderActions(repo: Repository, scope: CoroutineScope, r: Reminder, existi
         val lbl = repeatLabel(existing)
         listOf(MenuAction("Retirer le rappel" + (if (lbl.isEmpty()) "" else " ($lbl)"), existing.title) { scope.launch { repo.prefs.removeReminder(existing) } })
     } else listOf(
-        MenuAction("🔔  Me prévenir", "1 min avant le début, même pendant un film") { scope.launch { repo.prefs.addReminder(r) } },
+        MenuAction("🔔  Me prévenir", "2 min avant le début, même pendant un film") { scope.launch { repo.prefs.addReminder(r) } },
         MenuAction("🔁  Tous les jours", "${r.title}, vers ${hhmm(r.start)}") { scope.launch { repo.prefs.addReminder(r.copy(repeat = 1)) } },
         MenuAction("🔁  Chaque ${jourDe(r.start)}", "${r.title}, vers ${hhmm(r.start)}") { scope.launch { repo.prefs.addReminder(r.copy(repeat = 7)) } },
     )
@@ -134,7 +134,7 @@ fun ReminderBanner(onWatch: (Reminder) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(R.drawable.ic_bell), null, Modifier.size(15.dp), colorFilter = ColorFilter.tint(LucarneColors.Accent2))
                         Spacer(Modifier.width(6.dp))
-                        Text("Commence dans 1 min · ${rem.channel}", fontSize = LucarneType.Caption, color = LucarneColors.Accent2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Commence ${remember(rem) { io.lucarne.tv.data.ReminderAlarms.soon(rem) }} · ${rem.channel}", fontSize = LucarneType.Caption, color = LucarneColors.Accent2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(rem.title, fontSize = LucarneType.TitleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

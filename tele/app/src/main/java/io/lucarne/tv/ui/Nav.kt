@@ -180,7 +180,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
             val catalog = repo.catalog ?: return@launch
             val g = catalog.liveGroupById[r.channelId]
             val q = g?.let { runCatching { prefs.quality("live", it.key) }.getOrNull() }
-            val id = if (g != null && q != null) liveOptions(catalog, g.variants).firstOrNull { o -> o.label == q }?.id ?: r.channelId else r.channelId
+            val id = if (g != null && q != null) liveOptions(catalog, g.variants).firstOrNull { o -> o.named(q) }?.id ?: r.channelId else r.channelId
             val route = Routes.playLive(id, "all")
             // en direct / replay : la chaîne remplace le lecteur ; pendant un film ou un épisode : elle s'ouvre par-dessus,
             // et Retour ramène au film, qui reprend à sa position enregistrée

@@ -20,14 +20,16 @@ object Grouping {
     /** Version des règles de regroupement : à augmenter à chaque changement ici (les regroupements enregistrés sont alors recalculés). */
     /** 4K avant FHD ; fixé au lancement, avant les regroupements. */
     @Volatile var prefer4k = false
+    /** Chaînes : la version la plus légère d'abord. */
+    @Volatile var eco = false
     /** L'appareil décode-t-il l'AV1 avec sa puce ? Sinon ces versions passent en dernier. */
     @Volatile var av1 = true
 
-    const val RULES = 6
+    const val RULES = 7
 
     private val TAGS = listOf(
         "fhd\\+\\+", "fhd\\+", "hd\\+", "4k\\+", "uhd\\+", "4k", "uhd", "2160p", "1080p", "1080i", "720p", "576p", "480p", "fhd", "full hd", "fullhd", "hd", "sd", "hq", "lq",
-        "hdr", "hdr10", "hdr10\\+", "dolby vision", "dv", "hevc", "av1", "h265", "h\\.265", "x265", "h264", "h\\.264", "x264", "10bit", "10 bit",
+        "hdr10\\+", "hdr10", "hdr", "dolby vision", "dv", "hevc", "av1", "h265", "h\\.265", "x265", "h264", "h\\.264", "x264", "10bit", "10 bit",
         "multi", "vf", "vff", "vfq", "vfi", "vo", "vost", "vostfr", "vostf", "vosta", "subfrench", "truefrench", "true fr", "french", "fr",
         "eng", "english", "dubbed",
         "bluray", "blu-ray", "brrip", "bdrip", "webrip", "web-dl", "webdl", "hdtv", "dvdrip", "hdrip", "hdlight",
@@ -42,11 +44,12 @@ object Grouping {
     private val tagRegex = Regex("(?i)(?<![\\p{L}\\p{N}])(" + TAGS.joinToString("|") + ")(?![\\p{L}\\p{N}])")
     private val yearRegex = Regex("""(?<!\d)(19|20)\d{2}(?!\d)""")
     /** "|FR| ", "FR| ", "FR - ", "FR: " → groupe 1 = code pays */
-    private val prefixRegex = Regex("""^\s*\|?\s*([A-Za-z]{2,3})\s*\|\s*|^\s*([A-Za-z]{2,3})\s*[-:]\s*""")
+    private val prefixRegex = Regex("""^\s*\|?\s*([A-Za-z]{2,3})\s*\|\s*|^\s*([A-Z]{2,3})\s*(?:-\s|:)\s*""")   // en majuscules : « Kin : le commencement » n'est pas un pays
     private val bracketsRegex = Regex("""[\[\(\{][^\]\)\}]*[\]\)\}]""")
-    private val pipeBlockRegex = Regex("""^\s*\|[^|]{2,20}\|\s*""")      // "|IMAX UHD| Titre"
-    private val junkRegex = Regex("""[^\p{L}\p{N}]+""")
-    private val separatorRegex = Regex("""[▀▄█■●◆═━]""")
+    private val pipeBlockRegex = Regex("""^\s*\|([^|]{2,20})\|\s*""")      // "|IMAX UHD| Titre"
+    private val channelJunk = Regex("""[^\p{L}\p{N}+]+""")
+    private val accents = Regex("\\p{M}+")
+    private val separatorRegex = Regex("""[▀▄█■●◆═━]|^\s*[#=\-*•_]{2,}""")
 
     private val catQuality = Regex("(?i)(?<![\\p{L}\\p{N}])(full\\s*hd|fhd\\+*|uhd|4k|hd\\+*|sd|hevc|h265|hdr|low|50\\s*fps)(?![\\p{L}\\p{N}])")
 
@@ -68,6 +71,9 @@ object Grouping {
     private val adult = Regex("""\b(xxx|adultes?|adults?(?! swim)|porn\w*)\b|\+\s*18|18\s*\+""", RegexOption.IGNORE_CASE)
     fun isAdult(cat: String) = adult.containsMatchIn(cat)
 
+    private val french = Regex("^(fr|france|french|francais|francaises?)\\b|\\b(france|francaises?|francais|french|tnt)\\b")
+    fun isFrenchCategory(cat: String) = french.containsMatchIn(Search.norm(cat))
+
     /** Entrées "■ FR ■ CANAL+ ■" : en-têtes décoratifs du fournisseur, pas des chaînes. */
     fun isSeparator(name: String): Boolean = separatorRegex.containsMatchIn(name)
 
@@ -82,43 +88,59 @@ object Grouping {
         return s
     }
 
-    /** Clé de regroupement : titre + année si présente (+ pays pour les chaînes). */
-    fun key(name: String, withCountry: Boolean = false): String {
-        val year = yearRegex.find(name)?.value
-        var s = strip(name).lowercase()
-        s = yearRegex.replace(s, " ")
-        s = junkRegex.replace(s, " ").trim()
-        val base = if (year != null) "$s $year" else s
-        val origin = country(name) ?: pipeBlockRegex.find(name)?.value?.trim()?.trim('|')?.trim()?.lowercase() ?: ""
-        return if (withCountry) "$origin $base".trim() else base
+    /** Titre propre, année à part (nulle si le nom n'en a pas). Un titre fait seulement d'une année (« 1917 ») reste un titre. Mêmes règles que l'iPhone. */
+    fun title(name: String): Pair<String, Int?> {
+        val bare = strip(name)
+        fun tidy(t: String) = t.replace(RX_TRAIL, "").replace(RX_LEAD, "").replace(RX_MULTI_SPACE, " ").trim()
+        val s = tidy(yearRegex.replace(bare, " "))
+        if (s.isNotEmpty()) return s to yearRegex.find(name)?.value?.toInt()
+        return tidy(bare).ifEmpty { name.trim() } to null
+    }
+    fun withYear(title: String, year: Int?) = if (year == null) title else "$title ($year)"
+    /** Clé d'un film ou d'une série : sans accents ni ponctuation, année comprise. */
+    fun key(name: String, year: Int? = null): String { val (t, y) = title(name); return Search.norm(t) + ((y ?: year)?.let { " $it" } ?: "") }
+
+    /** Nom affiché d'une chaîne, son pays s'il est étranger, et sa clé : « Canal+ » et « Canal » sont deux chaînes. */
+    fun channel(name: String): Pair<String, String> {
+        val s = strip(name.replace('_', ' ')).replace(RX_TRAIL, "").replace(RX_LEAD, "").replace(RX_MULTI_SPACE, " ").trim().ifEmpty { name.trim() }
+        val p = country(name) ?: pipeBlockRegex.find(name)?.groupValues?.get(1)?.trim().orEmpty()
+        val k = channelJunk.replace(accents.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), ""), " ").trim()
+        return (if (p.isEmpty() || p == "FR") s else "$s · $p") to p.lowercase() + "|" + k
+    }
+    /** Une chaîne étrangère porte son pays : « beIN SPORTS 1 · AR ». */
+    fun isFrenchTitle(title: String): Boolean = title.substringAfterLast(" · ", "").let { p -> !(p.length in 2..3 && p.all { it in 'A'..'Z' }) }
+
+    /** Les clés d'avant la 2.4, pour retrouver les épisodes vus et les qualités choisies. */
+    private val oldPrefix = Regex("""^\s*\|?\s*([A-Za-z]{2,3})\s*\|\s*|^\s*([A-Za-z]{2,3})\s*[-:]\s*""")
+    private val oldJunk = Regex("""[^\p{L}\p{N}]+""")
+    fun oldKey(name: String, channel: Boolean): String {
+        var s = pipeBlockRegex.replace(oldPrefix.replace(name, ""), " ")
+        s = tagRegex.replace(bracketsRegex.replace(s, " "), " ").lowercase()
+        s = oldJunk.replace(yearRegex.replace(s, " "), " ").trim()
+        val base = yearRegex.find(name)?.value?.let { "$s $it" } ?: s
+        val origin = oldPrefix.find(name)?.let { (it.groupValues[1].ifBlank { it.groupValues[2] }).uppercase().ifBlank { null } } ?: pipeBlockRegex.find(name)?.groupValues?.get(1)?.trim()?.lowercase() ?: ""
+        return if (channel) "$origin $base".trim() else base
     }
 
-    /** Titre affiché : nom débarrassé des étiquettes, année conservée, pays ajouté pour les chaînes non FR. */
-    fun cleanTitle(name: String, withCountry: Boolean = false): String {
-        val year = yearRegex.find(name)?.value
-        var s = strip(name)
-        s = yearRegex.replace(s, " ")
-        s = s.replace(RX_TRAIL, "").replace(RX_LEAD, "")
-        s = s.replace(RX_MULTI_SPACE, " ").trim()
-        if (s.isBlank()) s = name
-        if (year != null && !s.contains(year)) s = "$s ($year)"
-        val c = country(name)
-        if (withCountry && c == null) pipeBlockRegex.find(name)?.let { return "$s · " + it.value.trim().trim('|').trim() }
-        return if (withCountry && c != null && c != "FR") "$s · $c" else s
-    }
-
-    /** Étiquette de la variante : ce qui reste du nom une fois le titre retiré ("FHD+ · Edition Spéciale", "4K HDR", "IMAX UHD", "3D MULTI"). */
-    fun label(name: String, category: String?): String {
-        val title = cleanTitle(name).substringBefore(" (")
+    /** Ce qui distingue une version : « FHD+ · Edition Spéciale », « 4K HDR », « MULTI · FHD » ; à défaut sa qualité, sinon « Standard ». */
+    fun label(name: String, category: String?, title: String = title(name).first): String {
         var r = prefixRegex.replace(name, "")
-        if (title.isNotBlank()) r = r.replace(title, " ", ignoreCase = true)
+        if (title.isNotBlank()) r = r.replaceFirst(title, " ", ignoreCase = true)
         r = yearRegex.replace(r, " ")
         r = r.replace(RX_BRACKETS, " · ").replace(RX_DOTS, " · ")
         r = r.replace(RX_MULTI_SPACE, " ").trim(' ', '·', '-', ':', '.')
-        return r.ifBlank { category ?: "Standard" }
+        return r.ifBlank { qualityLabel(name, category) ?: "Standard" }
+    }
+    private val details = listOf("hdr|dolby vision" to "HDR", "hevc|h\\.?265|x265" to "HEVC", "50\\s*fps" to "50 images/s", "bkp|backup" to "secours", "low" to "léger")
+        .map { (r, l) -> Regex("(?i)(?<![\\p{L}\\p{N}])(?:$r)(?![\\p{L}\\p{N}])") to l }
+    /** Nom clair d'une qualité, le même pour toutes les chaînes : « Full HD », « 4K · HDR », « HD · secours ». */
+    fun clearLabel(name: String, category: String?): String {
+        val base = when (weight(name, category)) { 4 -> "4K"; 3 -> "Full HD"; 2 -> "HD"; 1 -> "SD"; else -> "Standard" }
+        val plus = plusRegex.find(name.lowercase())?.groupValues?.get(2).orEmpty()
+        return (listOf(if (plus.isEmpty()) base else "$base $plus") + details.filter { it.first.containsMatchIn(name) }.map { it.second }).joinToString(" · ")
     }
 
-    /** Score pour trier les variantes : FHD++ > FHD+ > FHD > 4K > HD > SD ; HEVC et VF/MULTI en bonus ; FR d'abord pour les chaînes. */
+    /** Score pour trier les variantes : FHD++ > FHD+ > FHD > 4K > HD > SD ; HEVC et VF/MULTI en bonus ; la 4K devant sur un écran 4K. */
     private val qualityRegexes: List<Pair<Regex, Int>> by lazy {
         QUALITY_RANK.map { (k, v) -> Regex("(?<![\\p{L}\\p{N}])$k(?![\\p{L}\\p{N}])") to v }
     }
@@ -141,7 +163,7 @@ object Grouping {
         return when (q) { 5 -> 3; 4 -> 4; else -> q }
     }
 
-    /** Score pour trier les variantes : FHD++ > FHD+ > FHD > 4K > HD > SD ; HEVC et VF/MULTI en bonus ; FR d'abord pour les chaînes. */
+    /** Score pour trier les variantes : FHD++ > FHD+ > FHD > 4K > HD > SD ; HEVC et VF/MULTI en bonus ; la 4K devant sur un écran 4K. */
     fun rank(name: String, category: String?): Int {
         val n = name.lowercase()
         val c = category?.lowercase() ?: ""
@@ -154,14 +176,19 @@ object Grouping {
         if (backupRegex.containsMatchIn(n)) score -= 3   // flux de secours après le principal
         if (!av1 && av1Regex.containsMatchIn(txt)) score -= 60
         if (threeDRegex.containsMatchIn(txt)) score -= 20   // la 3D n'est jamais le meilleur choix par défaut
-        if (country(name) == "FR") score += 100
         return score
     }
-    private val keyYear = Regex("""^(.*) ((?:19|20)\d{2})$""")
-
-    fun <T> versions(items: List<T>, name: (T) -> String, tmdb: (T) -> Int): Map<String, List<T>> {
+    /** [year] : l'année donnée à part par le fournisseur, quand le nom n'en a pas. */
+    fun <T> versions(items: List<T>, name: (T) -> String, tmdb: (T) -> Int, year: (T) -> Int? = { null }): Map<String, List<T>> {
         val buckets = LinkedHashMap<String, MutableList<T>>()
-        for (it in items) buckets.getOrPut(key(name(it))) { ArrayList() }.add(it)
+        // la clé finit par une année seulement si c'en est une : « 1917 » ou « Blade Runner 2049 » sans date restent des titres
+        val years = HashMap<String, String?>(); val titles = HashMap<String, String>()
+        for (it in items) {
+            val (t, y0) = title(name(it)); val y = y0 ?: year(it); val n = Search.norm(t)
+            val k = if (y == null) n else "$n $y"
+            if (k !in years) { years[k] = y?.toString(); titles[k] = n } else if (years[k] == null && y != null) years[k] = y.toString()
+            buckets.getOrPut(k) { ArrayList() }.add(it)
+        }
         val parent = HashMap<String, String>()
         fun find(k: String): String { var x = k; while (true) { val p = parent[x] ?: return x; x = p } }
         fun ids(k: String): Set<Int> = buckets[k].orEmpty().map(tmdb).filter { it > 0 }.toSet()
@@ -169,7 +196,7 @@ object Grouping {
         // 1. même identifiant TMDB
         val byTmdb = HashMap<Int, String>()
         // (sauf si les deux années diffèrent : identifiant TMDB erroné chez le fournisseur)
-        fun yearOf(k: String) = keyYear.matchEntire(k)?.groupValues?.get(2)
+        fun yearOf(k: String) = years[k]
         for ((k, list) in buckets) for (x in list) {
             val id = tmdb(x); if (id <= 0) continue
             val first = byTmdb[id]
@@ -178,9 +205,9 @@ object Grouping {
         }
         // 2. titre sans année → la seule version datée du même titre
         val dated = HashMap<String, MutableList<String>>()
-        for (k in buckets.keys) keyYear.matchEntire(k)?.let { dated.getOrPut(it.groupValues[1]) { ArrayList() }.add(k) }
+        for (k in buckets.keys) if (years[k] != null) dated.getOrPut(titles.getValue(k)) { ArrayList() }.add(k)
         for (k in buckets.keys) {
-            if (keyYear.matches(k)) continue
+            if (years[k] != null) continue
             val cands = dated[k] ?: continue
             if (cands.size != 1) continue
             val a = ids(k); val b = ids(cands[0])
@@ -195,7 +222,7 @@ object Grouping {
     private val langRules = listOf(
         "VOSTFR" to Regex("(?i)(?<![\\p{L}\\p{N}])(vostfr|vostf|vost|subfrench)(?![\\p{L}\\p{N}])"),
         "MULTI" to Regex("(?i)(?<![\\p{L}\\p{N}])multi(?![\\p{L}\\p{N}])"),
-        "Français" to Regex("(?i)(?<![\\p{L}\\p{N}])(vf|vff|vfq|vfi|truefrench|french)(?![\\p{L}\\p{N}])"),
+        "Français" to Regex("(?i)(?<![\\p{L}\\p{N}])(vf|vff|vfq|vfi|truefrench|true fr|french|fr)(?![\\p{L}\\p{N}])"),
         "Anglais" to Regex("(?i)(?<![\\p{L}\\p{N}])(eng|english|vo|vosta)(?![\\p{L}\\p{N}])"),
     )
 
@@ -208,22 +235,13 @@ object Grouping {
     }
 
     /**
-     * Version à lancer par défaut parmi [variants] (déjà triées par qualité, FHD en tête) selon les langues préférées :
-     * audio « fr » → Français, puis MULTI, puis sans langue indiquée, puis VOSTFR, puis Anglais ;
-     * audio « en » / « orig » → avec sous-titres français : VOSTFR, MULTI, Anglais ; sinon Anglais, MULTI, VOSTFR.
-     * À langue égale, l'ordre de qualité est gardé. Renvoie l'indice dans [variants].
+     * Version à lancer par défaut parmi [variants] (déjà triées par qualité). En français, une version MULTI vaut une VF : elle contient
+     * les deux, la qualité départage. En version originale, MULTI, VOSTFR et anglais se valent. À langue égale, l'ordre est gardé.
      */
-    fun <T> preferredIndex(variants: List<T>, name: (T) -> String, category: (T) -> String?, audioLang: String, subLang: String): Int {
-        if (variants.size < 2) return 0
-        val order: List<String?> = if (audioLang == "fr") listOf("Français", "MULTI", null, "VOSTFR", "Anglais")
-            else if (subLang == "fr") listOf("VOSTFR", "MULTI", "Anglais", null, "Français")
-            else listOf("Anglais", "MULTI", "VOSTFR", null, "Français")
-        var best = 0; var bestScore = Int.MAX_VALUE
-        variants.forEachIndexed { i, v ->
-            val s = order.indexOf(language(name(v), category(v))).let { if (it < 0) order.size else it }
-            if (s < bestScore) { bestScore = s; best = i }
-        }
-        return best
+    fun <T> preferredIndex(variants: List<T>, name: (T) -> String, category: (T) -> String?, audioLang: String): Int {
+        fun order(l: String?) = if (audioLang == "fr") when (l) { "MULTI", "Français" -> 0; null -> 1; "VOSTFR" -> 2; else -> 3 }
+            else when (l) { "MULTI", "VOSTFR", "Anglais" -> 0; null -> 1; else -> 2 }
+        return variants.indices.minByOrNull { order(language(name(variants[it]), category(variants[it]))) } ?: 0
     }
 
     /** Qualité lisible d'une version : « 4K », « FHD », « HD », « SD » ou null. */
@@ -235,7 +253,8 @@ data class LiveGroup(val key: String, val title: String, val variants: List<Live
     val primary: LiveChannel get() = variants.first()
     val icon: String? get() = variants.firstNotNullOfOrNull { it.icon }
     val hasArchive: Boolean get() = variants.any { it.hasArchive }
-    val epgVariant: LiveChannel get() = variants.firstOrNull { it.epgId != null } ?: primary
+    /** Le programme est lu sur la version qui garde les rediffusions, souvent une seule des qualités. */
+    val epgVariant: LiveChannel get() = variants.firstOrNull { it.epgId != null && it.hasArchive } ?: variants.firstOrNull { it.epgId != null } ?: primary
 }
 
 data class VodGroup(val key: String, val title: String, val variants: List<VodItem>, val categoryIds: Set<String>) {

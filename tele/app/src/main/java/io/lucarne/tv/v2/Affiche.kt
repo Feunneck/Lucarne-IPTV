@@ -64,6 +64,9 @@ object AF {
     val PosterW = 118.dp; val PosterH = 177.dp
     val WideW = 220.dp; val WideH = 124.dp
     val MatchW = 232.dp; val MatchH = 130.dp
+    /** Haut de l'étagère suivante, visible en bas : on voit qu'il y a une suite. */
+    val Peek = 44.dp
+    fun slot(s: Shape) = if (s == Shape.POSTER) Slot else 232.dp
     val Slot = 274.dp   // hauteur de l'étagère (titre d'étagère + cartes + titre dessous sur 2 lignes + marges de l'agrandissement)
     val Corner = 12.dp
     val TextW = 640.dp
@@ -132,24 +135,27 @@ fun AccueilAffiche(
 
     val railInset = LocalRailInset.current
     BoxWithConstraints(modifier.fillMaxSize().background(LucarneColors.Bg).onFocusChanged { contentFocused = it.hasFocus }) {
-        val slotTop = maxHeight - AF.Slot            // haut de l'étagère (titre d'étagère compris) : toujours au même endroit
+        val slotTop = maxHeight - AF.Slot - AF.Peek            // haut de l'étagère (titre d'étagère compris) : toujours au même endroit
         val density = androidx.compose.ui.platform.LocalDensity.current
         val tvSpec = LocalBringIntoViewSpec.current
         // l'étagère qui prend le focus vient se poser à la place de la précédente : l'affiche du haut ne bouge jamais
-        val cardTopPx = with(density) { 44.dp.toPx() }   // haut de la carte dans son étagère (titre + marges)
+        val cardTopPx = with(density) { 40.dp.toPx() }   // haut de la carte dans son étagère (titre + marges)
         val colSpec = remember(cardTopPx) { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - cardTopPx } }
         // le haut suit les rangées à jour (score et minute d'un match en direct), pas la copie prise au moment du focus
         Billboard({ hero ?: rails.firstOrNull()?.items?.firstOrNull() }, rails, actions, railInset, slotTop)
         CompositionLocalProvider(LocalBringIntoViewSpec provides colSpec) {
-            LazyColumn(Modifier.fillMaxSize().padding(start = railInset, top = slotTop).clipToBounds(), state = colState) {
+            LazyColumn(Modifier.fillMaxSize().padding(start = railInset, top = slotTop).clipToBounds(), state = colState, contentPadding = PaddingValues(bottom = AF.Peek + 60.dp)) {
                 items(rails, key = { it.id }, contentType = { it.shape }) { rail ->
                     val uniq = remember(rail) { rail.items.distinctBy { it.id } }   // liste stable : la rangée n'est pas recomposée sans raison
-                    Column(Modifier.height(AF.Slot)) {
-                        BasicText(rail.title.uppercase(), Modifier.padding(start = 28.dp, bottom = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, fontFamily = Outfit, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp))
+                    Column(Modifier.height(AF.slot(rail.shape))) {
+                        Row(Modifier.height(30.dp).padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (rail.id == "channels") Box(Modifier.padding(end = 9.dp).size(9.dp).background(LucarneColors.Live, androidx.compose.foundation.shape.CircleShape))
+                            BasicText(rail.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(color = LucarneColors.Text, fontSize = 19.sp, fontFamily = Outfit, fontWeight = FontWeight.SemiBold))
+                        }
                         CompositionLocalProvider(LocalBringIntoViewSpec provides tvSpec) {
                             LazyRow(state = rowStates.getOrPut(rail.id) { LazyListState() },
-                                contentPadding = PaddingValues(start = 28.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
+                                contentPadding = PaddingValues(start = 28.dp, end = 48.dp, top = 10.dp, bottom = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                 items(uniq, key = { rail.id + ":" + it.id }) { item ->
                                     val k = rail.id + "|" + item.id
@@ -243,7 +249,7 @@ private fun Billboard(hero: () -> Item?, rails: List<Rail>, actions: AccueilActi
         if (io.lucarne.tv.ui.LocalTabActive.current && h?.tint == null) Box(Modifier.fillMaxSize()) { io.lucarne.tv.ui.PageBackdrop(bgUrl, LucarneColors.Bg, bottomFrom = 0.50f, left = 0.9f) }
         if (h?.tint != null) { MatchHero(h, railInset, slotTop); return@Box }
         var logoOk by remember(h?.logo) { mutableStateOf(h?.logo != null) }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = railInset + 28.dp, bottom = AF.Slot + 8.dp).widthIn(max = AF.TextW).graphicsLayer { alpha = fade.value }) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = railInset + 28.dp, bottom = AF.Slot + AF.Peek + 6.dp).widthIn(max = AF.TextW).graphicsLayer { alpha = fade.value }) {
             // titre : logo (déjà chargé) OU texte, dans un emplacement de hauteur fixe (2 lignes de texte) : rien ne bouge d'un titre à l'autre
             Box(Modifier.height(88.dp), contentAlignment = Alignment.BottomStart) {
                 if (h?.logo != null && logoOk) {
@@ -252,7 +258,7 @@ private fun Billboard(hero: () -> Item?, rails: List<Rail>, actions: AccueilActi
                         Modifier.layout { m, _ -> val p = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = lw, maxHeight = lh)); layout(p.width, lh) { p.place(0, 0) } },
                         contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, onError = { logoOk = false })
                 } else BasicText(h?.title.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Color.White, fontSize = 40.sp, lineHeight = 46.sp, fontFamily = io.lucarne.tv.ui.TitleFont, fontWeight = FontWeight.Normal))
+                    style = TextStyle(color = Color.White, fontSize = 38.sp, lineHeight = 44.sp, fontFamily = io.lucarne.tv.ui.TitleFont, fontWeight = FontWeight.Normal))
             }
             // infos : emplacement toujours réservé (une ligne)
             Spacer(Modifier.height(10.dp))
@@ -265,7 +271,7 @@ private fun Billboard(hero: () -> Item?, rails: List<Rail>, actions: AccueilActi
             Box(Modifier.width(260.dp).height(4.dp)) {
                 h?.progress?.let { p ->
                     Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp))) {
-                        Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).fillMaxHeight().background(Color.White, RoundedCornerShape(2.dp))) }
+                        Box(Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).fillMaxHeight().background(LucarneColors.Accent, RoundedCornerShape(2.dp))) }
                 }
             }
             // synopsis : deux lignes réservées
@@ -297,7 +303,7 @@ private fun AfficheCard(item: Item, shape: Shape, requester: FocusRequester, mod
     val rr = RoundedCornerShape(AF.Corner)
     Column(Modifier.width(w)) {
     Box(modifier.size(w, h).graphicsLayer { scaleX = scale; scaleY = scale }.clip(rr).background(LucarneColors.Card)
-        .drawWithContent { drawContent(); if (focused) drawRoundRect(Color.White, cornerRadius = CornerRadius(AF.Corner.toPx()), style = Stroke(3.dp.toPx())) }
+        .drawWithContent { drawContent(); if (focused) drawRoundRect(LucarneColors.GlassBorder, cornerRadius = CornerRadius(AF.Corner.toPx()), style = Stroke(3.dp.toPx())) }
         .focusRequester(requester)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(item) }
         .focusable()
@@ -310,26 +316,40 @@ private fun AfficheCard(item: Item, shape: Shape, requester: FocusRequester, mod
                 else -> false
             }
         }) {
+        var loaded by remember(item.image) { mutableStateOf(false) }
         if (item.tint != null) MatchArt(item)
-        else if (item.image != null) io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("rec:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop)
-        else if (item.sub != null) BasicText(item.sub, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+        else if (item.image != null) {
+            // en attendant l'image (ou si elle manque) : une affiche à son nom, jamais un rectangle vide
+            if (!loaded) NameCard(item.title, shape)
+            io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("rec:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop, onLoaded = { loaded = it })
+        }
+        else if (item.sub != null && !item.id.startsWith("live:")) BasicText(item.sub, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, fontFamily = Outfit, fontWeight = FontWeight.Medium))
+        else NameCard(item.title, shape)
         item.rank?.let { BasicText("$it", Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 0.dp),
             style = TextStyle(color = Color.White, fontSize = 54.sp, lineHeight = 54.sp, fontFamily = Outfit, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp,
                 shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 3f), 12f))) }
         item.progress?.let { p ->
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.25f)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).background(Color.White))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).background(LucarneColors.Accent))
         }
     }
     // le titre sous l'affiche ; blanc franc au focus
-    BasicText(item.title, Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp), maxLines = if (item.caption != null) 1 else 2, overflow = TextOverflow.Ellipsis,
+    BasicText(item.title, Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp), maxLines = if (item.caption != null || shape != Shape.POSTER) 1 else 2, overflow = TextOverflow.Ellipsis,
         style = TextStyle(color = Color.White.copy(alpha = if (focused) 1f else 0.72f), fontSize = 13.sp, lineHeight = 16.sp, fontFamily = Outfit, fontWeight = FontWeight.Medium))
     item.caption?.let { BasicText(it, Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
         style = TextStyle(color = Color.White.copy(alpha = if (focused) 0.85f else 0.5f), fontSize = 12.sp, lineHeight = 15.sp, fontFamily = Outfit)) }
     }
 }
 
+
+/** Affiche dessinée avec le nom du titre ou de la chaîne. */
+@Composable
+private fun BoxScope.NameCard(title: String, shape: Shape) {
+    Box(Modifier.fillMaxSize().background(io.lucarne.tv.ui.posterBrush(title)))
+    BasicText(title, Modifier.align(Alignment.Center).padding(12.dp), maxLines = if (shape == Shape.POSTER) 4 else 2, overflow = TextOverflow.Ellipsis,
+        style = TextStyle(color = LucarneColors.Text, fontSize = if (shape == Shape.POSTER) 17.sp else 19.sp, lineHeight = 22.sp, fontFamily = io.lucarne.tv.ui.TitleFont, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+}
 
 /** Carte de match : teinte de la compétition, nom de la compétition, les deux écussons, le score ou l'heure, pastille de direct. */
 @Composable
@@ -378,7 +398,7 @@ private fun MatchHero(h: Item, railInset: androidx.compose.ui.unit.Dp, slotTop: 
     val clock by produceState(System.currentTimeMillis() / 1000, tabOn) { while (tabOn) { value = System.currentTimeMillis() / 1000; delay(30_000L) } }
     val pulse = if (h.live && tabOn) androidx.compose.animation.core.rememberInfiniteTransition(label = "live").animateFloat(0.35f, 1f,
         androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "dot") else null
-    Box(Modifier.fillMaxSize().padding(start = railInset, bottom = AF.Slot + 16.dp).drawBehind {
+    Box(Modifier.fillMaxSize().padding(start = railInset, bottom = AF.Slot + AF.Peek + 14.dp).drawBehind {
         drawBaked(io.lucarne.tv.ui.BakedGradient.horizontal(0f to ca.copy(alpha = 0.50f), 0.5f to Color.Transparent, 1f to cb.copy(alpha = 0.50f)))
         if (pop.value > 0f) drawRect(tint.copy(alpha = 0.30f * pop.value))
         drawBaked(io.lucarne.tv.ui.BakedGradient.vertical(0f to Color.Transparent, 1f to LucarneColors.Bg),

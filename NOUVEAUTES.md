@@ -1,5 +1,14 @@
 # Nouveautés
 
+## Télé 2.4 (31 décembre 2026)
+
+* Les mêmes contenus et les mêmes règles que l'appli iPhone : rangées de l'accueil, tris, filtres, noms de chaînes, versions regroupées
+* Nouvel habillage pensé pour le salon : menu avec les noms, rangée suivante visible, programme en cours sur tes chaînes
+* Accueil : Sport du jour, Ma liste, Mieux notés, rayons de films
+* Une chaîne démarre d'un seul appui ; l'appui long donne les qualités et l'ordre des favoris
+* Passer le résumé et le générique, tout seul si tu veux ; sous-titres trouvés réglables à la demi-seconde
+* Connexion avec un lien M3U collé en entier
+
 ## iPhone 2.2 (31 décembre 2026)
 
 * Les catégories « 4K » et « FULL HD » d'un fournisseur ne se confondent plus en une seule sans nom

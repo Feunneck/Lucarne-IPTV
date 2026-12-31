@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,7 +38,6 @@ import androidx.tv.material3.*
 import io.lucarne.tv.data.EpgEntry
 import io.lucarne.tv.data.LiveChannel
 import io.lucarne.tv.data.LiveGroup
-import io.lucarne.tv.data.LiveSections
 import io.lucarne.tv.data.Repository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -69,7 +69,7 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
     val favs by repo.prefs.favLive.collectAsState(initial = emptySet())
     val recent by repo.prefs.recentLive.collectAsState(initial = null)
     val lastLive by repo.prefs.lastLive.collectAsState(initial = -1)
-    var cat by rememberSaveable { mutableStateOf(CAT_ALL) }
+    var cat by rememberSaveable { mutableStateOf(startCat(repo, catalog)) }
     var selected by remember { mutableStateOf<Pair<LiveChannel, EpgEntry>?>(null) }
     // programme sous le curseur : lu seulement par l'aperçu du haut (bouger dans la grille ne la recompose pas)
     val hovered = remember { mutableStateOf<Triple<LiveGroup, EpgEntry?, Long>?>(null) }
@@ -113,21 +113,8 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                 (seen && nav.focusRow(nav.lastRow)) || nav.focusRow(r) || nav.focusRow(rows.firstVisibleItemIndex) || nav.focusChannel(r)
             }
         }) {
-        val (mainCats, allWorld) = catalog.guideColumn
-        val hiddenCats by repo.prefs.hiddenCats.collectAsState(initial = emptySet())
-        val showHiddenCats by repo.prefs.showHidden.collectAsState(initial = false)
-        val worldCats = remember(allWorld, hiddenCats, showHiddenCats) { if (showHiddenCats) allWorld else allWorld.filter { "live:${it.id}" !in hiddenCats } }
-        val worldReq = remember { FocusRequester() }
-        val inWorld = worldCats.any { it.id == cat }
-        CategoryColumn(repo, "live", mainCats, cat, catalog.liveColumnCount, title = if (inLive) "Direct" else "Guide", width = COL_W, header = { sel ->
-            LiveFixedEntries(catalog, favs, cat, sel) { cat = it }
-            if (worldCats.isNotEmpty()) ListRow(if (inWorld) "Monde · ${prettyCat(worldCats.first { it.id == cat }.name)}" else "Chaînes du monde",
-                modifier = (if (inWorld) Modifier.safeFocus(sel) else Modifier).focusRequester(worldReq), leading = { SideIcon(EntryIcon.Folder) },
-                trailing = { CountText(worldCats.size) }, selected = inWorld) {
-                menu(MenuSpec("Chaînes du monde", "${worldCats.size} catégories : pays, langues", worldCats.map { c ->
-                    MenuAction(prettyCat(c.name), catalog.liveColumnCount[c.id]?.let { "${fmtCount(it)} chaînes" }) { cat = c.id }
-                }, back = worldReq))
-            }
+        CategoryColumn(repo, "live", catalog.liveColumn, cat, catalog.liveColumnCount, title = if (inLive) "Direct" else "Guide", width = COL_W, header = { sel ->
+            LiveFixedEntries(catalog, favs, cat, sel, !recent.isNullOrEmpty()) { cat = it }
         }) { cat = it }
         }
         Spacer(Modifier.width(if (gridFocused) 0.dp else 24.dp))
@@ -158,7 +145,7 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                         // la pastille de l'heure actuelle recouvrait le repère voisin (« 16:00 ») : on masque ce repère
                         val hidden = (x - nowX).value in -72f..30f   // étiquette (~45 dp) qui toucherait la pastille (de −21 à +30 dp autour de maintenant)
                         Text(if (hidden) "" else hhmm(origin + i * 1800L), fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.width((30 * DP_PER_MIN).dp).padding(start = 4.dp))
+                            modifier = Modifier.width((30 * DP_PER_MIN).dp).graphicsLayer { alpha = if (x.toPx() < hScroll.value - 2f) 0f else 1f }.padding(start = 4.dp))
                     }
                 }
                 // repère « maintenant » sur l'échelle
@@ -527,7 +514,7 @@ private fun ProgramCell(start: Long?, title: String, width: Dp, stop: Long? = nu
                 else -> Column {
                     if (title.isNotEmpty()) Text(title, fontSize = LucarneType.Label, fontWeight = if (now) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, lineHeight = 17.sp, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (start != null) Text(hhmm(start) + (stop?.let { " - " + hhmm(it) } ?: ""), fontSize = LucarneType.Caption, color = sub, maxLines = 1)
+                        if (start != null) Text(hhmm(start) + (stop?.let { " – " + hhmm(it) } ?: ""), fontSize = LucarneType.Caption, color = sub, maxLines = 1)
                         if (replay) Text(if (start != null) "  ↺" else "↺", fontSize = LucarneType.Caption, color = sub)
                     }
                 }

@@ -9,15 +9,15 @@ class HomeRowsTest {
     @Test fun lectureTolerante() {
         assertEquals(HomeRows.DEFAULT, HomeRows.encode(HomeRows.parse(null)))
         // codes inconnus et doublons ignorés, rangées manquantes ajoutées à la fin
-        assertEquals("F,-T,R,N,V,S,C", HomeRows.encode(HomeRows.parse("F,-T,X,F")))
+        assertEquals("F,-T,R,N,V,S,C,P,L,B,D,G", HomeRows.encode(HomeRows.parse("F,-T,X,F")))
     }
 
     @Test fun deplacerMasquer() {
-        val l = HomeRows.parse(HomeRows.OLD_DEFAULT)
-        assertEquals("R,F,N,V,T,S,C", HomeRows.DEFAULT)   // : Reprendre, puis les films récents
-        assertEquals("F,R,N,V,T,S,C", HomeRows.encode(HomeRows.first(l, Row.FILMS)))
-        assertEquals("R,N,V,F,T,S,C", HomeRows.encode(HomeRows.move(l, Row.FILMS, -1)))
-        assertEquals("R,N,V,T,F,S,C", HomeRows.encode(HomeRows.move(l, Row.CHANNELS, 1)))
-        assertEquals("R,-N,V,T,F,S,C", HomeRows.encode(HomeRows.toggle(l, Row.NEW_EPISODES)))
+        val l = HomeRows.parse(HomeRows.DEFAULT)
+        assertEquals("R,C,P,N,V,L,T,F,S,B,D,G", HomeRows.DEFAULT)   // l'ordre de l'iPhone
+        assertEquals("F,R,C,P,N,V,L,T,S,B,D,G", HomeRows.encode(HomeRows.first(l, Row.FILMS)))
+        assertEquals("R,C,P,N,V,L,F,T,S,B,D,G", HomeRows.encode(HomeRows.move(l, Row.FILMS, -1)))
+        assertEquals("R,P,C,N,V,L,T,F,S,B,D,G", HomeRows.encode(HomeRows.move(l, Row.CHANNELS, 1)))
+        assertEquals("R,C,P,-N,V,L,T,F,S,B,D,G", HomeRows.encode(HomeRows.toggle(l, Row.NEW_EPISODES)))
     }
 }

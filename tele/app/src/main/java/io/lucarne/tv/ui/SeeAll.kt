@@ -48,8 +48,8 @@ fun SeeAllScreen(repo: Repository, code: String, onOpenVod: (Int) -> Unit, onOpe
     var items by remember(code) { mutableStateOf<List<Pair<String, Int>>?>(null) }
     LoadEffect(code) {
         items = when (code) {
-            "F" -> catalog.homeRecentVod.take(300).map { "vod" to it.primary.id }
-            "S" -> catalog.seriesByModified.take(300).map { "series" to it.primary.id }
+            "F" -> catalog.homeRecentVod.map { "vod" to it.primary.id }
+            "S" -> catalog.homeRecentSeries.map { "series" to it.primary.id }
             else -> {
                 val refs = runCatching { repo.tmdb?.trending() }.getOrNull().orEmpty()
                 bg {

@@ -110,28 +110,57 @@ fun CategoryPills(repo: Repository, kind: String, entries: List<PillCat>, select
     }
 }
 
-/** En-tête de la grille : nom de la catégorie, nombre de titres, et le tri (Récents, A → Z, Note) en pastilles. */
+/** En-tête de la grille : nom de la catégorie, nombre de titres, et le tri et les filtres en pastilles. */
 @Composable
-fun GridHeader(title: String, count: Int, unit: String, sort: String, onFeatured: (() -> Unit)? = null, onSort: (String) -> Unit) {
+fun GridHeader(title: String, count: Int, unit: String, sort: String, onFeatured: (() -> Unit)? = null, filter: Set<GridFilter> = emptySet(), onFilter: (Set<GridFilter>) -> Unit = {}, onSort: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = if (title.length <= 14) 24.sp else 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${fmtCount(count)} $unit", fontSize = LucarneType.Caption, color = LucarneColors.Muted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // une seule pastille qui passe de Récents à A → Z puis Note : les trois pastilles mangeaient la place du titre (« Récemme… »)
+            // une seule pastille par réglage : les trois pastilles mangeaient la place du titre (« Récemme… »)
             SortPill(sort, onSort)
+            FilterPill(filter, onFilter)
             // style streaming : retour à la vue « À la une » (aussi touche Menu ≡)
-            if (onFeatured != null) { Spacer(Modifier.width(6.dp)); Pill("▦  À la une", null, false) { onFeatured() } }
+            if (onFeatured != null) { Spacer(Modifier.width(6.dp)); Pill("À la une", null, false) { onFeatured() } }
         }
     }
 }
 
-/** Tri de la grille : une pastille qui passe de Récents à A → Z puis à Note (OK). */
+/** Tri de la grille : une pastille qui passe au suivant (OK), dans l'ordre et avec les noms de l'iPhone. */
 @Composable
 fun SortPill(sort: String, onSort: (String) -> Unit) {
-    val label = when (sort) { "az" -> "A → Z"; "rating" -> "Note"; else -> "Récents" }
-    Pill("Trier : $label", null, false) { onSort(when (sort) { "recent" -> "az"; "az" -> "rating"; else -> "recent" }) }
+    val i = SORTS.indexOfFirst { it.first == sort }.coerceAtLeast(0)
+    Pill(SORTS[i].second, null, false) { onSort(SORTS[(i + 1) % SORTS.size].first) }
+}
+private val SORTS = listOf("recent" to "Ajout récent", "rating" to "Mieux notés", "year" to "Plus récents", "az" to "De A à Z")
+
+/** Ce qu'on garde d'une grille avant de la trier. */
+enum class GridFilter(val label: String) { UNSEEN("Non vus"), UHD("En 4K"), RECENT("Sortis depuis ${java.time.LocalDate.now().year - 5}"), RATED("Notés 7 et plus") }
+val FilterSaver = androidx.compose.runtime.saveable.listSaver<Set<GridFilter>, String>({ s -> s.map { it.name } }, { l -> l.mapNotNull { n -> GridFilter.entries.firstOrNull { it.name == n } }.toSet() })
+/** Une note de 10 isolée est presque toujours une note fantaisiste : elle passe en dernier. */
+fun sortRating(r: String?): Double = (r?.toDoubleOrNull() ?: 0.0).let { if (it > 9.6) 0.0 else it }
+fun <G> gridItems(base: List<G>, sort: String, filter: Set<GridFilter>, title: (G) -> String, rating: (G) -> String?, uhd: (G) -> Boolean, seen: (G) -> Boolean, az: (G) -> Int): List<G> {
+    fun year(g: G) = yearOf(title(g))?.toIntOrNull() ?: 0
+    val from = java.time.LocalDate.now().year - 5
+    val l = if (filter.isEmpty()) base else base.filter { g ->
+        (GridFilter.UNSEEN !in filter || !seen(g)) && (GridFilter.UHD !in filter || uhd(g)) && (GridFilter.RECENT !in filter || year(g) >= from) && (GridFilter.RATED !in filter || sortRating(rating(g)) >= 7.0) }
+    return when (sort) {
+        "az" -> l.sortedBy(az)
+        "rating" -> l.map { it to sortRating(rating(it)) }.sortedByDescending { it.second }.map { it.first }
+        "year" -> l.map { it to year(it) }.sortedByDescending { it.second }.map { it.first }
+        else -> l
+    }
+}
+@Composable
+private fun FilterPill(filter: Set<GridFilter>, onFilter: (Set<GridFilter>) -> Unit) {
+    val menu = LocalActionMenu.current; val me = remember { FocusRequester() }
+    Pill(if (filter.isEmpty()) "Filtrer" else "Filtrer · ${filter.size}", null, filter.isNotEmpty(), Modifier.focusRequester(me)) {
+        menu(MenuSpec("Filtrer", if (filter.isEmpty()) null else filter.joinToString(" · ") { it.label }, GridFilter.entries.map { f ->
+            MenuAction((if (f in filter) "✓  " else "") + f.label) { onFilter(if (f in filter) filter - f else filter + f) } } +
+            listOfNotNull(if (filter.isEmpty()) null else MenuAction("Tout afficher") { onFilter(emptySet()) }), back = me))
+    }
 }
 
 /** Grille d'affiches (Films, Séries) : 5 colonnes à côté de la colonne des catégories ; rangées coupées en haut et en bas en fondu. */

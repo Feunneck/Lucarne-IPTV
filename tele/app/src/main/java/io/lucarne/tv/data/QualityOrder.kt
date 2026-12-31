@@ -8,6 +8,7 @@ object QualityOrder {
     const val AUTO = 0
     const val FHD = 1
     const val UHD = 2
+    const val ECO = 3
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("lecture", Context.MODE_PRIVATE)
     fun mode(ctx: Context): Int = sp(ctx).getInt("ordre_qualite", AUTO)
@@ -20,7 +21,7 @@ object QualityOrder {
     }.getOrDefault(false)
 
     /** 4K en tête pour ce démarrage ? Appelé au lancement, avant le calcul des regroupements. */
-    fun prefer4k(mode: Int, screen4k: Boolean): Boolean = when (mode) { UHD -> true; FHD -> false; else -> screen4k }
+    fun prefer4k(mode: Int, screen4k: Boolean): Boolean = when (mode) { UHD -> true; FHD, ECO -> false; else -> screen4k }
 
-    fun apply(ctx: Context) { Grouping.prefer4k = prefer4k(mode(ctx), display4k(ctx)); Grouping.av1 = Boitier.av1 }
+    fun apply(ctx: Context) { Grouping.prefer4k = prefer4k(mode(ctx), display4k(ctx)); Grouping.eco = mode(ctx) == ECO; Grouping.av1 = Boitier.av1 }
 }

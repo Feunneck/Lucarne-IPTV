@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 /**
- * Rappels de programmes : « 🔔 Me prévenir » sur une émission à venir. Une minute avant le début :
+ * Rappels de programmes : « 🔔 Me prévenir » sur une émission à venir. Deux minutes avant le début :
  * - Lucarne ouverte : bandeau en surimpression ([ReminderBus], affiché par l'activité, quel que soit l'écran) ;
  * - sinon : notification Android avec un lien vers la chaîne.
  * Une alarme (AlarmManager) par rappel, aucun service permanent. Rappels gardés dans les préférences (clé « reminders »,
@@ -85,8 +85,8 @@ object ReminderBus {
 
 object ReminderAlarms {
     private const val ACTION = "io.lucarne.tv.RAPPEL"
-    /** Une minute avant le début. */
-    const val LEAD_SEC = 60L
+    /** Deux minutes avant le début, comme sur l'iPhone. */
+    const val LEAD_SEC = 120L
 
     private fun pending(ctx: Context, r: Reminder, flags: Int): PendingIntent? =
         PendingIntent.getBroadcast(ctx, r.key.hashCode(), Intent(ctx, ReminderReceiver::class.java).setAction(ACTION).setData(Uri.parse("lucarne-rappel://" + Uri.encode(r.key))),
@@ -94,11 +94,15 @@ object ReminderAlarms {
 
     // canScheduleExactAlarms() est vérifié juste dessous : l'alarme exacte n'est posée que si elle est permise (alerte du lint à tort)
     @android.annotation.SuppressLint("MissingPermission")
-    fun schedule(ctx: Context, r: Reminder) {
+    fun schedule(ctx: Context, r: Reminder, fresh: Boolean = false) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val at = (r.start - LEAD_SEC) * 1000
+        val now = System.currentTimeMillis()
+        if (r.start * 1000 <= now) return
+        // posé à moins de deux minutes du début : il sonne tout de suite ; déjà passé lors d'une remise à jour : il a sonné
+        val due = (r.start - LEAD_SEC) * 1000
+        if (due <= now && !fresh) return
+        val at = maxOf(due, now + 5_000)
         val pi = pending(ctx, r, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
-        if (at <= System.currentTimeMillis()) return
         runCatching {
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -113,6 +117,9 @@ object ReminderAlarms {
     /** Toutes les alarmes à jour (démarrage de l'appli, redémarrage du boîtier, préférences importées). */
     fun rescheduleAll(ctx: Context, list: List<Reminder>) { list.forEach { schedule(ctx, it) } }
 
+    /** « dans 2 min », ou ce qu'il reste vraiment. */
+    fun soon(r: Reminder): String = ((r.start - System.currentTimeMillis() / 1000 + 30) / 60).let { if (it >= 1) "dans $it min" else "maintenant" }
+
     const val CHANNEL = "rappels"
     fun notify(ctx: Context, r: Reminder) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -123,12 +130,12 @@ object ReminderAlarms {
         @Suppress("DEPRECATION")
         val b = (if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(ctx, CHANNEL) else android.app.Notification.Builder(ctx).setPriority(android.app.Notification.PRIORITY_HIGH))
             .setSmallIcon(io.lucarne.tv.R.drawable.ic_rail_live)
-            .setContentTitle("${r.title} commence dans 1 min")
+            .setContentTitle("${r.title} commence ${soon(r)}")
             .setContentText("Sur ${r.channel} · OK pour regarder")
             .setContentIntent(open).setAutoCancel(true)
             .setCategory(android.app.Notification.CATEGORY_REMINDER)
         runCatching { nm.notify(r.key.hashCode(), b.build()) }
-        val msg = "🔔 ${r.title} commence dans 1 min sur ${r.channel}"
+        val msg = "🔔 ${r.title} commence ${soon(r)} sur ${r.channel}"
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         main.post { android.widget.Toast.makeText(ctx.applicationContext, msg, android.widget.Toast.LENGTH_LONG).show() }
         main.postDelayed({ android.widget.Toast.makeText(ctx.applicationContext, msg, android.widget.Toast.LENGTH_LONG).show() }, 3_600)

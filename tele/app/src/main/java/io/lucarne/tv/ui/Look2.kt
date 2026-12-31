@@ -119,7 +119,7 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (
  * Anneau de focus des images (affiches, cartes de chaîne, cartes Sport) —, « plus jolis les encadrés
  * sur les photos ») : liseré blanc de 3 dp détaché de l'image par 4 dp d'espace, coins arrondis assortis (comme Google TV).
  */
-fun focusRing(radius: Dp): Border = Border(BorderStroke(3.dp, Color.White), inset = 4.dp, shape = RoundedCornerShape(radius + 4.dp))
+fun focusRing(radius: Dp): Border = Border(BorderStroke(3.dp, LucarneColors.GlassBorder), inset = 4.dp, shape = RoundedCornerShape(radius + 4.dp))
 
 /** Touche ou petite pastille : gris bouton au repos, blanche au focus avec texte sombre (comme [LucarneButton]). */
 @OptIn(ExperimentalTvMaterial3Api::class)

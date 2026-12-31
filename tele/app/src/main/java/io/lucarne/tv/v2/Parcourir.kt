@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Carte quittée de l'écran Films / Séries (« étagère|titre »), pour y revenir au retour d'une fiche. */
-private const val MAX_RAILS = 60   // au-delà, « Toutes les catégories » les a toutes
 object ParcourirReturn { @Volatile var vod: String? = null; @Volatile var series: String? = null }
 
 /**
@@ -44,27 +43,28 @@ fun CatalogAffiche(repo: Repository, catalog: Repository.Catalog, kind: String, 
     val masquees by repo.prefs.hiddenCats.collectAsState(initial = null)
     val baseRails by produceState(emptyList<Rail>(), catalog, kind, favVod, favSeries, masquees) {
         val hidden = masquees ?: return@produceState   // pas encore lues : une catégorie masquée apparaîtrait un instant
-        fun shown(l: List<io.lucarne.tv.data.Category>) = l.filter { "$kind:${it.id}" !in hidden && !io.lucarne.tv.data.Grouping.isAdult(it.name) }.take(MAX_RAILS)
+        fun shown(l: List<io.lucarne.tv.data.Category>) = l.filter { "$kind:${it.id}" !in hidden }
         value = withContext(Dispatchers.Default) {
             val out = ArrayList<Rail>()
             val seeCats = Item("all:cats", "Toutes les catégories", "Voir la grille complète")
             if (vod) {
-                val recentId = catalog.vodRecentCategory?.id
-                val recent = catalog.homeRecentVod.take(40).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+                val recent = catalog.homeRecentVod.take(24).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
                 if (recent.isNotEmpty()) out += Rail("recent", "Nouveautés", Shape.POSTER, recent + seeCats)
-                val favs = catalog.vodGroups.filter { g -> g.variants.any { it.id in favVod } }.take(40).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id))) }
+                val favs = catalog.favVod(favVod).take(40).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id))) }
                 if (favs.isNotEmpty()) out += Rail("favs", "Mes favoris", Shape.POSTER, favs)
-                for (c in shown(catalog.vodColumn.filter { it.id != recentId })) {
-                    val items = catalog.vodGroupsByCat[c.id].orEmpty().take(30).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+                catalog.vodRated.map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.icon, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }.let { if (it.isNotEmpty()) out += Rail("rated", "Les mieux notés", Shape.POSTER, it) }
+                for (c in shown(catalog.vodColumn)) {
+                    val items = catalog.vodGroupsByCat[c.id].orEmpty().take(20).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
                     out += Rail("cat:${c.id}", prettyCat(c.name), Shape.POSTER, items)
                 }
             } else {
-                val recent = catalog.homeRecentSeries.take(40).map { g -> Item("series:${g.primary.id}", g.title, null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+                val recent = catalog.homeRecentSeries.take(24).map { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
                 if (recent.isNotEmpty()) out += Rail("recent", "Nouveautés", Shape.POSTER, recent + seeCats)
-                val favs = catalog.seriesGroups.filter { g -> g.variants.any { it.id in favSeries } }.take(40).map { g -> Item("series:${g.primary.id}", g.title, null, g.cover) }
+                val favs = catalog.favSeries(favSeries).take(40).map { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover) }
                 if (favs.isNotEmpty()) out += Rail("favs", "Mes favorites", Shape.POSTER, favs)
+                catalog.seriesRated.map { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }.let { if (it.isNotEmpty()) out += Rail("rated", "Les mieux notées", Shape.POSTER, it) }
                 for (c in shown(catalog.seriesColumn)) {
-                    val items = catalog.seriesGroupsByCat[c.id].orEmpty().take(30).map { g -> Item("series:${g.primary.id}", g.title, null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+                    val items = catalog.seriesGroupsByCat[c.id].orEmpty().take(20).map { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
                     out += Rail("cat:${c.id}", prettyCat(c.name), Shape.POSTER, items)
                 }
             }
@@ -145,12 +145,12 @@ fun FavorisAffiche(repo: Repository, catalog: Repository.Catalog, onPlayLive: (I
         if (!loaded) return@produceState
         value = withContext(Dispatchers.Default) {
             val out = ArrayList<Rail>()
-            val f = catalog.vodGroups.filter { g -> g.variants.any { it.id in favVod } }.map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+            val f = catalog.favVod(favVod).map { g -> Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, (g.icon ?: repo.knownPoster(g.primary.id)), badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
             fun add(kind: String, what: String) = listOf(Item("add:$kind", "Aucun favori", "+ Ajouter", null, overview = "Appui long sur $what, puis « Ajouter aux favoris »."))
             out += Rail("vod", "Films favoris", Shape.POSTER, f.ifEmpty { add("vod", "un film (onglet Films)") })
-            val s = catalog.seriesGroups.filter { g -> g.variants.any { it.id in favSeries } }.map { g -> Item("series:${g.primary.id}", g.title, null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
+            val s = catalog.favSeries(favSeries).map { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover, badge = g.rating?.let { r -> io.lucarne.tv.ui.usefulRating(r) }) }
             out += Rail("series", "Séries favorites", Shape.POSTER, s.ifEmpty { add("series", "une série (onglet Séries)") })
-            val c = catalog.liveGroups.filter { g -> g.variants.any { it.id in favLive } }.map { g -> Item("live:${g.variants.first { it.id in favLive }.id}", g.title, null, g.icon) }
+            val c = catalog.favLive(favLive).map { g -> Item("live:${g.variants.first { it.id in favLive }.id}", g.title, null, g.icon) }
             out += Rail("live", "Chaînes favorites", Shape.WIDE, c.ifEmpty { add("live", "une chaîne (onglet Direct)") }, play = c.isNotEmpty())
             out
         }
@@ -216,15 +216,14 @@ fun DirectAffiche(repo: Repository, catalog: Repository.Catalog, favs: Set<Int>,
             fun item(g: io.lucarne.tv.data.LiveGroup) = Item("live:${g.primary.id}", g.title, null, g.icon)
             val guide = Item("all:guide", "Guide TV", "La grille des programmes")
             val out = ArrayList<Rail>()
-            val fav = catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }.take(40).map(::item)
+            val fav = catalog.favLive(favs).take(40).map(::item)
             val seen = recent.mapNotNull { catalog.liveGroupById[it] }.distinctBy { it.key }.take(30).map(::item)
             if (fav.isNotEmpty()) out += Rail("fav", "Favoris", Shape.WIDE, fav + guide, play = true)
             if (seen.isNotEmpty()) out += Rail("seen", "Regardées récemment", Shape.WIDE, if (fav.isEmpty()) seen + guide else seen, play = true)
-            val sections = catalog.liveSections.sections.isNotEmpty()
-            catalog.liveFrench.takeIf { it.isNotEmpty() }?.let { out += Rail("frtv", if (sections) "En ce moment sur FR TV" else "Chaînes françaises", Shape.WIDE, it.take(40).map(::item), play = true) }
+            catalog.liveFrench.takeIf { it.isNotEmpty() }?.let { out += Rail("frtv", "Chaînes françaises", Shape.WIDE, it.take(40).map(::item), play = true) }
             catalog.sportGroups.takeIf { it.isNotEmpty() }?.let { out += Rail("sport", "Sport", Shape.WIDE, it.take(30).map(::item), play = true) }
-            // fournisseur sans découpage français : ses catégories, dans son ordre
-            if (!sections) for (c in catalog.liveColumn.filter { "live:${it.id}" !in hidden && !io.lucarne.tv.data.Grouping.isAdult(it.name) }.take(MAX_RAILS))
+            // puis les catégories du fournisseur, dans son ordre
+            for (c in catalog.liveColumn.filter { "live:${it.id}" !in hidden })
                 out += Rail("cat:${c.id}", prettyCat(c.name), Shape.WIDE, catalog.liveGroupsByCat[c.id].orEmpty().take(40).map(::item), play = true)
             if (out.isEmpty()) out += Rail("all", "Chaînes", Shape.WIDE, catalog.liveGroups.take(40).map(::item) + guide, play = true)
             else if (out.none { r -> r.items.any { it.id == "all:guide" } }) out[0] = out[0].copy(items = out[0].items + guide)
