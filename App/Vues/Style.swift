@@ -26,11 +26,12 @@ struct EnColonnes<E: Identifiable, Carte: View>: View {
     var espace: CGFloat = 10
     @ViewBuilder let carte: (E) -> Carte
     @Environment(\.colonnes) private var n
-    private struct Rang: Identifiable { let id: E.ID; let l: [E] }
+    /// Le nombre de colonnes fait partie de l'identité : sinon la liste garde la carte seule d'avant la mesure.
+    private struct Rang: Identifiable { struct Cle: Hashable { let n: Int; let premier: E.ID }; let id: Cle; let l: [E] }
     var body: some View {
         if n < 2 { ForEach(liste) { carte($0) } }
         else {
-            ForEach(stride(from: 0, to: liste.count, by: n).map { Rang(id: liste[$0].id, l: Array(liste[$0..<min($0 + n, liste.count)])) }) { r in
+            ForEach(stride(from: 0, to: liste.count, by: n).map { Rang(id: .init(n: n, premier: liste[$0].id), l: Array(liste[$0..<min($0 + n, liste.count)])) }) { r in
                 HStack(alignment: .top, spacing: espace) {
                     ForEach(r.l) { carte($0).frame(maxWidth: .infinity) }
                     ForEach(r.l.count..<n, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
@@ -42,9 +43,11 @@ struct EnColonnes<E: Identifiable, Carte: View>: View {
 private struct CleColonnes: EnvironmentKey { static let defaultValue = 1 }
 extension EnvironmentValues { var colonnes: Int { get { self[CleColonnes.self] } set { self[CleColonnes.self] = newValue } } }
 private struct CompteColonnes: ViewModifier {
-    @State private var n = 1
+    // Juste dès la première image en plein écran ; la mesure corrige en fenêtre partagée.
+    @State private var n = Self.nombre(UIScreen.main.bounds.width)
+    private static func nombre(_ l: CGFloat) -> Int { max(1, Int((l - 18) / 350)) }
     func body(content: Content) -> some View {
-        content.environment(\.colonnes, n).onGeometryChange(for: Int.self) { max(1, Int(($0.size.width - 18) / 350)) } action: { n = $0 }
+        content.environment(\.colonnes, n).onGeometryChange(for: Int.self) { Self.nombre($0.size.width) } action: { n = $0 }
     }
 }
 extension View {

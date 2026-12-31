@@ -119,7 +119,8 @@ struct CarteOeuvre: View {
     @Environment(\.horizontalSizeClass) private var place
     private var depuis: String { rayon + "/" + oeuvre.id }
     /// Sur l'iPad, les mêmes rangées avec des affiches à la taille de l'écran.
-    private var l: CGFloat? { largeur.map { place == .regular ? ($0 * 1.32).rounded() : $0 } }
+    private var l: CGFloat? { largeur.map { Self.largeur($0, place) } }
+    static func largeur(_ l: CGFloat, _ place: UserInterfaceSizeClass?) -> CGFloat { place == .regular ? (l * 1.32).rounded() : l }
 
     var body: some View {
         if legende {
@@ -176,6 +177,7 @@ struct RangeeOeuvres: View {
 
 /// Le prochain épisode de tes séries, avec son jour.
 struct RangeeAVenir: View {
+    @Environment(\.horizontalSizeClass) private var place
     let annonces: [Annonce]
     var body: some View {
         if !annonces.isEmpty {
@@ -186,7 +188,7 @@ struct RangeeAVenir: View {
                         ForEach(annonces) { a in
                             VStack(alignment: .leading, spacing: 6) {
                                 CarteOeuvre(oeuvre: .serie(a.serie), rayon: "avenir", largeur: 122)
-                                Text(a.detail).font(.caption.weight(.semibold)).foregroundStyle(.menthe).lineLimit(1).minimumScaleFactor(0.8).frame(width: 122, alignment: .leading)
+                                Text(a.detail).font(.caption.weight(.semibold)).foregroundStyle(.menthe).lineLimit(1).minimumScaleFactor(0.8).frame(width: CarteOeuvre.largeur(122, place), alignment: .leading)
                             }
                         }
                     }.padding(.horizontal, 18).scrollTargetLayout()
@@ -198,6 +200,7 @@ struct RangeeAVenir: View {
 
 /// Les dix titres du moment, numérotés.
 struct RangeeTop: View {
+    @Environment(\.horizontalSizeClass) private var place
     let oeuvres: [Oeuvre]
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -210,7 +213,7 @@ struct RangeeTop: View {
                             HStack(alignment: .firstTextBaseline, spacing: 7) {
                                 Text("\(i + 1)").font(.titre(26)).foregroundStyle(Color.paille)
                                 Text(o.titre).font(.caption.weight(.semibold)).foregroundStyle(.craie.opacity(0.75)).lineLimit(1)
-                            }.frame(width: 138, alignment: .leading)
+                            }.frame(width: CarteOeuvre.largeur(138, place), alignment: .leading)
                         }
                     }
                 }.padding(.horizontal, 18).scrollTargetLayout()
