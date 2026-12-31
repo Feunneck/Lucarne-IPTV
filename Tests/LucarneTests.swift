@@ -312,6 +312,8 @@ final class LucarneTests: XCTestCase {
     func testRangees() {
         var l = Rangee.lire("sport,-films,inconnue"); XCTAssertEqual(l.prefix(2).map(\.genre), [.sport, .films]); XCTAssertFalse(l[1].visible); XCTAssertEqual(l.count, Rangee.Genre.allCases.count)
         l.swapAt(0, 1); XCTAssertEqual(Rangee.lire(Rangee.ecrire(l)), l)
+        // L'ancien ordre d'origine passe au nouveau ; un ordre choisi reste.
+        XCTAssertEqual(Rangee.lire(Rangee.Genre.ancienOrdre), Rangee.lire(nil)); XCTAssertEqual(Rangee.lire("chaines,reprendre").first?.genre, .chaines)
     }
     @MainActor func testSauvegarde() async throws {
         let a = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!), b = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)

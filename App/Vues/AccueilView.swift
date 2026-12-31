@@ -15,7 +15,6 @@ struct AccueilView: View {
     @Binding var onglet: Int
     @Environment(Lecteur.self) private var lecteur
     @Environment(Diffusion.self) private var diffusion
-    @Environment(SportMagasin.self) private var sport
     @State private var teinte = Teinte()
     @Environment(Telechargements.self) private var telechargements
     @State private var defile = false
@@ -49,9 +48,10 @@ struct AccueilView: View {
     @ViewBuilder private func rangee(_ g: Rangee.Genre, _ v: Vitrine) -> some View {
         switch g {
         case .reprendre: reprendre
-        case .chaines: chaines(v)
+        case .chaines: chaines
         case .sport: RangeeSport { onglet = 1 }
         case .episodes: RangeeOeuvres(titre: "Nouveaux épisodes", oeuvres: magasin.nouveauxEpisodes.map(Oeuvre.serie))
+        case .avenir: RangeeAVenir(annonces: magasin.aVenir)
         case .liste: RangeeOeuvres(titre: "Ma liste", oeuvres: Array(magasin.oeuvresListe.prefix(20)), tout: magasin.oeuvresListe.count > 20 ? .liste : nil)
         case .tendances: if !magasin.tendances.isEmpty { RangeeTop(oeuvres: magasin.tendances) }
         case .films: RangeeOeuvres(titre: "Nouveaux films", oeuvres: v.filmsRecents.map(Oeuvre.film), largeur: 138)
@@ -62,17 +62,9 @@ struct AccueilView: View {
         }
     }
 
-    /// Le chat suit l'heure, la saison et les matchs du soir.
-    private var humeur: Humeur {
-        #if targetEnvironment(simulator)
-        if let h = ProcessInfo.processInfo.arguments.compactMap({ $0.hasPrefix("-chat=") ? Humeur(rawValue: String($0.dropFirst(6))) : nil }).first { return h }
-        #endif
-        let t = Horloge.partage.t
-        return Humeur.du(t, match: sport.matchs.contains { $0.discipline == .foot && ($0.enCours(t) || ($0.etat == .avenir && $0.debut > t && $0.debut < t.addingTimeInterval(3600))) })
-    }
     private var entete: some View {
         HStack(spacing: 10) {
-            Sigle(taille: 42, humeur: humeur)
+            SigleVivant()
             Text("Lucarne").font(.titre(29)).foregroundStyle(.craie).padding(.bottom, 3)
             Spacer()
             if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
@@ -99,14 +91,14 @@ struct AccueilView: View {
         }
     }
 
-    @ViewBuilder private func chaines(_ v: Vitrine) -> some View {
-        let connues = magasin.postesFavoris + magasin.postesRecents.filter { !magasin.estFavori($0) }
-        let l = Array((connues.isEmpty ? v.direct.first?.elements ?? [] : connues).prefix(16))
+    /// Tes favorites, et rien d'autre : sans favorite, pas de rangée. Les autres chaînes ont l'onglet Direct.
+    @ViewBuilder private var chaines: some View {
+        let l = Array(magasin.postesFavoris.prefix(16))
         if !l.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Circle().fill(Color.tomate).frame(width: 8, height: 8)
-                    Text(connues.isEmpty ? "En direct" : "Tes chaînes en direct").titreSection()
+                    Text("Tes chaînes favorites").titreSection()
                     Spacer()
                     Button("Tout voir") { onglet = 1 }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44)
                 }.padding(.horizontal, 18).frame(minHeight: 30)
@@ -118,6 +110,25 @@ struct AccueilView: View {
     }
 }
 
+/// À part : l'heure qui avance ne redessine que le chat, pas tout l'accueil.
+private struct SigleVivant: View {
+    @Environment(SportMagasin.self) private var sport
+    @Environment(Magasin.self) private var magasin
+    private var suivi: Bool { magasin.rangees.contains { $0.genre == .sport && $0.visible } }
+    var body: some View {
+        Sigle(taille: 42, humeur: humeur)
+            // Le calendrier s'ouvre ici : la rangée du sport n'existe pas encore tant qu'aucun match n'est connu.
+            .task(id: suivi) { if suivi { await sport.ouvrir(magasin) } }
+    }
+    /// Le chat suit l'heure, la saison et les matchs du soir.
+    private var humeur: Humeur {
+        #if targetEnvironment(simulator)
+        if let h = ProcessInfo.processInfo.arguments.compactMap({ $0.hasPrefix("-chat=") ? Humeur(rawValue: String($0.dropFirst(6))) : nil }).first { return h }
+        #endif
+        let t = Horloge.partage.t
+        return Humeur.du(t, match: sport.matchs.contains { $0.discipline == .foot && ($0.enCours(t) || ($0.etat == .avenir && $0.debut > t && $0.debut < t.addingTimeInterval(3600))) })
+    }
+}
 private struct Rond: ViewModifier {
     func body(content: Content) -> some View { content.background(.white.opacity(0.09), in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false) } }
 }

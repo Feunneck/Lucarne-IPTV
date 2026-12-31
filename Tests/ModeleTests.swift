@@ -286,6 +286,7 @@ final class ModeleTests: XCTestCase {
     func testGenerique() {
         let l = Passage.lire(json(#"{"tvdb_id":1,"intro":[{"start_ms":133049,"end_ms":231064}],"recap":[{"start_ms":null,"end_ms":124651}],"credits":[{"start_ms":3240000,"end_ms":null}]}"#))
         XCTAssertEqual(l.map(\.genre), [.resume, .generique, .fin]); XCTAssertEqual(Passage.a(10, l, duree: 3300)?.genre, .resume); XCTAssertNil(Passage.a(128, l, duree: 3300)); XCTAssertEqual(Passage.a(3250, l, duree: 3300)?.genre, .fin)
+        XCTAssertEqual(Passage.a(1171, [], duree: 1200, suite: true)?.genre, .fin); XCTAssertNil(Passage.a(1160, [], duree: 1200, suite: true)); XCTAssertNil(Passage.a(1171, [], duree: 1200)); XCTAssertNil(Passage.a(40, [], duree: 50, suite: true))
         XCTAssertEqual(Passage.adresse(tmdb: 1405, saison: 1, episode: 2, duree: 3300).absoluteString, "https://api.theintrodb.org/v4/media?tmdb_id=1405&season=1&episode=2&duration_ms=3300000")
     }
     func testEchangeAuraTV() {

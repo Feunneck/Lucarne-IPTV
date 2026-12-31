@@ -591,7 +591,7 @@ final class Lecteur {
                 self.passages = l
             }
         }
-        let p = Passage.a(position, passages, duree: duree)
+        let p = Passage.a(position, passages, duree: duree, suite: media.suivant != nil)
         guard p != passage else { return }
         passage = p
         if let p, p.genre != .fin, sauterSeul() { passer(p) }

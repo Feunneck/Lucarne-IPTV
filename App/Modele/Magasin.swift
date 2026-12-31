@@ -44,6 +44,7 @@ final class Magasin {
     private(set) var oeuvresListe: [Oeuvre] = []
     private(set) var enCours: [EnCours] = []
     private(set) var nouveauxEpisodes: [Serie] = []
+    private(set) var aVenir: [Annonce] = []
     /// Films terminés et films entamés, pour les repères des affiches.
     private(set) var vus: Set<String> = []
     private(set) var entames: [String: Double] = [:]
@@ -408,6 +409,7 @@ final class Magasin {
             if r.terminee { finis.insert(f.cleListe) } else { debuts[f.cleListe] = max(0.05, (r.avancement * 20).rounded() / 20) }
         }
         poser(\.vus, finis); poser(\.entames, debuts)
+        suivreAVenir()
         apresChangement()
     }
     func estFavori(_ p: Poste) -> Bool { p.variantes.contains { favoris.contains($0.id) } }
@@ -672,11 +674,45 @@ final class Magasin {
     // MARK: accueil et TMDB
 
     func ranger(_ l: [Rangee]) { rangees = l; reglages.set(Rangee.ecrire(l), forKey: "rangees") }
-    func enregistrerTmdb(_ k: String?) { Coffre.secret("tmdb", k); tmdb = k.map(Tmdb.init); tendances = []; Task { await chargerTendances() } }
+    func enregistrerTmdb(_ k: String?) { Coffre.secret("tmdb", k); tmdb = k.map(Tmdb.init); tendances = []; aVenir = []; Task { await chargerTendances() } }
     func oeuvres(_ l: [Tmdb.Ref]) -> [Oeuvre] { l.compactMap { $0.serie ? vitrine.serieParTmdb[$0.id].map(Oeuvre.serie) : vitrine.filmParTmdb[$0.id].map(Oeuvre.film) } }
     private func chargerTendances() async {
         guard let tmdb else { return }
         tendances = Array(oeuvres(await tmdb.tendances()).prefix(10))
+        suivreAVenir(force: true)
+    }
+    @ObservationIgnored private var tacheAVenir: Task<Void, Never>?
+    @ObservationIgnored private var demandees: Set<Int> = []
+    /// À part, pour que rien n'attende TMDB : relue au lancement, puis quand les séries suivies changent.
+    private func suivreAVenir(force: Bool = false) {
+        guard let tmdb else { return }
+        let s = Set(seriesSuivies.map(\.tmdb))
+        guard force || s != demandees else { return }
+        demandees = s; tacheAVenir?.cancel()
+        tacheAVenir = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { await self?.chargerAVenir(tmdb) }
+        }
+    }
+    /// Les séries suivies : celles commencées et celles de ma liste.
+    private var seriesSuivies: [Serie] {
+        var vus = Set<Int>()
+        let l = reprises.values.compactMap { $0.serie.flatMap { vitrine.serieParId[$0] } } + oeuvresListe.compactMap { if case .serie(let s) = $0 { s } else { nil } }
+        return l.filter { vus.insert($0.id).inserted }
+    }
+    /// Le prochain épisode annoncé des séries suivies, quatre demandes à la fois.
+    private func chargerAVenir(_ tmdb: Tmdb) async {
+        let l = Array(seriesSuivies.filter { $0.tmdb > 0 }.prefix(25)), debut = Calendar.current.startOfDay(for: .now)
+        var r: [Annonce] = []
+        for i in stride(from: 0, to: l.count, by: 4) {
+            await withTaskGroup(of: Annonce?.self) { g in
+                for s in l[i..<min(i + 4, l.count)] { g.addTask { await tmdb.prochain(s.tmdb).map { Annonce(serie: s, prochain: $0) } } }
+                for await a in g { if let a, a.prochain.jour >= debut { r.append(a) } }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        let trie = Array(r.sorted { ($0.prochain.jour, $0.serie.titre) < ($1.prochain.jour, $1.serie.titre) }.prefix(12))
+        if trie != aVenir { aVenir = trie }
     }
 
     // MARK: sauvegarde (jamais le compte ni les clés)
@@ -1131,13 +1167,27 @@ final class Magasin {
     }
 }
 
+/// Le prochain épisode d'une série suivie, avec son jour.
+struct Annonce: Hashable, Identifiable, Sendable {
+    let serie: Serie
+    let prochain: Tmdb.Prochain
+    var id: Int { serie.id }
+    var detail: String {
+        let c = Calendar.current
+        let j = c.isDateInToday(prochain.jour) ? "aujourd'hui" : c.isDateInTomorrow(prochain.jour) ? "demain" : prochain.jour.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "fr_FR")))
+        return "S\(prochain.saison) E\(prochain.numero) · \(j)"
+    }
+}
+
 /// Les rangées de l'accueil, dans l'ordre choisi.
 struct Rangee: Hashable, Identifiable {
     enum Genre: String, CaseIterable {
-        case reprendre, chaines, sport, episodes, liste, tendances, films, series, filmsNotes, seriesNotees, rayons
+        case reprendre, episodes, avenir, liste, tendances, films, series, chaines, sport, filmsNotes, seriesNotees, rayons
+        /// L'ordre d'origine jusqu'à la 2.2 : gardé tel quel, il laisse la place au nouveau.
+        static let ancienOrdre = "reprendre,chaines,sport,episodes,liste,tendances,films,series,filmsNotes,seriesNotees,rayons"
         var nom: String {
             switch self {
-            case .reprendre: "Reprendre"; case .chaines: "Tes chaînes en direct"; case .sport: "Sport du jour"; case .episodes: "Nouveaux épisodes"; case .liste: "Ma liste"; case .tendances: "Top 10 de la semaine"
+            case .reprendre: "Reprendre"; case .chaines: "Tes chaînes favorites"; case .sport: "Sport du jour"; case .episodes: "Nouveaux épisodes"; case .avenir: "À venir"; case .liste: "Ma liste"; case .tendances: "Top 10 de la semaine"
             case .films: "Nouveaux films"; case .series: "Nouvelles séries"; case .filmsNotes: "Films les mieux notés"; case .seriesNotees: "Séries les mieux notées"; case .rayons: "Rayons de films"
             }
         }
@@ -1148,7 +1198,7 @@ struct Rangee: Hashable, Identifiable {
     /// Une rangée ajoutée par une mise à jour apparaît à la fin.
     static func lire(_ s: String?) -> [Rangee] {
         var r: [Rangee] = []
-        for m in (s ?? "").split(separator: ",") {
+        for m in (s == Genre.ancienOrdre ? "" : s ?? "").split(separator: ",") {
             let cache = m.hasPrefix("-")
             if let g = Genre(rawValue: String(cache ? m.dropFirst() : m)), !r.contains(where: { $0.genre == g }) { r.append(Rangee(genre: g, visible: !cache)) }
         }

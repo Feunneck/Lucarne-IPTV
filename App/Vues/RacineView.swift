@@ -171,6 +171,28 @@ struct RangeeOeuvres: View {
     }
 }
 
+/// Le prochain épisode de tes séries, avec son jour.
+struct RangeeAVenir: View {
+    let annonces: [Annonce]
+    var body: some View {
+        if !annonces.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("À venir").titreSection().padding(.horizontal, 18).frame(minHeight: 30)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(annonces) { a in
+                            VStack(alignment: .leading, spacing: 6) {
+                                CarteOeuvre(oeuvre: .serie(a.serie), rayon: "avenir", largeur: 122)
+                                Text(a.detail).font(.caption.weight(.semibold)).foregroundStyle(.menthe).lineLimit(1).minimumScaleFactor(0.8).frame(width: 122, alignment: .leading)
+                            }
+                        }
+                    }.padding(.horizontal, 18).scrollTargetLayout()
+                }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+            }
+        }
+    }
+}
+
 /// Les dix titres du moment, numérotés.
 struct RangeeTop: View {
     let oeuvres: [Oeuvre]

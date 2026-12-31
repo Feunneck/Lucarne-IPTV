@@ -100,16 +100,16 @@ struct RangeeSport: View {
     var body: some View {
         let l = sport.matchs.filter { $0.enCours() || ($0.etat == .avenir && $0.debut > .now && $0.debut < .now.addingTimeInterval(86400)) }
             .sorted { ($0.enCours() ? 0 : 1, Calendrier.rang($0.competition), $0.debut) < ($1.enCours() ? 0 : 1, Calendrier.rang($1.competition), $1.debut) }.prefix(12)
-        VStack(alignment: .leading, spacing: 10) {
-            if !l.isEmpty {
+        // Sans match, la rangée ne prend aucune place.
+        if !l.isEmpty || ouvert != nil {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("Sport du jour").titreSection().padding(.horizontal, 18)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 12) { ForEach(l) { m in Button { ouvert = m } label: { CarteMatch(match: m, compacte: true) }.buttonStyle(Enfonce()) } }.padding(.horizontal, 18).scrollTargetLayout()
                 }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
             }
+            .sheet(item: $ouvert) { MatchView(match: $0) }
         }
-        .task { await sport.ouvrir(magasin) }
-        .sheet(item: $ouvert) { MatchView(match: $0) }
     }
 }
 

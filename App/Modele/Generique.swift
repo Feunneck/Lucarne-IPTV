@@ -35,7 +35,9 @@ struct Passage: Codable, Hashable, Sendable {
         return lire(j)
     }
     /// Le passage à proposer maintenant ; pas dans les deux dernières secondes, où sauter n'apporte rien.
-    static func a(_ t: Double, _ l: [Passage], duree: Double) -> Passage? {
-        l.first { $0.genre == .fin ? t >= $0.debut && duree - $0.debut < 900 && t < ($0.fin ?? duree) : t >= $0.debut && t < ($0.fin ?? 0) - 2 }
+    /// Pour un épisode qui a une suite, sans générique de fin connu : les trente dernières secondes, comme sur la télé.
+    static func a(_ t: Double, _ l: [Passage], duree: Double, suite: Bool = false) -> Passage? {
+        if suite, duree > 60, t <= duree, duree - t <= 30, !l.contains(where: { $0.genre == .fin }) { return Passage(genre: .fin, debut: duree - 30, fin: nil) }
+        return l.first { $0.genre == .fin ? t >= $0.debut && duree - $0.debut < 900 && t < ($0.fin ?? duree) : t >= $0.debut && t < ($0.fin ?? 0) - 2 }
     }
 }

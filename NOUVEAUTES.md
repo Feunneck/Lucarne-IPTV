@@ -1,6 +1,30 @@
 # Nouveautés
 
+## Télé 2.7 et iPhone 2.3 (31 décembre 2026)
+
+**Les deux applis, alignées**
+
+* Accueil : même ordre des rangées ; le sport et les chaînes passent après les films et les séries
+* Tes chaînes favorites seulement, et aucune rangée vide
+* Mêmes mots partout : Lecture, Ma liste, Bonus
+
+**Android TV**
+
+* Minuterie : la lecture s'arrête seule dans 15, 30, 60 ou 90 minutes
+* Vitesse de lecture, de 0,75 à 2
+* Guide : ce soir, demain et les jours suivants
+* « Tu aimeras aussi » sous les fiches
+* Barre du direct plus légère, titres et boutons aux couleurs de l'iPhone
+
+**iPhone**
+
+* « À venir » : le prochain épisode de tes séries, avec son jour (avec une clé TMDB)
+* « Épisode suivant » proposé trente secondes avant la fin
+* Accueil plus léger : l'heure ne le redessine plus
+
 ## Télé 2.6 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9bcbc7355d4495ac0a5e7e28cf3ffb54b3586643/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9bcbc7355d4495ac0a5e7e28cf3ffb54b3586643/Lucarne-SHIELD.apk)
 
 * Accueil comme sur l'iPhone : grande « À la une » avec ses boutons et ses points, « Reprendre » juste dessous, puis films et séries
 * Le sport passe plus bas ; plus de chaînes récentes sur l'accueil
@@ -9,6 +33,8 @@
 * Logo et heure en haut du menu
 
 ## Télé 2.5 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/d087054c12fe8c44edca7b764b38aafb77708bb5/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/d087054c12fe8c44edca7b764b38aafb77708bb5/Lucarne-SHIELD.apk)
 
 Pour les petits boîtiers (2 Go), plus de rapidité partout :
 
@@ -19,6 +45,8 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * Réglages, À propos : la fluidité mesurée sur le boîtier
 
 ## Télé 2.4 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/1e641d9b2eaf357823bf5dbdc2851d83e3065102/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/1e641d9b2eaf357823bf5dbdc2851d83e3065102/Lucarne-SHIELD.apk)
 
 * Les mêmes contenus et les mêmes règles que l'appli iPhone : rangées de l'accueil, tris, filtres, noms de chaînes, versions regroupées
 * Nouvel habillage pensé pour le salon : menu avec les noms, rangée suivante visible, programme en cours sur tes chaînes
@@ -34,6 +62,8 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * Noms de catégories plus soignés
 
 ## Télé 2.3 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9b2d8b1b30575370a180829eb76a635e02c3b63e/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9b2d8b1b30575370a180829eb76a635e02c3b63e/Lucarne-SHIELD.apk)
 
 * Toutes les catégories du fournisseur sont affichées, dans son ordre, en Direct comme en Films et Séries
 * Chaque profil a ses favoris, ses reprises, ses épisodes vus, ses rappels et ses catégories masquées

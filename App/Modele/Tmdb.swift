@@ -65,6 +65,8 @@ struct Tmdb: Sendable {
     func fiche(_ r: Ref) async -> Fiche? {
         await lire("\(r.serie ? "tv" : "movie")/\(r.id)", "&append_to_response=images,recommendations,\(r.serie ? "aggregate_credits,content_ratings" : "credits,release_dates")&include_image_language=fr,en,null").map { Self.fiche($0, serie: r.serie) }
     }
+    /// Le prochain épisode annoncé d'une série, en une demande légère.
+    func prochain(_ id: Int) async -> Prochain? { await lire("tv/\(id)", frais: true).flatMap { Self.fiche($0, serie: true).prochain } }
     func tendances() async -> [Ref] {
         var l: [Ref] = []
         for p in 1...3 { l += Self.refs((await lire("trending/all/week", "&page=\(p)", frais: true) as? [String: Any])?["results"]) }
