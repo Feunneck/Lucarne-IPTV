@@ -38,7 +38,7 @@ struct InfosCompte: Sendable {
 struct Categorie: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let nom: String
-    var estAdulte: Bool { nom.range(of: #"\b(xxx|adultes?|adults?|18\s*\+|porn\w*)\b|\+\s*18|18\+"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    var estAdulte: Bool { nom.range(of: #"\b(xxx|adultes?|adults?(?! swim)|18\s*\+|porn\w*)\b|\+\s*18|18\+"#, options: [.regularExpression, .caseInsensitive]) != nil }
     private static let sigles: Set<String> = ["FR", "TNT", "TV", "HD", "FHD", "4K", "HDR", "HDR10", "UHD", "IMAX", "NBA", "F1", "UFC", "DAZN", "HBO", "MLS", "UK", "USA", "US", "CA", "PPV", "LNB", "OSN", "HD", "3D", "BE", "DZ", "MA", "TN", "VOST", "PL", "CBS", "AF", "AD", "AR", "STC", "DSTV", "BBC"]
     private static let liaisons: Set<String> = ["DE", "DU", "DES", "ET", "LA", "LE", "LES", "EN", "AU", "AUX", "À", "OU", "THE", "OF", "BY"]
     /// « COMEDIE ( STUDIO A| STUDIO B | … ) » devient « Comedie », « FR STADES (France) » reste lisible.
@@ -54,6 +54,9 @@ struct Categorie: Codable, Identifiable, Hashable, Sendable {
             if i > 0, Self.liaisons.contains(coeur) { return m.lowercased() }
             let bas = m.lowercased()
             guard let k = bas.firstIndex(where: \.isLetter) else { return bas }
+            // « D'ANNÉE » : l'article reste petit, le nom prend la majuscule.
+            let apres = bas.index(after: k)
+            if i > 0, "dl".contains(bas[k]), apres < bas.endIndex, "'’".contains(bas[apres]), let n = bas.index(apres, offsetBy: 1, limitedBy: bas.endIndex), n < bas.endIndex { return bas[...apres] + bas[n].uppercased() + bas[bas.index(after: n)...] }
             return bas[..<k] + bas[k].uppercased() + bas[bas.index(after: k)...]
         }.joined(separator: " ")
     }

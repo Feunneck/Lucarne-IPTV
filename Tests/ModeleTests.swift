@@ -42,7 +42,9 @@ final class ModeleTests: XCTestCase {
         }
         XCTAssertTrue(Regroupement.estSeparateur("■■ CINÉMA ■■")); XCTAssertFalse(Regroupement.estSeparateur("CANAL+"))
         XCTAssertEqual(Categorie(id: "1", nom: "COMEDIE ( STUDIO A| STUDIO B | STUDIO C )").nomCourt, "Comedie"); XCTAssertEqual(Categorie(id: "1", nom: "FILMS DE SURVIE").nomCourt, "Films de Survie")
-        XCTAssertTrue(Categorie(id: "1", nom: "XXX +18").estAdulte); XCTAssertFalse(Categorie(id: "1", nom: "Films 2018").estAdulte)
+        XCTAssertTrue(Categorie(id: "1", nom: "XXX +18").estAdulte); XCTAssertFalse(Categorie(id: "1", nom: "Films 2018").estAdulte); XCTAssertFalse(Categorie(id: "1", nom: "ADULT SWIM").estAdulte)
+        XCTAssertEqual(Categorie(id: "1", nom: "FILMS DE FIN D'ANNÉE").nomCourt, "Films de Fin d'Année")
+        XCTAssertEqual(Regroupement.fusionner([Categorie(id: "1", nom: "4K"), Categorie(id: "2", nom: "FULL HD")]).categories.map(\.nom), ["4K", "FULL HD"])
     }
     /// SD, HD et Full HD dans trois catégories, une seule carte TF1 à l'arrivée.
     func testRegroupement() {

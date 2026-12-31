@@ -19,7 +19,7 @@ struct Motif: @unchecked Sendable {
 /// « |FR| TF1 FHD+ (Edition Spéciale) », « Avengers : Endgame (MULTI) FHD 2019 », « |IMAX UHD| Aquaman (2018) »…
 enum Regroupement {
     private static let avant = #"(?<![\p{L}\p{N}])"#, apres = #"(?![\p{L}\p{N}])"#
-    private static let mots = #"fhd\+\+|fhd\+|hd\+|4k\+|uhd\+|4k|uhd|2160p|1080p|1080i|720p|576p|480p|fhd|full ?hd|hd|sd|hq|lq|hdr10\+|hdr10|hdr|dolby vision|dv|hevc|h\.?265|x265|h\.?264|x264|10 ?bit|multi|vf|vff|vfq|vfi|vo|vost|vostfr|vostf|vosta|subfrench|truefrench|true fr|french|fr|eng|english|dubbed|blu-?ray|brrip|bdrip|webrip|web-?dl|hdtv|dvdrip|hdrip|hdlight|low|bkp|backup|remux|imax|3d|extended|unrated|director's cut|atmos|ddp5\.1|5\.1|7\.1|aac|ac3|dts"#
+    private static let mots = #"fhd\+\+|fhd\+|hd\+|4k\+|uhd\+|4k|uhd|2160p|1080p|1080i|720p|576p|480p|fhd|full ?hd|hd|sd|hq|lq|hdr10\+|hdr10|hdr|dolby vision|dv|hevc|av1|h\.?265|x265|h\.?264|x264|10 ?bit|multi|vf|vff|vfq|vfi|vo|vost|vostfr|vostf|vosta|subfrench|truefrench|true fr|french|fr|eng|english|dubbed|blu-?ray|brrip|bdrip|webrip|web-?dl|hdtv|dvdrip|hdrip|hdlight|low|bkp|backup|remux|imax|3d|extended|unrated|director's cut|atmos|ddp5\.1|5\.1|7\.1|aac|ac3|dts"#
     private static let marques = Motif(avant + "(?:" + mots + ")" + apres, casse: false)
     private static let an = Motif(#"(?<!\d)(?:19|20)\d{2}(?!\d)"#)
     /// « |FR| », « FR| », « FR - », « FR: ». En majuscules : « Kin : le commencement » n'est pas un pays.
@@ -140,7 +140,8 @@ enum Regroupement {
     /// Une catégorie qui ne diffère d'une autre que par la qualité est fusionnée avec elle ; `vers` relie les anciennes à la nouvelle.
     static func fusionner(_ l: [Categorie]) -> (categories: [Categorie], vers: [String: String]) {
         var ordre: [String] = [], paquets: [String: [Categorie]] = [:], vers: [String: String] = [:]
-        for c in l { let k = cleCategorie(c.nom); if paquets[k] == nil { ordre.append(k) }; paquets[k, default: []].append(c) }
+        // « 4K » et « FULL HD » ne sont faites que de mots de qualité : chacune garde son nom.
+        for c in l { let k = cleCategorie(c.nom).pourIndex.isEmpty ? c.nom.lowercased() : cleCategorie(c.nom); if paquets[k] == nil { ordre.append(k) }; paquets[k, default: []].append(c) }
         let r = ordre.map { k -> Categorie in
             let g = paquets[k]!
             for c in g { vers[c.id] = g[0].id }

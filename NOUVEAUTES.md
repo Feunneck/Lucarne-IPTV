@@ -1,5 +1,11 @@
 # Nouveautés
 
+## iPhone 2.2 (31 décembre 2026)
+
+* Les catégories « 4K » et « FULL HD » d'un fournisseur ne se confondent plus en une seule sans nom
+* « Adult Swim » n'est plus prise pour une catégorie adulte
+* Noms de catégories plus soignés
+
 ## Télé 2.3 (31 décembre 2026)
 
 * Toutes les catégories du fournisseur sont affichées, dans son ordre, en Direct comme en Films et Séries
