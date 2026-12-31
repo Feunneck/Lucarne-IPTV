@@ -251,7 +251,7 @@ private fun LeftRail(tab: Int, focus: List<FocusRequester>, onHover: (Int) -> Un
         Column(Modifier.fillMaxHeight().padding(start = 12.dp, top = SafeV, bottom = SafeV), verticalArrangement = Arrangement.Center) {
             for ((i, ic) in RAIL) RailItem(i, ic, tab == i, open, focus[i], onHover, onPick)
         }
-        Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 14.dp).width(RailW - 24.dp), contentAlignment = Alignment.Center) { Clock() }
+        Column(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp).width(RailW - 24.dp), horizontalAlignment = Alignment.CenterHorizontally) { LucarneMark(size = 34.dp); Spacer(Modifier.height(4.dp)); Clock() }
     }
 }
 private val RAIL_OPEN = 196.dp
@@ -261,7 +261,7 @@ private val RAIL_OPEN = 196.dp
 private fun RailItem(i: Int, ic: EntryIcon, selected: Boolean, open: Boolean, req: FocusRequester, onHover: (Int) -> Unit, onPick: (Int) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
-    val fg = if (focused) LucarneColors.Bg else if (selected) LucarneColors.Text else LucarneColors.Text.copy(alpha = if (open) 0.82f else 0.62f)
+    val fg = if (focused) LucarneColors.Bg else if (selected) LucarneColors.Accent else LucarneColors.Text.copy(alpha = if (open) 0.82f else 0.62f)
     Box(Modifier.height(48.dp).padding(vertical = 2.dp)) {
         Row(Modifier.height(46.dp).width(if (open) RAIL_OPEN - 24.dp else RailW - 24.dp)
             .background(if (focused) LucarneColors.Text else Color.Transparent, shape)

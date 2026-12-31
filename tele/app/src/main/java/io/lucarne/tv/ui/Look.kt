@@ -152,7 +152,7 @@ fun PageBackdrop(url: String?, tint: Color, scrim: Float = 0f, bottomFrom: Float
         }
         if (url != null && scrim > 0f) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
             0f to Color.Black.copy(alpha = scrim), 0.55f to Color.Black.copy(alpha = scrim * 0.8f), 0.85f to Color.Transparent)))
-        val side = BakedGradient.horizontal(0f to tint.copy(alpha = left), 0.42f to tint.copy(alpha = left * 0.55f), 0.78f to Color.Transparent)
+        val side = BakedGradient.horizontal(0f to tint.copy(alpha = left), 0.42f to tint.copy(alpha = left * 0.72f), 0.78f to Color.Transparent)
         val vert = BakedGradient.vertical(0f to Color.Black.copy(alpha = 0.45f), 0.2f to Color.Transparent, bottomFrom to Color.Transparent,
             (bottomFrom + 0.22f).coerceAtMost(0.98f) to tint.copy(alpha = 0.94f), 1f to tint)
         Box(Modifier.fillMaxSize().drawWithCache {

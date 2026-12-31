@@ -17,7 +17,7 @@ data class Item(
     val backdrop: String? = null,
 )
 
-enum class Shape { WIDE, POSTER, MATCH }
+enum class Shape { WIDE, POSTER, MATCH, /** « À la une » : le grand tableau et ses boutons. */ UNE }
 
 /** Une rangée de l'Accueil (`play` : OK lance la lecture au lieu d'ouvrir la fiche). `id` unique entre rangées ; les clés d'items sont préfixées par la rangée (un titre peut figurer dans plusieurs). */
 @androidx.compose.runtime.Immutable

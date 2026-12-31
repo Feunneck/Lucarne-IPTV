@@ -51,7 +51,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         val HOME_LAYOUT = intPreferencesKey("home_layout")
         val VOD_SORT = stringPreferencesKey("vod_sort")
         val HOME_ROWS = stringPreferencesKey("home_rows")
-        val HOME_ROWS_V2 = booleanPreferencesKey("home_rows_v4")
+        val HOME_ROWS_V2 = booleanPreferencesKey("home_rows_v5")
         val LIVE_VIEW_V3 = booleanPreferencesKey("vues_affiche")
         val LIVE_VIEW_GUIDE = booleanPreferencesKey("live_view_guide_retabli")
         val AUTO_SKIP = booleanPreferencesKey("sauter_generiques")
@@ -490,8 +490,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     suspend fun migrateHomeRowsOnce() = ds.edit {
         if (it[K.HOME_ROWS_V2] == true) return@edit
         it[K.HOME_ROWS_V2] = true
-        val s = it[K.HOME_ROWS]
-        if (s in HomeRows.OLD_DEFAULTS) it[K.HOME_ROWS] = HomeRows.DEFAULT
+        if (it[K.HOME_ROWS] in HomeRows.OLD_DEFAULTS) it[K.HOME_ROWS] = HomeRows.DEFAULT
     }
 
     /** Une seule fois : Direct revient au Guide par défaut. */

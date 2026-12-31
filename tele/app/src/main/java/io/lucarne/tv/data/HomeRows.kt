@@ -8,7 +8,7 @@ object HomeRows {
         TRENDING("T", "Top 10 de la semaine", true),
         FILMS("F", "Nouveaux films", true),
         SERIES("S", "Nouvelles séries", true),
-        CHANNELS("C", "Tes chaînes en direct", false),
+        CHANNELS("C", "Tes chaînes favorites", false),
         SPORT("P", "Sport du jour", false),
         LIST("L", "Ma liste", false),
         BEST_FILMS("B", "Films les mieux notés", false),
@@ -17,10 +17,10 @@ object HomeRows {
     }
     data class Entry(val row: Row, val shown: Boolean)
 
-    /** Le même ordre que sur l'iPhone, « À venir » en plus. */
-    const val DEFAULT = "R,C,P,N,V,L,T,F,S,B,D,G"
+    /** « À la une » est toujours en tête, puis ce qu'on regarde et les films et séries ; les chaînes favorites et le sport ensuite. */
+    const val DEFAULT = "R,N,V,L,T,F,S,C,P,B,D,G"
     /** Anciens ordres par défaut : encore enregistrés tels quels chez qui n'a jamais rien changé, ils passent au nouveau. */
-    val OLD_DEFAULTS = setOf("R,F,N,V,T,S,C", "R,N,V,T,F,S,C", "R,N,T,F,S,C", "F,R,N,V,T,S,C")
+    val OLD_DEFAULTS = setOf("R,C,P,N,V,L,T,F,S,B,D,G", "R,F,N,V,T,S,C", "R,N,V,T,F,S,C", "R,N,T,F,S,C", "F,R,N,V,T,S,C")
 
     fun byCode(c: String): Row? = Row.entries.firstOrNull { it.code == c }
 

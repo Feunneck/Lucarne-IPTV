@@ -14,10 +14,9 @@ class HomeRowsTest {
 
     @Test fun deplacerMasquer() {
         val l = HomeRows.parse(HomeRows.DEFAULT)
-        assertEquals("R,C,P,N,V,L,T,F,S,B,D,G", HomeRows.DEFAULT)   // l'ordre de l'iPhone
-        assertEquals("F,R,C,P,N,V,L,T,S,B,D,G", HomeRows.encode(HomeRows.first(l, Row.FILMS)))
-        assertEquals("R,C,P,N,V,L,F,T,S,B,D,G", HomeRows.encode(HomeRows.move(l, Row.FILMS, -1)))
-        assertEquals("R,P,C,N,V,L,T,F,S,B,D,G", HomeRows.encode(HomeRows.move(l, Row.CHANNELS, 1)))
-        assertEquals("R,C,P,-N,V,L,T,F,S,B,D,G", HomeRows.encode(HomeRows.toggle(l, Row.NEW_EPISODES)))
+        assertEquals("R,N,V,L,T,F,S,C,P,B,D,G", HomeRows.DEFAULT)   // chaînes favorites et sport après les films et séries
+        assertEquals("F,R,N,V,L,T,S,C,P,B,D,G", HomeRows.encode(HomeRows.first(l, Row.FILMS)))
+        assertEquals("R,N,V,L,F,T,S,C,P,B,D,G", HomeRows.encode(HomeRows.move(l, Row.FILMS, -1)))
+        assertEquals("R,-N,V,L,T,F,S,C,P,B,D,G", HomeRows.encode(HomeRows.toggle(l, Row.NEW_EPISODES)))
     }
 }

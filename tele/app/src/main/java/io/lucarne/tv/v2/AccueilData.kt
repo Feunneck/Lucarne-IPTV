@@ -24,10 +24,16 @@ object AccueilData {
         trending: List<Pair<String, Int>> = emptyList(),             // ("vod" | "series", id du groupe)
         order: String? = null,
         recordings: List<io.lucarne.tv.data.Recording> = emptyList(),
-        recentLive: List<Int> = emptyList(), favVod: Set<Int> = emptySet(), favSeries: Set<Int> = emptySet(),
+        favVod: Set<Int> = emptySet(), favSeries: Set<Int> = emptySet(),
         sport: List<Item> = emptyList(), hidden: Set<String> = emptySet(),
     ): List<Rail> {
         val byCode = HashMap<String, Rail>()
+        // « À la une » : quatre films et trois séries parmi les nouveautés, en alternance, comme sur l'iPhone
+        val uneF = catalog.homeRecentVod.take(12).filter { it.icon != null }.take(4); val uneS = catalog.homeRecentSeries.take(12).filter { it.cover != null }.take(3)
+        val une = (0..3).flatMap { i -> listOfNotNull(
+            uneF.getOrNull(i)?.let { g -> val r = cont.firstOrNull { e -> !e.next && g.variants.any { e.key == "vod:${it.id}" } }   // la version commencée, pas une autre
+                Item(r?.key ?: "vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), "Film", g.icon, badge = g.rating?.let(::usefulRating), progress = r?.progress) },
+            uneS.getOrNull(i)?.let { g -> Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), "Série", g.cover, badge = g.rating?.let(::usefulRating)) }) }
         fun film(g: io.lucarne.tv.data.VodGroup) = Item("vod:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.icon, badge = g.rating?.let(::usefulRating))
         fun serie(g: io.lucarne.tv.data.SeriesGroup) = Item("series:${g.primary.id}", io.lucarne.tv.ui.stripYear(g.title), null, g.cover, badge = g.rating?.let(::usefulRating))
         val resume = cont.mapNotNull { e ->
@@ -35,10 +41,10 @@ object AccueilData {
             val sub = if (e.next) e.subtitle.ifBlank { null } else remainingLabel(e.positionMs, e.durationMs) ?: e.subtitle.ifBlank { null }
             when (p.getOrNull(0)) {
                 "vod" -> p.getOrNull(1)?.toIntOrNull()?.let { id ->
-                    Item("vod:$id", io.lucarne.tv.ui.stripYear(catalog.vodGroupById[id]?.title ?: e.title), sub, e.image, if (e.next) null else e.progress, if (e.next) "Suivant" else null)
+                    Item("vod:$id", io.lucarne.tv.ui.stripYear(catalog.vodGroupById[id]?.title ?: e.title), sub, e.image, if (e.next) null else e.progress, if (e.next) "Suivant" else null, caption = sub)
                 }
                 "ep" -> p.getOrNull(1)?.toIntOrNull()?.let { sid ->
-                    Item("ep:$sid:${p.getOrNull(2)}", io.lucarne.tv.ui.stripYear(catalog.seriesGroupById[sid]?.title ?: e.title), sub, e.image, if (e.next) null else e.progress, if (e.next) "Suivant" else null)
+                    Item("ep:$sid:${p.getOrNull(2)}", io.lucarne.tv.ui.stripYear(catalog.seriesGroupById[sid]?.title ?: e.title), sub, e.image, if (e.next) null else e.progress, if (e.next) "Suivant" else null, caption = sub)
                 }
                 else -> null
             }
@@ -55,11 +61,9 @@ object AccueilData {
         if (films.isNotEmpty()) byCode["F"] = Rail("films", "Nouveaux films", Shape.POSTER, films)
         val series = catalog.homeRecentSeries.take(30).map(::serie)
         if (series.isNotEmpty()) byCode["S"] = Rail("series", "Nouvelles séries", Shape.POSTER, series)
-        // tes chaînes : favoris puis récentes ; sans aucune des deux, la première catégorie du fournisseur
-        val known = (catalog.favLive(favLive) + recentLive.mapNotNull { catalog.liveGroupById[it] }).distinctBy { it.key }
-        val chans = known.ifEmpty { catalog.liveColumn.firstOrNull { "live:${it.id}" !in hidden }?.let { catalog.liveGroupsByCat[it.id] }.orEmpty() }.take(16)
-            .map { g -> val c = g.variants.firstOrNull { it.id in favLive } ?: g.primary; Item("live:${c.id}", g.title, "En direct", g.icon) }
-        if (chans.isNotEmpty()) byCode["C"] = Rail("channels", if (known.isEmpty()) "En direct" else "Tes chaînes en direct", Shape.WIDE, chans, play = true)
+        // tes chaînes favorites, et rien d'autre : sans favorite, pas de rangée (le reste est dans le Direct)
+        val chans = catalog.favLive(favLive).take(16).map { g -> val c = g.variants.firstOrNull { it.id in favLive } ?: g.primary; Item("live:${c.id}", g.title, "En direct", g.icon) }
+        if (chans.isNotEmpty()) byCode["C"] = Rail("channels", "Tes chaînes favorites", Shape.WIDE, chans, play = true)
         if (sport.isNotEmpty()) byCode["P"] = Rail("sport", "Sport du jour", Shape.MATCH, sport)
         val mine = catalog.favVod(favVod).map(::film) + catalog.favSeries(favSeries).map(::serie)
         if (mine.isNotEmpty()) byCode["L"] = Rail("list", "Ma liste", Shape.POSTER, mine.take(20))
@@ -75,6 +79,7 @@ object AccueilData {
         // les enregistrements : juste après « Reprendre », seulement s'il y en a
         if (recordings.isNotEmpty()) out.add(if (out.firstOrNull()?.id == "resume") 1 else 0, Rail("rec", "Enregistrements", Shape.WIDE, recordings.map { r ->
             Item("rec:${r.id}", r.title, r.channel + " · " + io.lucarne.tv.ui.dateFr(r.start / 1000), r.icon, if (r.position > 15_000 && r.durationMs > 0) r.position.toFloat() / r.durationMs else null) }, play = true))
+        if (une.isNotEmpty()) out.add(0, Rail("une", "À la une", Shape.UNE, une))
         return out
     }
 }

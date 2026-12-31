@@ -54,7 +54,6 @@ fun AccueilV2Screen(
     val favVodS = repo.prefs.favVod.collectAsState(initial = emptySet())
     val favSeriesS = repo.prefs.favSeries.collectAsState(initial = emptySet())
     val favLiveS = repo.prefs.favLive.collectAsState(initial = emptySet())
-    val recentLive by repo.prefs.recentLive.collectAsState(initial = emptyList())
     val hiddenCats by repo.prefs.hiddenCats.collectAsState(initial = emptySet())
     val menuHost = LocalActionMenu.current
 
@@ -123,9 +122,9 @@ fun AccueilV2Screen(
             kotlinx.coroutines.delay(60_000)
         }
     }
-    val baseRails by produceState(emptyList<Rail>(), listOf(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, recentLive, favVodS.value, favSeriesS.value, sport, hiddenCats)) {
+    val baseRails by produceState(emptyList<Rail>(), listOf(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, favVodS.value, favSeriesS.value, sport, hiddenCats)) {
         val vods = favVodS.value; val sers = favSeriesS.value
-        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, recentLive, vods, sers, sport, hiddenCats) }
+        value = io.lucarne.tv.ui.bg { AccueilData.rails(catalog, cont, favLive, upcoming, fresh, trending, rowsOrder, recs, vods, sers, sport, hiddenCats) }
     }
     val resumeBg = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(baseRails) {
@@ -196,7 +195,11 @@ fun AccueilV2Screen(
             play = { item -> val (k, id, ep) = parse(item)
                 when (k) { "m" -> onSport(); "rec" -> onPlayRec(item.id.removePrefix("rec:")); "all" -> onSeeAll(item.id.removePrefix("all:")); "plat" -> onOpenPlatform(item.id.removePrefix("plat:")); "vod" -> onPlayVod(id); "ep" -> if (ep != null) onPlayEp(id, ep) else onOpenSeries(id); "series" -> onOpenSeries(id); "live" -> onPlayLive(id, CAT_FAV) } },
             fav = { item -> val (k, id, _) = parse(item)
-                scope.launch { when (k) { "vod" -> repo.prefs.toggleFavVod(id); "series", "ep" -> repo.prefs.toggleFavSeries(id); "live" -> repo.prefs.toggleFavLive(id) } } },
+                scope.launch { when (k) {
+                    // toutes les versions du titre : retirer retire vraiment, quelle que soit celle mise en favori
+                    "vod" -> { val g = catalog.vodGroupById[id]; val on = g?.variants?.filter { it.id in favVodS.value }.orEmpty(); if (on.isEmpty()) repo.prefs.toggleFavVod(g?.primary?.id ?: id) else on.forEach { repo.prefs.toggleFavVod(it.id) } }
+                    "series", "ep" -> { val g = catalog.seriesGroupById[id]; val on = g?.variants?.filter { it.id in favSeriesS.value }.orEmpty(); if (on.isEmpty()) repo.prefs.toggleFavSeries(g?.primary?.id ?: id) else on.forEach { repo.prefs.toggleFavSeries(it.id) } }
+                    "live" -> repo.prefs.toggleFavLive(id) } } },
             enrich = { item ->
                 val (k, id, _) = parse(item)
                 if (k == "live") {
@@ -207,10 +210,10 @@ fun AccueilV2Screen(
                 val d = kind?.let { try { HeroCache.load(repo, catalog, it, id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                     android.util.Log.w("Lucarne", "vedette : ${e.javaClass.simpleName}"); null } }
                 if (d == null) item else item.copy(overview = d.plot ?: item.overview, backdrop = d.backdrop ?: item.backdrop, logo = d.logo,
-                    sub = d.meta.joinToString(" · ").ifBlank { item.sub })
+                    sub = (listOfNotNull(item.sub?.takeIf { it == "Film" || it == "Série" }) + d.meta).joinToString(" · ").ifBlank { item.sub })
             },
             leave = { AccueilV2Return.key = it },
-            isFav = { item -> val (k, id, _) = parse(item); when (k) { "vod" -> id in favVodS.value; "series", "ep" -> id in favSeriesS.value; "live" -> id in favLiveS.value; else -> false } },
+            isFav = { item -> val (k, id, _) = parse(item); when (k) { "vod" -> catalog.vodGroupById[id]?.variants?.any { it.id in favVodS.value } ?: (id in favVodS.value); "series", "ep" -> catalog.seriesGroupById[id]?.variants?.any { it.id in favSeriesS.value } ?: (id in favSeriesS.value); "live" -> id in favLiveS.value; else -> false } },
             menu = { item, rail, back ->
                 val (k, id, ep) = parse(item)
                 val play = { if (k == "vod") onPlayVod(id) else if (k == "ep" && ep != null) onPlayEp(id, ep) else if (k == "live") onPlayLive(id, CAT_FAV) else Unit }

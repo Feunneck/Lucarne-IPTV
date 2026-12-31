@@ -1,5 +1,13 @@
 # Nouveautés
 
+## Télé 2.6 (31 décembre 2026)
+
+* Accueil comme sur l'iPhone : grande « À la une » avec ses boutons et ses points, « Reprendre » juste dessous, puis films et séries
+* Le sport passe plus bas ; plus de chaînes récentes sur l'accueil
+* Tes chaînes favorites ont leur rangée, qui n'apparaît que si tu en as
+* Une image de film ne reste plus derrière une chaîne
+* Logo et heure en haut du menu
+
 ## Télé 2.5 (31 décembre 2026)
 
 Pour les petits boîtiers (2 Go), plus de rapidité partout :

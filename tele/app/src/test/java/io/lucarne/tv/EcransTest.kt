@@ -118,10 +118,12 @@ class EcransTest {
         }
     }
     private val registre = object : androidx.activity.result.ActivityResultRegistryOwner { override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() { override fun <I, O> onLaunch(c: Int, k: androidx.activity.result.contract.ActivityResultContract<I, O>, i: I, o: androidx.core.app.ActivityOptionsCompat?) {} } }
+    /** Le contexte de Paparazzi n'a pas de dossier de fichiers : l'accueil complet en a besoin. */
+    private val contexte by lazy { object : android.content.ContextWrapper(paparazzi.context) { val d = java.nio.file.Files.createTempDirectory("ecrans").toFile(); override fun getFilesDir() = d; override fun getApplicationContext() = this } }
     private fun shot(nom: String, focus: String?, content: @androidx.compose.runtime.Composable () -> Unit) {
         UiMode.preview = true; UiMode.focus = focus; DataMode.offline = true; Ambient.color = null; UiMode.scrollY = 0
         val v = androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
-            setContent { LucarneTheme { CompositionLocalProvider(LocalImages provides ::image, androidx.activity.compose.LocalActivityResultRegistryOwner provides registre) { Box(Modifier.fillMaxSize().background(LucarneColors.Bg)) { content() } } } }
+            setContent { LucarneTheme { CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides contexte, LocalImages provides ::image, androidx.activity.compose.LocalActivityResultRegistryOwner provides registre) { Box(Modifier.fillMaxSize().background(LucarneColors.Bg)) { content() } } } }
         }
         paparazzi.gif(v, name = nom, start = 0L, end = 1500L, fps = 4)
     }
@@ -131,9 +133,11 @@ class EcransTest {
     @Test fun accueil() {
         val r = repo(); val cont = runBlocking { r.prefs.continueWatching.first() }; val fav = runBlocking { r.prefs.favLive.first() }
         val rails = io.lucarne.tv.v2.AccueilData.rails(catalog, cont, fav, emptyList(), emptyList(), catalog.vodGroups.takeLast(8).map { "vod" to it.primary.id }, HomeRows.DEFAULT)
-        val air = rails.map { r -> if (r.id != "channels") r else r.copy(items = r.items.mapIndexed { k, x -> x.copy(caption = listOf("Horizons lointains", "Le journal", "Nuit polaire")[k % 3], progress = 0.2f + k * 0.25f) }) }
-        shot("accueilSuite", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(air.drop(1), io.lucarne.tv.v2.AccueilActions(), Modifier) } }
+        val avec = io.lucarne.tv.v2.AccueilData.rails(catalog, cont, fav, order = "C,R")
+        val air = avec.map { r -> if (r.id != "channels") r else r.copy(items = r.items.mapIndexed { k, x -> x.copy(caption = listOf("Horizons lointains", "Le journal", "Nuit polaire")[k % 3], progress = 0.2f + k * 0.25f) }) }
+        shot("accueilSuite", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(air.dropWhile { it.id != "channels" }, io.lucarne.tv.v2.AccueilActions(), Modifier) } }
         shot("accueil", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(rails, io.lucarne.tv.v2.AccueilActions(), Modifier) } }
+        shot("accueilReprendre", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(rails.drop(1), io.lucarne.tv.v2.AccueilActions(), Modifier) } }
     }
     /** La démo ne touche ni aux favoris ni aux reprises de l'utilisateur. */
     @Test fun demoSansTrace() = runBlocking {
@@ -182,6 +186,13 @@ class EcransTest {
     @Test fun guideCategories() = home("guideCategories", TAB_LIVE, "cat:3")
     @Test fun films() = home("films", TAB_VOD, null)
     private fun vue(nom: String, tab: Int, focus: String?, regler: suspend (Prefs) -> Unit) { val r = repo(); runBlocking { regler(r.prefs) }; shot(nom, focus) { HomeScreen(r, {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, initialTab = tab) } }
+    /** Sans chaîne favorite, ni rangée ni titre vide ; aucune rangée vide en général. */
+    @Test fun accueilSansFavorite() {
+        val sans = io.lucarne.tv.v2.AccueilData.rails(catalog, emptyList(), emptySet(), order = HomeRows.DEFAULT)
+        org.junit.Assert.assertTrue(sans.none { it.id == "channels" }); org.junit.Assert.assertTrue(sans.all { it.items.isNotEmpty() }); org.junit.Assert.assertEquals("une", sans.first().id)
+        org.junit.Assert.assertTrue(io.lucarne.tv.v2.AccueilData.rails(catalog, emptyList(), setOf(catalog.live.first().id)).any { it.id == "channels" })
+    }
+    @Test fun accueilEntier() = home("accueilEntier", 0, null)
     @Test fun filmsGrille() = vue("filmsGrille", TAB_VOD, "grid:2") { it.setCatalogView(1) }
     @Test fun directUne() = vue("directUne", TAB_LIVE, null) { it.setLiveView(0) }
     @Test fun directListe() = vue("directListe", TAB_LIVE, null) { it.setLiveView(1) }
