@@ -44,7 +44,8 @@ struct DirectView: View {
                         // Au lancement, seules les favorites et les récentes sont déjà complètes.
                         let attend = magasin.partiel && choix != "favoris" && choix != "recents"
                         if attend { ProgressView().controlSize(.large).padding(60) } else if postes.isEmpty { vide(choix) }
-                        ForEach(attend ? [] : postes) { p in LignePoste(poste: p, moment: moment) { fiche = p } }.padding(.horizontal, 14)
+                        // Une colonne sur l'iPhone, deux ou trois sur l'iPad : la largeur décide.
+                        LazyVGrid(columns: .cartes, spacing: 10) { ForEach(attend ? [] : postes) { p in LignePoste(poste: p, moment: moment) { fiche = p } } }.padding(.horizontal, 14)
                     } header: { filtres(v, choix) }
                     .id("haut")
                 }.padding(.bottom, 24)

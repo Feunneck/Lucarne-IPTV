@@ -116,6 +116,7 @@ struct MenuTri: View {
 struct RechercheView: View {
     @Environment(Lecteur.self) private var lecteur
     @Environment(Magasin.self) private var magasin
+    @Environment(\.horizontalSizeClass) private var place
     @State private var texte = ""
     @State private var trouve = Vitrine.Trouvailles()
     @State private var genre = Genre.tout
@@ -139,7 +140,7 @@ struct RechercheView: View {
                         // Paresseux : une ligne interroge le guide dès qu'elle existe.
                         LazyVStack(alignment: .leading, spacing: 10) {
                             Text("Chaînes").titreSection().padding(.horizontal, 4)
-                            ForEach(trouve.postes.prefix(genre == .chaines ? 300 : 6)) { p in LignePoste(poste: p) { fiche = p } }
+                            LazyVGrid(columns: .cartes, spacing: 10) { ForEach(trouve.postes.prefix(genre == .chaines ? 300 : 6)) { p in LignePoste(poste: p) { fiche = p } } }
                             suite(.chaines, 6, trouve.nbPostes, "chaînes")
                         }.padding(.horizontal, 14)
                     }
@@ -154,7 +155,7 @@ struct RechercheView: View {
                     if !emissions.isEmpty, genre == .tout || genre == .chaines {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("À la télé").titreSection().padding(.horizontal, 4)
-                            ForEach(emissions.prefix(20)) { LigneEmission(emission: $0) { fiche = $0 } }
+                            LazyVGrid(columns: .cartes, spacing: 10) { ForEach(emissions.prefix(20)) { LigneEmission(emission: $0) { fiche = $0 } } }
                         }.padding(.horizontal, 14)
                     }
                 }
@@ -191,8 +192,8 @@ struct RechercheView: View {
     @ViewBuilder private func bloc(_ g: Genre, _ l: [Oeuvre], _ total: Int, _ nom: String) -> some View {
         if !l.isEmpty, genre == .tout || genre == g {
             HStack { Text(g.rawValue).titreSection(); Spacer(); Text(total.formatted(.number.locale(Locale(identifier: "fr_FR")))).font(.subheadline.monospacedDigit()).foregroundStyle(.craie.opacity(0.5)) }.padding(.horizontal, 18).padding(.bottom, -14)
-            GrilleOeuvres(oeuvres: genre == .tout ? Array(l.prefix(9)) : l, rayon: "recherche", legende: true).padding(.horizontal, 14)
-            suite(g, 9, total, nom).padding(.vertical, -12)
+            GrilleOeuvres(oeuvres: genre == .tout ? Array(l.prefix(place == .regular ? 12 : 9)) : l, rayon: "recherche", legende: true).padding(.horizontal, 14)
+            suite(g, place == .regular ? 12 : 9, total, nom).padding(.vertical, -12)
         }
     }
     @ViewBuilder private func suite(_ g: Genre, _ montres: Int, _ total: Int, _ nom: String) -> some View {

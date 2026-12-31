@@ -17,8 +17,8 @@ struct SportView: View {
                     Pastille(texte: "Tous", active: filtre == "tous") { filtre = "tous" }.id("tous")
                     ForEach(Discipline.allCases, id: \.self) { d in Pastille(texte: d.nom, icone: d.icone, active: filtre == d.rawValue) { filtre = d.rawValue }.id(d.rawValue) }
                 }
-                if !direct.isEmpty { Section { ForEach(direct) { carte($0) } } header: { titre("En direct", point: true) } }
-                ForEach(jours, id: \.key) { j, m in Section { ForEach(m) { carte($0) } } header: { titre(nom(j)) } }
+                if !direct.isEmpty { Section { LazyVGrid(columns: .cartes, spacing: 10) { ForEach(direct) { carte($0) } }.padding(.horizontal, 14) } header: { titre("En direct", point: true) } }
+                ForEach(jours, id: \.key) { j, m in Section { LazyVGrid(columns: .cartes, spacing: 10) { ForEach(m) { carte($0) } }.padding(.horizontal, 14) } header: { titre(nom(j)) } }
                 if l.isEmpty {
                     if sport.charge || !sport.muet && sport.matchs.isEmpty { ProgressView("Chargement du calendrier…").frame(maxWidth: .infinity).padding(60) }
                     else { Vide(icone: "sportscourt", titre: sport.muet ? "Calendrier injoignable" : "Pas de match prévu", texte: sport.muet ? "Vérifie ta connexion, puis tire vers le bas." : "Rien d'annoncé dans les prochains jours.") }
@@ -32,7 +32,7 @@ struct SportView: View {
         }
         .sheet(item: $ouvert) { MatchView(match: $0) }
     }
-    private func carte(_ m: Match) -> some View { Button { ouvert = m } label: { CarteMatch(match: m) }.buttonStyle(Enfonce()).padding(.horizontal, 14).accessibilityIdentifier("match-\(m.id)") }
+    private func carte(_ m: Match) -> some View { Button { ouvert = m } label: { CarteMatch(match: m) }.buttonStyle(Enfonce()).accessibilityIdentifier("match-\(m.id)") }
     private func titre(_ t: String, point: Bool = false) -> some View {
         HStack(spacing: 8) { if point { Circle().fill(Color.tomate).frame(width: 8, height: 8) }; Text(t).titreSection(); Spacer() }.padding(.horizontal, 18).padding(.vertical, 7).background { Color.nuit }
     }

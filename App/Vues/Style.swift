@@ -19,6 +19,11 @@ extension View {
     func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)).foregroundStyle(Color.craie) }
 }
 
+extension [GridItem] {
+    /// Des cartes d'au moins 340 points : une par ligne sur l'iPhone, deux ou trois sur l'iPad.
+    static var cartes: [GridItem] { [GridItem(.adaptive(minimum: 340), spacing: 10, alignment: .top)] }
+}
+
 private struct BarrePleine: ViewModifier {
     let titre: String
     @State private var defile = false

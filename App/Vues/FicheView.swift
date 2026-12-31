@@ -8,6 +8,8 @@ struct FicheView: View {
     @Environment(Diffusion.self) private var diffusion
     @Environment(Telechargements.self) private var telechargements
     @Environment(\.openURL) private var ouvrir
+    @Environment(\.horizontalSizeClass) private var place
+    private var large: Bool { place == .regular }
     @State private var details: Details?
     @State private var erreur = false
     @State private var saison: Int?
@@ -34,10 +36,10 @@ struct FicheView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 entete
-                actions.padding(.horizontal, 18)
+                actions.frame(maxWidth: large ? 560 : .infinity).padding(.horizontal, 18)
                 if case .serie(let s) = oeuvre { rappel(s) }
                 if !resume.isEmpty {
-                    Text(resume).font(.body).foregroundStyle(.craie.opacity(0.88)).lineLimit(toutLire ? nil : 4).lineSpacing(2).padding(.horizontal, 18)
+                    Text(resume).font(.body).foregroundStyle(.craie.opacity(0.88)).lineLimit(toutLire ? nil : 4).lineSpacing(2).frame(maxWidth: large ? 760 : .infinity, alignment: .leading).padding(.horizontal, 18)
                         .onTapGesture { withAnimation(.snappy) { toutLire.toggle() } }
                     if resume.count > 190 { Button(toutLire ? "Réduire" : "Lire la suite") { withAnimation(.snappy) { toutLire.toggle() } }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.65)).frame(minHeight: 32).padding(.horizontal, 18).padding(.top, -14) }
                 }
@@ -53,7 +55,7 @@ struct FicheView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Une fois le titre passé, la barre devient pleine : rien ne se lit plus derrière l'heure.
         .toolbarBackground(Color.nuit, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 330 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (large ? 460 : 330) } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
         .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.titre(18)).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
         .task { await charger() }
@@ -100,13 +102,16 @@ struct FicheView: View {
 
     private var entete: some View {
         let fond = tmdb?.fond ?? d.fond ?? { if case .serie(let s) = oeuvre { s.fond } else { nil } }()
-        return Affiche(image: fond ?? oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: 620, titreVisible: false, couleur: $teinte)
-            .frame(height: 430).frame(maxWidth: .infinity)
+        return Affiche(image: fond ?? oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: large ? 1100 : 620, titreVisible: false, couleur: $teinte)
+            .frame(height: large ? 560 : 430).frame(maxWidth: .infinity)
             .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
             .overlay(alignment: .bottomLeading) {
+                HStack(alignment: .bottom, spacing: 24) {
+                // Le fond large de l'iPad laisse la place de montrer aussi l'affiche.
+                if large, fond != nil || oeuvre.affiche != nil { Affiche(image: oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: 300, ratio: 2 / 3).aspectRatio(2 / 3, contentMode: .fit).frame(width: 190).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)).contour(16).shadow(color: .black.opacity(0.45), radius: 18, y: 8).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 8) {
                     if let l = tmdb?.logo { LogoTitre(image: l, titre: oeuvre.titre) }
-                    else { Text(oeuvre.titre).font(.titre(34)).lineLimit(3).minimumScaleFactor(0.7).accessibilityIdentifier("titre-fiche").shadow(color: .black.opacity(0.4), radius: 8) }
+                    else { Text(oeuvre.titre).font(.titre(large ? 46 : 34)).lineLimit(3).minimumScaleFactor(0.7).accessibilityIdentifier("titre-fiche").shadow(color: .black.opacity(0.4), radius: 8) }
                     HStack(spacing: 9) {
                         if let n = tmdb?.note ?? d.note ?? oeuvre.note { HStack(spacing: 3) { Image(systemName: "star.fill").font(.caption).foregroundStyle(.paille); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) } }
                         if let a = d.annee ?? oeuvre.annee { Text(String(a)) }
@@ -118,6 +123,7 @@ struct FicheView: View {
                     }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.85))
                     if !genre.isEmpty { Text(genre).font(.subheadline).foregroundStyle(.craie.opacity(0.65)).lineLimit(1) }
                     if let prochain { Label(prochain, systemImage: "calendar").font(.subheadline.weight(.semibold)).foregroundStyle(.menthe) }
+                }
                 }.padding(.horizontal, 18)
             }
     }
@@ -229,7 +235,7 @@ struct FicheView: View {
                     RangeeFiltres(actif: n, marge: 18) { ForEach(saisons, id: \.self) { x in Pastille(texte: x == 0 ? "Bonus" : "Saison \(x)", active: x == n) { withAnimation(.snappy) { saison = x } }.id(x) } }
                 }
             }
-            LazyVStack(spacing: 16) { ForEach(d.episodes.filter { $0.saison == n }) { e in ligne(s, e) } }.padding(.horizontal, 18)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 26, alignment: .top)], spacing: 16) { ForEach(d.episodes.filter { $0.saison == n }) { e in ligne(s, e) } }.padding(.horizontal, 18)
         }
     }
     private func ligne(_ s: Serie, _ e: Episode) -> some View {

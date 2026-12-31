@@ -116,7 +116,10 @@ struct CarteOeuvre: View {
     /// Année et note sous l'affiche, pour départager des titres proches.
     var legende = false
     @Environment(Magasin.self) private var magasin
+    @Environment(\.horizontalSizeClass) private var place
     private var depuis: String { rayon + "/" + oeuvre.id }
+    /// Sur l'iPad, les mêmes rangées avec des affiches à la taille de l'écran.
+    private var l: CGFloat? { largeur.map { place == .regular ? ($0 * 1.32).rounded() : $0 } }
 
     var body: some View {
         if legende {
@@ -132,8 +135,8 @@ struct CarteOeuvre: View {
     }
     private var lien: some View {
         NavigationLink(value: Etape.fiche(oeuvre, depuis: depuis)) {
-            Affiche(image: oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: (largeur ?? 122) * 1.5, ratio: 2 / 3)
-                .aspectRatio(2 / 3, contentMode: .fit).frame(width: largeur)
+            Affiche(image: oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: (l ?? (place == .regular ? 160 : 122)) * 1.5, ratio: 2 / 3)
+                .aspectRatio(2 / 3, contentMode: .fit).frame(width: l)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous)).contour(13)
                 .overlay(alignment: .topTrailing) {
                     if case .film(let f) = oeuvre, f.versions.contains(where: { $0.poids == 4 }) {
@@ -235,8 +238,10 @@ struct GrilleOeuvres: View {
     let oeuvres: [Oeuvre]
     let rayon: String
     var legende = false
+    @Environment(\.horizontalSizeClass) private var place
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 106, maximum: 170), spacing: 9)], spacing: 9) {
+        let e: CGFloat = place == .regular ? 14 : 9
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: place == .regular ? 148 : 106, maximum: place == .regular ? 220 : 170), spacing: e)], spacing: e) {
             ForEach(oeuvres) { CarteOeuvre(oeuvre: $0, rayon: rayon, largeur: nil, legende: legende) }
         }
     }
