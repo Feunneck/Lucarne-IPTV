@@ -84,15 +84,15 @@ fun HomeScreen(
     LaunchedEffect(tab) { if (tab == 2) { repo.prefs.setLiveView(2); tab = TAB_LIVE }; if (tab == TAB_DISCOVER) tab = 0 }
     val alive = remember { mutableSetOf<Int>() }
     var hoverTab by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(hoverTab) { if (hoverTab >= 0 && hoverTab != tab) { kotlinx.coroutines.delay(if (io.lucarne.tv.BuildConfig.LIGHT) 450 else if (hoverTab in alive) 60 else 150); tab = hoverTab } }
+    LaunchedEffect(hoverTab) { if (hoverTab >= 0 && hoverTab != tab) { kotlinx.coroutines.delay(if (hoverTab in alive) 60 else if (Gpu.sobre) 380 else 150); tab = hoverTab } }
     var sportFirst by remember { mutableStateOf(false) }   // 1re ouverture du Sport en cours (le squelette tient jusqu'à la fin du fondu)
-    val switching = !io.lucarne.tv.BuildConfig.LIGHT && hoverTab >= 0 && hoverTab != tab
+    val switching = !Gpu.sobre && hoverTab >= 0 && hoverTab != tab
     // l'ancien écran s'estompe aussitôt (à moitié si le suivant est déjà composé, tout à fait sinon) : plus de coupure brute
     val contentAlpha by androidx.compose.animation.core.animateFloatAsState(if (!switching) 1f else if (hoverTab in alive) 0.55f else 0f,
         androidx.compose.animation.core.tween(if (switching) (if (hoverTab in alive) 70 else 110) else 260), label = "onglet")
     // onglet déjà en mémoire : il ne claque plus d'un coup, il apparaît en 200 ms
     val swapAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(tab) { swapAlpha.snapTo(0.5f); swapAlpha.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+    LaunchedEffect(tab) { if (Gpu.sobre) return@LaunchedEffect; swapAlpha.snapTo(0.5f); swapAlpha.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
     val scope = rememberCoroutineScope()
     val tabFocus = remember { List(TABS.size) { FocusRequester() } }
     var searchAutoFocus by remember { mutableStateOf(false) }
@@ -111,13 +111,14 @@ fun HomeScreen(
     LaunchedEffect(focusTab) { if (focusTab >= 0) { kotlinx.coroutines.delay(60); runCatching { tabFocus[focusTab].requestFocus() }; focusTab = -1 } }
     LaunchedEffect(tab) { if (tab != TAB_SEARCH) searchAutoFocus = false }
 
-    LaunchedEffect(Unit) { repo.load() }
+    LaunchedEffect(Unit) { repo.load(); if (repo.catalog != null) androidx.compose.runtime.withFrameNanos { Mesures.pret() } }
 
     // ---------- Retour : contenu → capsule de navigation (page remontée) → Accueil → quitter (deux appuis) ----------
     // un BackNav par onglet : les onglets gardés en mémoire ne se disputent pas la cible de Bas depuis la capsule
     val backNavs = remember { HashMap<Int, BackNav>() }
-    var railFocused by remember { mutableStateOf(false) }
-    fun navOf(t: Int) = backNavs.getOrPut(t) { BackNav().also { it.inRail = railFocused } }
+    // lu seulement par le voile du menu : ouvrir le menu ne recompose pas l'écran
+    val railOpen = remember { mutableStateOf(false) }
+    fun navOf(t: Int) = backNavs.getOrPut(t) { BackNav().also { it.inRail = railOpen.value } }
     val backNav = navOf(tab)
     var inContent by remember { mutableStateOf(false) }
     var exitArmed by remember { mutableStateOf(false) }
@@ -223,9 +224,9 @@ fun HomeScreen(
         if ((switching || sportFirst && !faded) && !UiMode.preview && hoverTab == TAB_SPORT)
             Box(Modifier.fillMaxSize().background(LucarneColors.Bg).padding(pad)) { TabSkeleton() }
         }
-        if (railFocused) Box(Modifier.fillMaxSize().background(LucarneColors.Bg.copy(alpha = 0.5f)))   // menu ouvert : le contenu s'efface derrière
+        Box(Modifier.fillMaxSize().drawBehind { if (railOpen.value) drawRect(LucarneColors.Bg.copy(alpha = 0.5f)) })   // menu ouvert : le contenu s'efface derrière
         LeftRail(tab, tabFocus, onHover = { hoverTab = it }, onPick = { hoverTab = it; tab = it },
-            rightTarget = { backNav.downFocus?.orNull() ?: backNav.category }, onNavFocus = { v -> railFocused = v; if (!v) hoverTab = tab; backNavs.values.forEach { it.inRail = v } })
+            rightTarget = { backNav.downFocus?.orNull() ?: backNav.category }, onNavFocus = { v -> railOpen.value = v; if (!v) hoverTab = tab; backNavs.values.forEach { it.inRail = v } })
         if (exitArmed) Text("Appuie encore sur Retour pour quitter", fontSize = LucarneType.Body, color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = SafeV)
                 .background(LucarneColors.Panel.copy(alpha = 0.92f), RoundedCornerShape(22.dp)).border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(22.dp))

@@ -345,6 +345,11 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
                 item { var on by remember { mutableStateOf(u.enabled) }
                     ListRow("Prévenir des nouvelles versions : ${if (on) "oui" else "non"}", secondary = "Une demande par jour à GitHub, sans rien envoyer sur toi") { on = !on; u.enabled = on } }
             }
+            item {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val m by androidx.compose.runtime.produceState(Mesures.resume()) { while (true) { kotlinx.coroutines.delay(2000); value = Mesures.resume() } }
+                ListRow("Fluidité : $m", secondary = "Mesurée sur ce boîtier, OK pour repartir de zéro  ·  Compilation : ${io.lucarne.tv.data.Compilation.etat(ctx)}") { Mesures.remettre() }
+            }
             item { Info("Catalogue", repo.catalogUpdatedAt.takeIf { it > 0 }?.let { "mis à jour le ${dateFr(it / 1000)} à ${hhmm(it / 1000)}" } ?: "—") }
             item { Info("Contenu", "${fmtCount(catalog.liveGroups.size)} chaînes · ${fmtCount(catalog.vodGroups.size)} films · ${fmtCount(catalog.seriesGroups.size)} séries") }
             // mention demandée par TMDB à toute appli qui utilise ses données

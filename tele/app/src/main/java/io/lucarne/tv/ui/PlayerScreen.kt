@@ -437,7 +437,8 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                     tsActive = false
                     play(if (useTs) client.liveUrlTs(liveId) else client.liveUrl(liveId))
                 }
-                repo.prefs.setLastLive(liveId, catalog.liveGroupById[liveId]?.title ?: channel.name, catalog.liveGroupById[liveId]?.icon ?: channel.icon)
+                // une fois la chaîne installée : en zappant vite, le fichier des réglages n'est plus réécrit à chaque chaîne
+                launch { delay(2_500); repo.prefs.setLastLive(liveId, catalog.liveGroupById[liveId]?.title ?: channel.name, catalog.liveGroupById[liveId]?.icon ?: channel.icon) }
                 overlayTick++
                 epg = repo.epg(catalog.liveGroupById[liveId]?.epgVariant?.id ?: liveId)
             }
@@ -1208,7 +1209,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = SafeH, bottom = SafeV + 24.dp)
                     .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 10.dp))
         }
-        if (miniShown && !barShown && !isLive && duration > 0) {
+        if (miniShown && !barShown && !isLive && duration > 0) { Isole {
             val at = if (vodTarget >= 0) vodTarget else position
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = SafeH, end = SafeH, bottom = SafeV)) {
                 Row(Modifier.fillMaxWidth()) {
@@ -1221,7 +1222,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 Spacer(Modifier.height(6.dp))
                 ProgressBar((at.toFloat() / duration).coerceIn(0f, 1f), Modifier.fillMaxWidth(), Color.White, 4.dp)
             }
-        }
+        } }
 
         // pendant la couche d'attente, elle montre déjà le titre : pas de bandeau en double (au zapping, le bandeau reste immédiat)
         if (firstFrame && !(listVisible && isLive) && (overlayVisible || zapPeek != 0 || (!playing && !isLive && !buffering))) {
@@ -1285,7 +1286,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                     sel = vodSel, scrub = vodScrub, modifier = Modifier.align(Alignment.BottomCenter))
             }
             // pendant un chargement en lecture : « Lecture » (et non « Pause ») ; pendant un saut en préparation : le curseur visé
-            else if (!isLive) {
+            else if (!isLive) { Isole {
                 val on = playing || (buffering && player.playWhenReady)
                 val at = if (vodTarget >= 0) vodTarget else position
                 PlayerBar(
@@ -1298,7 +1299,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                         else -> CtlButton(a.label.replace("  ", " "))
                     } },
                     sel = vodSel, scrub = vodScrub, modifier = Modifier.align(Alignment.BottomCenter))
-            }
+            } }
         }
 
         // ----- Zapping « à la myCanal » : bandeau de chaînes en bas (Bas pour l'ouvrir) -----
@@ -1876,3 +1877,7 @@ internal fun PlayerOverlayDemo(repo: Repository, layer: String, frame: String?, 
 /** Heure de fin prévue dans [remainingMs] (« 07:25 »). */
 private fun endClock(remainingMs: Long): String =
     java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(System.currentTimeMillis() + remainingMs))
+
+/** Portée à part : ce qui suit la position (chaque seconde) se redessine seul, sans repasser tout l'écran du lecteur. */
+@Composable
+private fun Isole(content: @Composable () -> Unit) = content()

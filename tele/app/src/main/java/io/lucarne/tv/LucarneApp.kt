@@ -32,7 +32,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         io.lucarne.tv.data.CrashLog.install(this)   // plantages gardés sur l'appareil (5 derniers), sans adresse ni compte
         io.lucarne.tv.data.Boitier.init(this)
         prefs = Prefs(this)
-        io.lucarne.tv.ui.HeroCache.init(this)   // vedette de l'accueil gardée sur le disque : changement de film immédiat
+        Thread { io.lucarne.tv.ui.HeroCache.init(this) }.start()   // vedette de l'accueil gardée sur le disque : changement de film immédiat
         io.lucarne.tv.data.QualityOrder.apply(this)   // ordre des qualités selon l'écran, avant les regroupements
         repo = Repository(prefs, filesDir)
         // calendrier sportif : lu seulement par l'écran Sport ; la clé reste dans le fichier « sport » (SportKey)
@@ -48,6 +48,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         repo.xmltv = io.lucarne.tv.data.XmltvGuide(filesDir)
         repo.tmdb = io.lucarne.tv.data.TmdbClient(filesDir, { io.lucarne.tv.data.TmdbKey.get(this) }, prefs.lightDevice)
         scope.launch { runCatching { prefs.tidyReminders() } }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { io.lucarne.tv.data.Compilation.auCalme(this@LucarneApp) }
         // compte Xtream : mots de passe en clair des anciennes versions chiffrés (Secret) ; jamais de valeur dans le journal
         scope.launch { runCatching { prefs.separerComptes() }.onFailure { runCatching { android.util.Log.w("Lucarne", "données par profil : $it") } } }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { prefs.migrateSecrets() }.onSuccess { n -> if (n > 0) runCatching { android.util.Log.i("Lucarne", "compte : $n mot(s) de passe chiffré(s)") } } }
@@ -72,7 +73,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         .memoryCache { MemoryCache.Builder(this).maxSizeBytes(minOf(io.lucarne.tv.data.Boitier.profil.images.toLong() shl 20, Runtime.getRuntime().maxMemory() * 3 / 10).toInt()).build() }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(io.lucarne.tv.data.Boitier.profil.imagesDisque.toLong() shl 20).build() }
         .allowRgb565(prefs.lightDevice)
-        .crossfade(if (prefs.lightDevice) 0 else 150)
+        .crossfade(if (io.lucarne.tv.data.Boitier.profil.sobre) 0 else 150)
         .components { add(PosterSize) }
         .build()
 }

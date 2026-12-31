@@ -31,11 +31,11 @@ object HeroCache {
         runCatching {
             if (!f.exists()) return
             val o = JSONObject(f.readText())
-            o.optJSONObject("d")?.let { d -> d.keys().forEach { k -> val e = d.getJSONObject(k)
+            synchronized(data) { o.optJSONObject("d")?.let { d -> d.keys().forEach { k -> val e = d.getJSONObject(k)
                 data[k] = Data(e.optStr("p"), e.optJSONArray("m")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-                    e.optStr("b"), e.optStr("l")?.let(::logoW500), e.optStr("a")) } }
-            o.optJSONObject("v")?.let { v -> v.keys().forEach { k -> val e = v.getJSONArray(k)
-                looks[k] = BackLook(e.getDouble(0).toFloat(), Color(e.getInt(1)), e.getBoolean(2)) } }
+                    e.optStr("b"), e.optStr("l")?.let(::logoW500), e.optStr("a")) } } }
+            synchronized(looks) { o.optJSONObject("v")?.let { v -> v.keys().forEach { k -> val e = v.getJSONArray(k)
+                looks[k] = BackLook(e.getDouble(0).toFloat(), Color(e.getInt(1)), e.getBoolean(2)) } } }
         }
     }
 

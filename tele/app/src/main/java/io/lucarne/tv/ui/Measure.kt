@@ -39,7 +39,7 @@ fun isDarkLogo(img: ImageBitmap): Boolean {
 }
 
 /** Fondu des bords d'une rangée qui défile (pastilles, zapping) : rien de coupé net. [left] seulement si la rangée a défilé. */
-fun Modifier.edgeFade(left: Boolean, right: Boolean = true, width: Dp = 28.dp): Modifier = this
+fun Modifier.edgeFade(left: Boolean, right: Boolean = true, width: Dp = 28.dp): Modifier = if (Gpu.sobre) this else this   // un calque hors écran de moins sur un petit boîtier
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()

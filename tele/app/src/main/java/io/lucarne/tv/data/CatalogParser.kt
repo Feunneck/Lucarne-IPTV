@@ -58,18 +58,18 @@ object CatalogParser {
             while (r.hasNext()) { val k = r.nextName(); val v = if (r.peek() == JsonToken.STRING || r.peek() == JsonToken.NUMBER) r.nextString() else { r.skipValue(); null }
                 if (k == "auth") auth = v else if (k == "status") status = v }
         }
-        throw XtreamException(XtreamClient.refusal(auth?.toDoubleOrNull()?.toInt(), status) ?: "Réponse inattendue du serveur")
+        throw XtreamException(XtreamClient.refusal(auth?.nombre()?.toInt(), status) ?: "Réponse inattendue du serveur")
     }
 
     private fun Map<String, String?>.image(k: String) = s(k)?.takeIf { it.startsWith("http", true) || it.startsWith("demo:") }
     /** Une note est un nombre au-dessus de zéro ; « 7,5 » est accepté. */
-    private fun Map<String, String?>.note() = s("rating")?.replace(',', '.')?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 }
+    private fun Map<String, String?>.note() = s("rating")?.replace(',', '.')?.takeIf { (it.nombre() ?: 0.0) > 0 }
     private fun Map<String, String?>.year(vararg k: String) = k.firstNotNullOfOrNull { s(it)?.take(4)?.toIntOrNull()?.takeIf { y -> y in 1900..2100 } }
     private fun <T> List<T>.unique(id: (T) -> Int): List<T> { val seen = HashSet<Int>(size * 2); return filter { seen.add(id(it)) } }
 
     private fun Map<String, String?>.s(k: String) = this[k]?.trim()?.takeIf { it.isNotEmpty() }
-    private fun Map<String, String?>.i(k: String) = this[k]?.trim()?.toDoubleOrNull()?.toInt()
-    private fun Map<String, String?>.l(k: String) = this[k]?.trim()?.toDoubleOrNull()?.toLong()
+    private fun Map<String, String?>.i(k: String) = this[k]?.trim()?.nombre()?.toInt()
+    private fun Map<String, String?>.l(k: String) = this[k]?.trim()?.nombre()?.toLong()
     /** Identifiants de catégorie, extensions… répétés des milliers de fois : une seule copie en mémoire. */
     private fun Map<String, String?>.shared(k: String) = (this[k]?.trim() ?: "").intern()
 

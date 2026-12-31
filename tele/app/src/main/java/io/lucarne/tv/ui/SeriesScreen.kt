@@ -75,10 +75,14 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
             { g -> g.variants.any { it.id in begun } }, { catalog.seriesAzRank[it] ?: Int.MAX_VALUE })
     }
     val firstKey = remember { listOf<Any?>(catalog, cat, favs, sort, filter) }
-    var items by remember { mutableStateOf(compute()) }
+    // tri A à Z demandé avant que le classement soit prêt : il se calcule à côté, l'écran reste vivant
+    val later = remember { sort == "az" && !catalog.azReady && !UiMode.preview }
+    var waiting by remember { mutableStateOf(later) }
+    var items by remember { mutableStateOf(if (later) emptyList() else compute()) }
     LaunchedEffect(catalog, cat, favs, sort, filter) {
-        if (listOf<Any?>(catalog, cat, favs, sort, filter) == firstKey) return@LaunchedEffect
+        if (listOf<Any?>(catalog, cat, favs, sort, filter) == firstKey && !waiting) return@LaunchedEffect
         items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { compute() }
+        waiting = false
     }
     val favCount = remember(catalog, favs) { catalog.favSeries(favs).size }
     val title = when (cat) {
@@ -102,7 +106,7 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
         GridHeader(title, items.size, "séries", sort, onFeatured, filter, { filter = it; toTop++ }) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
-        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur une série pour l'ajouter aux favoris" else if (filter.isEmpty()) "Aucune série" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
+        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur une série pour l'ajouter aux favoris" else if (waiting) "Tri de A à Z…" else if (filter.isEmpty()) "Aucune série" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
         else PosterGrid(items, gridState, key = { it.key }) { index, g ->
             val me = remember { FocusRequester() }
             LaunchedEffect(g.key) { if (reopen == g.key.toString()) { pause(50); runCatching { me.requestFocus() }; reopen = null } }

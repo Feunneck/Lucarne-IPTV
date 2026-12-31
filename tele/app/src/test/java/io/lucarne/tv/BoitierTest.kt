@@ -13,7 +13,7 @@ class BoitierTest {
         assertTrue(s.halo); assertFalse(g.halo)
     }
     @Test fun `un Google TV de 2 Go est menage et une SHIELD Pro ne l'est pas`() {
-        assertEquals(2, Boitier.choisir("googletv", 1900, 512).onglets)
+        val p = Boitier.choisir("googletv", 1900, 512); assertEquals(3, p.onglets); assertTrue(p.sobre); assertFalse(Boitier.choisir("googletv", 3700, 512).sobre); assertTrue(Boitier.choisir("googletv", 1900, 128).sobre)
         assertEquals(4, Boitier.choisir("shield", 2900, 512).onglets)
     }
     @Test fun `la reserve de video reste sous le quart du tas`() {

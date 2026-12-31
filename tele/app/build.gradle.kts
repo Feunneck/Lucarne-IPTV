@@ -16,8 +16,8 @@ android {
         applicationId = "io.lucarne.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.4"
+        versionCode = 6
+        versionName = "2.5"
         // Clés facultatives : ~/.gradle/gradle.properties ou -P. Sans elles, l'appli marche ; chacun saisit la sienne dans les Réglages.
         fun key(name: String) = "\"" + (project.findProperty(name) as String? ?: "").trim() + "\""
         buildConfigField("String", "TMDB_API_KEY", key("tmdbKey"))

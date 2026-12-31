@@ -1,5 +1,6 @@
 package io.lucarne.tv.ui
 
+import io.lucarne.tv.data.nombre
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -13,7 +14,7 @@ private val RX_YEAR = Regex("""\((19|20)\d{2}\)""")
 fun yearOf(name: String): String? = if ('(' !in name) null else RX_YEAR.find(name)?.value?.trim('(', ')')
 
 /** Note mise en avant seulement si elle sert le titre : à partir de 5,0 sur 10 (un « ★ 4,0 » en vedette le dessert). */
-fun usefulRating(r: String): String? = r.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 5.0 }?.let { ratingChip(r) }
+fun usefulRating(r: String): String? = r.replace(',', '.').nombre()?.takeIf { it >= 5.0 }?.let { ratingChip(r) }
 
 /** Formate un nombre (« 12 573 »). */
 fun fmtCount(n: Int): String = if (n >= 1000) "%,d".format(n).replace(',', ' ') else n.toString()
@@ -53,6 +54,7 @@ fun Modifier.menuKey(action: () -> Unit): Modifier = this.onPreviewKeyEvent { ev
 /** Premier genre TMDB d'un titre (lu dans le cache disque de TMDB, après un court délai). */
 @Composable
 fun rememberGenre(repo: Repository, catalog: Repository.Catalog, kind: String, id: Int): String? {
+    if (Gpu.sobre) return null   // une demande et une recomposition par carte : trop pour un petit boîtier, le genre reste dans la fiche
     var g by remember(kind, id) { mutableStateOf<String?>(null) }
     LoadEffect(kind, id) {
         pause(200)

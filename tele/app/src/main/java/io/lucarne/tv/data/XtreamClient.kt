@@ -358,8 +358,8 @@ class XtreamClient(private val account: Account) {
         }
         fun httpError(code: Int) = if (code == 401 || code == 403) "Identifiants refusés par le serveur" else "Erreur serveur HTTP $code"
         fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-        fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull()?.toInt() }
-        fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.trim()?.toDoubleOrNull()?.toLong() }
+        fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.nombre()?.toInt() }
+        fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.trim()?.nombre()?.toLong() }
     }
 }
 

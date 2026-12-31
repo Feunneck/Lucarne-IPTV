@@ -14,11 +14,29 @@ data class SearchResult(
 }
 
 object Search {
-    private val marks = Regex("\\p{M}+")
-    private val junk = Regex("[^\\p{L}\\p{N}]+")   // toutes les écritures : arabe, cyrillique…
-
-    fun norm(s: String): String =
-        junk.replace(marks.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), ""), " ").trim()
+    /** Minuscules, sans accents ni ponctuation, dans toutes les écritures. Passe sur tout le catalogue : une seule lecture, sans expression. */
+    fun norm(s: String): String = fold(s, keepPlus = false)
+    internal fun fold(s: String, keepPlus: Boolean): String {
+        var ascii = true
+        for (c in s) if (c.code >= 128) { ascii = false; break }
+        val t = if (ascii) s else Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+        val o = StringBuilder(t.length); var gap = false
+        var i = 0
+        while (i < t.length) {
+            val cp = t.codePointAt(i); val n = Character.charCount(cp); i += n
+            val keep = if (cp < 128) cp in 97..122 || cp in 48..57 || cp in 65..90 || keepPlus && cp == 43
+                else when (Character.getType(cp).toByte()) {
+                    Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK -> continue
+                    Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER, Character.OTHER_LETTER,
+                    Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true
+                    else -> false }
+            if (!keep) { gap = true; continue }
+            if (gap && o.isNotEmpty()) o.append(' ')
+            gap = false
+            if (ascii && cp in 65..90) o.append((cp + 32).toChar()) else o.appendCodePoint(cp)
+        }
+        return o.toString()
+    }
 
     /**
      * Chaque mot tapé doit être le DÉBUT d'un mot du titre (« eric » trouve « Éric » mais pas « America »).

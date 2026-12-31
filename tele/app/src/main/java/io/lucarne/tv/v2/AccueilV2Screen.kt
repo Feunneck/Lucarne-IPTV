@@ -130,13 +130,15 @@ fun AccueilV2Screen(
     val resumeBg = remember { mutableStateMapOf<String, String>() }
     LaunchedEffect(baseRails) {
         val resume = baseRails.firstOrNull { it.id == "resume" } ?: return@LaunchedEffect
+        val found = HashMap<String, String>()
         for (it in resume.items.take(10)) {
             if (it.id in resumeBg) continue
             val kind = when (it.id.substringBefore(":")) { "vod" -> "vod"; "ep" -> "series"; else -> null } ?: continue
             val id = it.id.split(":").getOrNull(1)?.toIntOrNull() ?: continue
             val d = try { HeroCache.load(repo, catalog, kind, id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-            d?.backdrop?.let { u -> resumeBg[it.id] = u }
+            d?.backdrop?.let { u -> found[it.id] = u }
         }
+        if (found.isNotEmpty()) resumeBg.putAll(found)   // d'un coup : une seule mise à jour des rangées
     }
     val bgSnap = resumeBg.toMap()
     val own = remember(baseRails, bgSnap) {
@@ -144,24 +146,26 @@ fun AccueilV2Screen(
         else baseRails.map { r -> if (r.id != "resume") r else r.copy(items = r.items.map { x -> bgSnap[x.id]?.let { u -> x.copy(image = u) } ?: x }) }
     }
     // ce qui passe en ce moment sur tes chaînes : titre et avancement sous le logo
-    val onAir = remember { mutableStateMapOf<String, Pair<String, Float>>() }
+    var onAir by remember { mutableStateOf<Map<String, Pair<String, Float>>>(emptyMap()) }
     val liveIds = remember(baseRails) { baseRails.firstOrNull { it.id == "channels" }?.items?.map { it.id }.orEmpty() }
     val shown = io.lucarne.tv.ui.LocalTabActive.current
     val emptyAt = remember { HashMap<String, Long>() }   // chaîne sans programme : redemandée au bout d'un quart d'heure
     LaunchedEffect(liveIds, shown) {
         if (!shown) return@LaunchedEffect
-        kotlinx.coroutines.delay(900)
+        kotlinx.coroutines.delay(if (io.lucarne.tv.ui.Gpu.sobre) 2500 else 900)
         while (true) {
+            val next = HashMap(onAir)
             for (k in liveIds) {
                 if (System.currentTimeMillis() - (emptyAt[k] ?: 0L) < 15 * 60_000L) continue
                 val g = k.substringAfter(':').toIntOrNull()?.let { catalog.liveGroupById[it] } ?: continue
                 val now = try { repo.epg(g.epgVariant.id).nowEntry() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
-                if (now == null) { onAir.remove(k); emptyAt[k] = System.currentTimeMillis() } else (now.title to (kotlin.math.round((now.progress() ?: 0f) * 50) / 50f)).let { if (onAir[k] != it) onAir[k] = it }
+                if (now == null) { next.remove(k); emptyAt[k] = System.currentTimeMillis() } else next[k] = now.title to (kotlin.math.round((now.progress() ?: 0f) * 50) / 50f)
             }
+            if (next != onAir) onAir = next   // les seize chaînes d'un coup
             kotlinx.coroutines.delay(60_000)
         }
     }
-    val airSnap = onAir.toMap()
+    val airSnap = onAir
     // à la suite des rangées de l'Accueil : plateformes, tendances du jour, humeurs, sagas, « Parce que tu as regardé » (ex-onglet Découvrir)
     val discover = rememberDiscoverRails(repo, catalog)
     // retour d'une carte d'une rangée « d:… » : on attend (0,7 s au plus) que cette rangée soit arrivée, sinon le focus partirait sur la 1re carte
@@ -169,9 +173,17 @@ fun AccueilV2Screen(
     var gate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); gate = true }
     val withAir = remember(own, airSnap) { if (airSnap.isEmpty()) own else own.map { r -> if (r.id != "channels") r else r.copy(items = r.items.map { x -> airSnap[x.id]?.let { (t, p) -> x.copy(caption = t, progress = p) } ?: x }) } }
-    val rails = remember(withAir, discover, gate) {
+    val railsNow = remember(withAir, discover, gate) {
         if (wantId != null && !gate && discover.none { it.id == wantId }) emptyList()
         else withAir + discover.filter { d -> own.none { it.title.equals(d.title, true) } }
+    }
+
+    // rangées recalculées mais identiques : on garde les mêmes objets, rien n'est recomposé à l'écran
+    val before = remember { arrayOfNulls<List<Rail>>(1) }
+    val rails = remember(railsNow) {
+        val old = before[0].orEmpty().associateBy { it.id }
+        val l = railsNow.map { n -> old[n.id]?.takeIf { it == n } ?: n }
+        (before[0]?.takeIf { o -> o.size == l.size && o.indices.all { o[it] === l[it] } } ?: l).also { before[0] = it }
     }
 
     fun parse(item: Item): Triple<String, Int, Int?> {

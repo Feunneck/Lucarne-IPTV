@@ -19,6 +19,8 @@ private val Context.store: DataStore<Preferences> by preferencesDataStore("lucar
 class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = ctx.store, rangement: java.io.File? = null) {
     /** Données des profils en sommeil (voir [ParCompte]). */
     private val rangement by lazy { rangement ?: ctx.noBackupFilesDir }
+    /** Un réglage : ses lecteurs ne sont prévenus que s'il change, pas à chaque écriture d'un autre. */
+    private fun <T> lu(f: suspend (Preferences) -> T): Flow<T> = ds.data.map(f).distinctUntilChanged()
     private object K {
         val HOST = stringPreferencesKey("host")
         val USER = stringPreferencesKey("user")
@@ -62,7 +64,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     // ---------- recherches récentes (8 dernières, la plus récente en tête) ----------
     private val RECENT = stringPreferencesKey("recent_searches")
     private fun decodeRecent(t: String?): List<String> = runCatching { json.parseToJsonElement(t ?: "[]").jsonArray.map { it.jsonPrimitive.content } }.getOrDefault(emptyList())
-    val recentSearches: Flow<List<String>> = ds.data.map { decodeRecent(it[RECENT]) }
+    val recentSearches: Flow<List<String>> = lu { decodeRecent(it[RECENT]) }
     suspend fun addRecentSearch(q: String) {
         val t = q.trim(); if (t.length < 2) return
         ds.edit { p -> p[RECENT] = JsonArray((listOf(t) + decodeRecent(p[RECENT]).filter { !it.equals(t, ignoreCase = true) }).take(8).map(::JsonPrimitive)).toString() }
@@ -74,7 +76,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     // ---------- rappels de programmes (voir Reminders.kt) ----------
     private val REMINDERS = stringPreferencesKey(ReminderCodec.KEY)
     private fun nowSec() = System.currentTimeMillis() / 1000
-    val reminders: Flow<List<Reminder>> = ds.data.map { ReminderCodec.clean(ReminderCodec.decode(it[REMINDERS]), nowSec()) }
+    val reminders: Flow<List<Reminder>> = lu { ReminderCodec.clean(ReminderCodec.decode(it[REMINDERS]), nowSec()) }
     suspend fun remindersNow(): List<Reminder> = ReminderCodec.decode(ds.data.first()[REMINDERS])
     suspend fun addReminder(r: Reminder) {
         ds.edit { it[REMINDERS] = ReminderCodec.encode(ReminderCodec.add(ReminderCodec.decode(it[REMINDERS]), r, nowSec())) }
@@ -149,12 +151,12 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
 
     // ---------- Comptes ----------
     // le déchiffrement (Keystore) n'a lieu que si l'une des valeurs a changé, et hors du fil principal
-    val account: Flow<Account?> = ds.data.map { p -> listOf<String?>(p[K.HOST], p[K.USER], p[K.PASS], p[K.NAME]) }.distinctUntilChanged().map { (h, u, raw, name) ->
+    val account: Flow<Account?> = lu { p -> listOf<String?>(p[K.HOST], p[K.USER], p[K.PASS], p[K.NAME]) }.distinctUntilChanged().map { (h, u, raw, name) ->
         val pw = Secret.open(raw)   // chiffré (Secret), ou en clair (ancienne version)
         if (h.isNullOrBlank() || u.isNullOrBlank() || pw.isNullOrBlank()) null else Account(h, u, pw, name ?: "")
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
-    val accounts: Flow<List<Account>> = ds.data.map { p -> parseAccounts(p[K.ACCOUNTS]) }
+    val accounts: Flow<List<Account>> = lu { p -> parseAccounts(p[K.ACCOUNTS]) }
 
     private fun parseAccounts(raw: String?): List<Account> = runCatching {
         json.parseToJsonElement(raw ?: "[]").jsonArray.map { e ->
@@ -286,9 +288,9 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     private suspend fun dropAccount() = ds.edit { p -> p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
 
     // ---------- Favoris ----------
-    val favLive: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_LIVE].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
-    val favVod: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_VOD].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
-    val favSeries: Flow<Set<Int>> = ds.data.map { p -> p[K.FAV_SERIES].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+    val favLive: Flow<Set<Int>> = lu { p -> p[K.FAV_LIVE].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+    val favVod: Flow<Set<Int>> = lu { p -> p[K.FAV_VOD].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
+    val favSeries: Flow<Set<Int>> = lu { p -> p[K.FAV_SERIES].orEmpty().mapNotNull { it.toIntOrNull() }.toSet() }
 
     suspend fun toggleFavLive(id: Int) = toggle(K.FAV_LIVE, id.toString())
     suspend fun toggleFavVod(id: Int) = toggle(K.FAV_VOD, id.toString())
@@ -300,11 +302,11 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }
 
     // ---------- Catégories masquées ----------
-    val hiddenCats: Flow<Set<String>> = ds.data.map { it[K.HIDDEN_CATS].orEmpty() }
+    val hiddenCats: Flow<Set<String>> = lu { it[K.HIDDEN_CATS].orEmpty() }
     suspend fun toggleHiddenCat(kind: String, id: String) = toggle(K.HIDDEN_CATS, "$kind:$id")
     /** Catégories réservées aux adultes : cachées partout tant que ce réglage n'est pas activé. */
     private val ADULT = booleanPreferencesKey("montrer_adulte")
-    val showAdult: Flow<Boolean> = ds.data.map { it[ADULT] ?: false }.distinctUntilChanged()
+    val showAdult: Flow<Boolean> = lu { it[ADULT] ?: false }.distinctUntilChanged()
     suspend fun setShowAdult(v: Boolean) = ds.edit { it[ADULT] = v }
     /** Une seule fois par profil : les clés des titres ont changé en 2.4, les épisodes vus et les qualités choisies suivent. */
     suspend fun renameKeysOnce(table: () -> Map<String, String>) {
@@ -328,7 +330,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }
     val favLiveNow: kotlinx.coroutines.flow.StateFlow<Set<Int>?> by lazy { favLive.stateIn(memScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null) }
     /** Sport (style streaming) : équipes suivies, leurs matchs en tête et une rangée « Mes équipes ». */
-    val sportTeams: Flow<Set<String>> = ds.data.map { it[K.SPORT_TEAMS].orEmpty() }
+    val sportTeams: Flow<Set<String>> = lu { it[K.SPORT_TEAMS].orEmpty() }
     suspend fun toggleSportTeam(name: String) = toggle(K.SPORT_TEAMS, name)
 
     // ---------- qualité retenue ----------
@@ -339,7 +341,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }
     /** Titres vus jusqu'au bout (✓ dans la fiche d'une série). Un épisode vu l'est dans toutes les versions de la série :
      *  clé commune [sharedEpisodeKey] en plus de « ep:SID:EID ». */
-    val watched: Flow<Set<String>> = ds.data.map { it[K.WATCHED].orEmpty() }
+    val watched: Flow<Set<String>> = lu { it[K.WATCHED].orEmpty() }
     suspend fun markWatched(key: String, on: Boolean = true) = ds.edit { p ->
         val s = p[K.WATCHED].orEmpty()
         p[K.WATCHED] = if (on) (s + key).let { if (it.size > 20_000) it.toList().takeLast(20_000).toSet() else it } else s - key
@@ -408,13 +410,13 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
 
     /** Réaffiche toutes les catégories masquées (Réglages). */
     suspend fun clearHiddenCats() = ds.edit { it.remove(K.HIDDEN_CATS) }
-    val showHidden: Flow<Boolean> = ds.data.map { it[K.SHOW_HIDDEN] ?: false }
-    val autoSkip: Flow<Boolean> = ds.data.map { it[K.AUTO_SKIP] ?: false }
+    val showHidden: Flow<Boolean> = lu { it[K.SHOW_HIDDEN] ?: false }
+    val autoSkip: Flow<Boolean> = lu { it[K.AUTO_SKIP] ?: false }
     suspend fun setAutoSkip(v: Boolean) = ds.edit { it[K.AUTO_SKIP] = v }
     suspend fun setShowHidden(v: Boolean) = ds.edit { it[K.SHOW_HIDDEN] = v }
 
     // ---------- Lecture ----------
-    val lastLive: Flow<Int> = ds.data.map { it[K.LAST_LIVE] ?: -1 }
+    val lastLive: Flow<Int> = lu { it[K.LAST_LIVE] ?: -1 }
     suspend fun setLastLive(id: Int, name: String = "", icon: String? = null) = ds.edit {
         it[K.LAST_LIVE] = id
         val old = it[K.RECENT_LIVE].orEmpty().split(',').mapNotNull { s -> s.toIntOrNull() }
@@ -424,18 +426,18 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }
 
     /** Dernières chaînes regardées (12 au plus), la plus récente d'abord. */
-    val recentLive: Flow<List<Int>> = ds.data.map { p -> p[K.RECENT_LIVE].orEmpty().split(',').mapNotNull { it.toIntOrNull() } }
+    val recentLive: Flow<List<Int>> = lu { p -> p[K.RECENT_LIVE].orEmpty().split(',').mapNotNull { it.toIntOrNull() } }
     /** Vue du Direct retenue : 0 = « À la une », 1 = « Liste ». */
-    val liveView: Flow<Int> = ds.data.map { it[K.LIVE_VIEW] ?: 2 }   // Guide par défaut
+    val liveView: Flow<Int> = lu { it[K.LIVE_VIEW] ?: 2 }   // Guide par défaut
     suspend fun setLiveView(v: Int) = ds.edit { it[K.LIVE_VIEW] = v }
     /** Vue de Films et Séries retenue (une seule pour les deux onglets) : 0 = « À la une », 1 = « Catégories ». */
     /** Langue audio préférée : choisit la version d'un film et la piste d'un flux MULTI. */
-    val audioLang: Flow<String> = ds.data.map { it[K.AUDIO_LANG] ?: "fr" }
+    val audioLang: Flow<String> = lu { it[K.AUDIO_LANG] ?: "fr" }
     suspend fun setAudioLang(v: String) = ds.edit { it[K.AUDIO_LANG] = v }
     /** Sous-titres préférés : « off » (aucun), « fr », « en », « auto » (ceux du flux s'il en impose). */
-    val subLang: Flow<String> = ds.data.map { it[K.SUB_LANG] ?: "off" }
+    val subLang: Flow<String> = lu { it[K.SUB_LANG] ?: "off" }
     suspend fun setSubLang(v: String) = ds.edit { it[K.SUB_LANG] = v }
-    val catalogView: Flow<Int> = ds.data.map { it[K.CATALOG_VIEW] ?: 0 }
+    val catalogView: Flow<Int> = lu { it[K.CATALOG_VIEW] ?: 0 }
     private val memScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     val catalogViewNow: kotlinx.coroutines.flow.StateFlow<Int?> = catalogView.stateIn(memScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
     val liveViewNow: kotlinx.coroutines.flow.StateFlow<Int> = liveView.stateIn(memScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, -1)
@@ -453,38 +455,38 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         Triple(p[K.LAST_LIVE] ?: -1, p[K.LAST_LIVE_NAME] ?: "", p[K.LAST_LIVE_ICON] ?: "") to parseContinue(p[K.CONTINUE]).sortedByDescending { it.updated }
     }
 
-    val useTs: Flow<Boolean> = ds.data.map { it[K.USE_TS] ?: false }
+    val useTs: Flow<Boolean> = lu { it[K.USE_TS] ?: false }
     suspend fun setUseTs(v: Boolean) = ds.edit { it[K.USE_TS] = v }
 
-    val lightDevice: Boolean = io.lucarne.tv.BuildConfig.LIGHT
+    val lightDevice: Boolean = Boitier.profil.sobre
 
     // Aperçu vidéo du Direct : coupé par défaut sur appareil léger (un 2e décodeur vidéo et de la mémoire en moins)
-    val preview: Flow<Boolean> = ds.data.map { it[K.PREVIEW] ?: !lightDevice }
+    val preview: Flow<Boolean> = lu { it[K.PREVIEW] ?: !lightDevice }
     suspend fun setPreview(v: Boolean) = ds.edit { it[K.PREVIEW] = v }
 
     /** Pause et différé du direct (mémoire tampon sur l'appareil). */
-    val livePause: Flow<Boolean> = ds.data.map { it[K.LIVE_PAUSE] ?: true }
+    val livePause: Flow<Boolean> = lu { it[K.LIVE_PAUSE] ?: true }
     suspend fun setLivePause(v: Boolean) = ds.edit { it[K.LIVE_PAUSE] = v }
     /** Qualité automatique du direct : descend quand l'image risque de s'arrêter, remonte quand le réseau suit. */
-    val liveAutoQuality: Flow<Boolean> = ds.data.map { it[K.LIVE_AUTO] ?: true }
+    val liveAutoQuality: Flow<Boolean> = lu { it[K.LIVE_AUTO] ?: true }
     suspend fun setLiveAutoQuality(v: Boolean) = ds.edit { it[K.LIVE_AUTO] = v }
 
-    val aspect: Flow<Int> = ds.data.map { it[K.ASPECT] ?: 0 }   // 0 = ajusté, 1 = zoom, 2 = étiré
+    val aspect: Flow<Int> = lu { it[K.ASPECT] ?: 0 }   // 0 = ajusté, 1 = zoom, 2 = étiré
     suspend fun setAspect(v: Int) = ds.edit { it[K.ASPECT] = v }
     /** Marge d'écran (télé qui rogne les bords, surbalayage) : 0 = aucune, 1 à 4 = 2, 3, 4, 5 % de chaque côté. */
-    val screenMargin: Flow<Int> = ds.data.map { it[K.SCREEN_MARGIN] ?: 0 }
+    val screenMargin: Flow<Int> = lu { it[K.SCREEN_MARGIN] ?: 0 }
     suspend fun setScreenMargin(v: Int) = ds.edit { it[K.SCREEN_MARGIN] = v }
     /** Replay : forme d'adresse qui a marché la dernière fois sur ce serveur (0 HLS, 1 TS, 2 timeshift.php), essayée en premier. */
     suspend fun replayKind(): Int = ds.data.first()[intPreferencesKey("replay_kind")] ?: 1
     suspend fun setReplayKind(k: Int) = ds.edit { it[intPreferencesKey("replay_kind")] = k }
     /** Accueil : 0 = bandeau réduit (200 dp), 1 = affiches réduites, 2 = comme avant. */
-    val homeLayout: Flow<Int> = ds.data.map { it[K.HOME_LAYOUT] ?: 0 }
+    val homeLayout: Flow<Int> = lu { it[K.HOME_LAYOUT] ?: 0 }
     suspend fun setHomeLayout(v: Int) = ds.edit { it[K.HOME_LAYOUT] = v }
 
-    val vodSort: Flow<String> = ds.data.map { it[K.VOD_SORT] ?: "recent" }
+    val vodSort: Flow<String> = lu { it[K.VOD_SORT] ?: "recent" }
     suspend fun setVodSort(v: String) = ds.edit { it[K.VOD_SORT] = v }
     /** Rangées de l'accueil : ordre et visibilité (voir [HomeRows]). */
-    val homeRows: Flow<String> = ds.data.map { it[K.HOME_ROWS] ?: HomeRows.DEFAULT }
+    val homeRows: Flow<String> = lu { it[K.HOME_ROWS] ?: HomeRows.DEFAULT }
     suspend fun migrateHomeRowsOnce() = ds.edit {
         if (it[K.HOME_ROWS_V2] == true) return@edit
         it[K.HOME_ROWS_V2] = true
@@ -506,15 +508,15 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     }
     suspend fun setHomeRows(v: String) = ds.edit { it[K.HOME_ROWS] = v }
 
-    val autoNext: Flow<Boolean> = ds.data.map { it[K.AUTO_NEXT] ?: true }
+    val autoNext: Flow<Boolean> = lu { it[K.AUTO_NEXT] ?: true }
     suspend fun setAutoNext(v: Boolean) = ds.edit { it[K.AUTO_NEXT] = v }
 
     /** Flèches et bandeau des chaînes du direct : seulement les chaînes favorites (s'il y en a). */
-    val zapFavs: Flow<Boolean> = ds.data.map { it[booleanPreferencesKey("zap_favs")] ?: false }
+    val zapFavs: Flow<Boolean> = lu { it[booleanPreferencesKey("zap_favs")] ?: false }
     suspend fun setZapFavs(v: Boolean) = ds.edit { it[booleanPreferencesKey("zap_favs")] = v }
 
     // ---------- Reprise de lecture ----------
-    val continueWatching: Flow<List<ContinueEntry>> = ds.data.map { p -> parseContinue(p[K.CONTINUE]).sortedByDescending { it.updated } }
+    val continueWatching: Flow<List<ContinueEntry>> = lu { it[K.CONTINUE] }.map { parseContinue(it).sortedByDescending { e -> e.updated } }
 
     /** Chaque entrée est lue à part : une entrée abîmée est ignorée seule (avant, elle vidait toute la liste à la sauvegarde suivante). */
     private fun parseContinue(raw: String?): List<ContinueEntry> = runCatching {

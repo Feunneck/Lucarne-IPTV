@@ -242,14 +242,14 @@ private fun Billboard(hero: () -> Item?, rails: List<Rail>, actions: AccueilActi
     var lastBg by remember { mutableStateOf<String?>(null) }
     val bgUrl = if (h?.id?.startsWith("plat:") == true) null else want ?: lastBg   // tuile plateforme : fond neutre, pas celui du film d'avant
     SideEffect { if (want != null) lastBg = want }   // match : pas d'enrichissement, la valeur du jour (score) prime
-    val fade = remember(h?.id) { androidx.compose.animation.core.Animatable(0.4f) }   // part bas dès la 1re image du nouvel élément
-    LaunchedEffect(fade) { fade.animateTo(1f, tween(160)) }   // une seule bascule par élément ; relancé à zéro s'il est interrompu
+    val fade = remember(h?.id) { androidx.compose.animation.core.Animatable(if (io.lucarne.tv.ui.Gpu.sobre) 1f else 0.4f) }   // part bas dès la 1re image du nouvel élément
+    LaunchedEffect(fade) { if (io.lucarne.tv.ui.Gpu.sobre) fade.snapTo(1f) else fade.animateTo(1f, tween(160)) }   // une seule bascule par élément ; relancé à zéro s'il est interrompu
     Box(Modifier.fillMaxSize()) {
         if (io.lucarne.tv.ui.LocalTabActive.current) androidx.compose.runtime.DisposableEffect(Unit) { io.lucarne.tv.ui.Ambient.covered++; onDispose { io.lucarne.tv.ui.Ambient.covered-- } }
         if (io.lucarne.tv.ui.LocalTabActive.current && h?.tint == null) Box(Modifier.fillMaxSize()) { io.lucarne.tv.ui.PageBackdrop(bgUrl, LucarneColors.Bg, bottomFrom = 0.50f, left = 0.9f) }
         if (h?.tint != null) { MatchHero(h, railInset, slotTop); return@Box }
         var logoOk by remember(h?.logo) { mutableStateOf(h?.logo != null) }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = railInset + 28.dp, bottom = AF.Slot + AF.Peek + 6.dp).widthIn(max = AF.TextW).graphicsLayer { alpha = fade.value }) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = railInset + 28.dp, bottom = AF.Slot + AF.Peek + 6.dp).widthIn(max = AF.TextW).graphicsLayer { alpha = fade.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) {
             // titre : logo (déjà chargé) OU texte, dans un emplacement de hauteur fixe (2 lignes de texte) : rien ne bouge d'un titre à l'autre
             Box(Modifier.height(88.dp), contentAlignment = Alignment.BottomStart) {
                 if (h?.logo != null && logoOk) {
@@ -292,17 +292,18 @@ private fun synopsisCut(s: String, max: Int = 150): String {
     return if (cut >= 70 && !(s[cut] == '.' && cut > 0 && (s[cut - 1].isDigit() || cut + 1 < s.length && s[cut + 1].isLetterOrDigit() || cut >= 1 && s.getOrNull(cut - 2)?.let { c -> c == ' ' } == true))) s.substring(0, cut + 1) else s
 }
 
+private val rr = RoundedCornerShape(AF.Corner)
+
 /** Affiche avec son titre dessous : agrandie et cerclée de blanc au focus (lus en phase dessin, aucune recomposition des voisines). */
 @Composable
 private fun AfficheCard(item: Item, shape: Shape, requester: FocusRequester, modifier: Modifier, onFocus: (Item) -> Unit, onLongClick: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     var longFired by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.08f else 1f, tween(150), label = "scale")
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, tween(if (io.lucarne.tv.ui.Gpu.sobre) 90 else 150), label = "scale")
     val w = when (shape) { Shape.WIDE -> AF.WideW; Shape.MATCH -> AF.MatchW; else -> AF.PosterW }
     val h = when (shape) { Shape.WIDE -> AF.WideH; Shape.MATCH -> AF.MatchH; else -> AF.PosterH }
-    val rr = RoundedCornerShape(AF.Corner)
     Column(Modifier.width(w)) {
-    Box(modifier.size(w, h).graphicsLayer { scaleX = scale; scaleY = scale }.clip(rr).background(LucarneColors.Card)
+    Box(modifier.size(w, h).graphicsLayer { scaleX = scale; scaleY = scale; this.shape = rr; clip = true }.background(LucarneColors.Card)
         .drawWithContent { drawContent(); if (focused) drawRoundRect(LucarneColors.GlassBorder, cornerRadius = CornerRadius(AF.Corner.toPx()), style = Stroke(3.dp.toPx())) }
         .focusRequester(requester)
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(item) }
@@ -316,12 +317,12 @@ private fun AfficheCard(item: Item, shape: Shape, requester: FocusRequester, mod
                 else -> false
             }
         }) {
-        var loaded by remember(item.image) { mutableStateOf(false) }
+        var missing by remember(item.image) { mutableStateOf(false) }
         if (item.tint != null) MatchArt(item)
         else if (item.image != null) {
-            // en attendant l'image (ou si elle manque) : une affiche à son nom, jamais un rectangle vide
-            if (!loaded) NameCard(item.title, shape)
-            io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("rec:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop, onLoaded = { loaded = it })
+            // image introuvable : une affiche à son nom ; en attendant l'image, sa couleur seule (le nom est déjà dessous)
+            if (missing) NameCard(item.title, shape)
+            io.lucarne.tv.ui.Img(item.image, null, if (item.id.startsWith("plat:")) Modifier.fillMaxSize().padding(8.dp).clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize(), contentScale = if (item.id.startsWith("live:") || item.id.startsWith("rec:") || item.id.startsWith("plat:")) ContentScale.Fit else ContentScale.Crop, onFailed = { missing = true })
         }
         else if (item.sub != null && !item.id.startsWith("live:")) BasicText(item.sub, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, fontFamily = Outfit, fontWeight = FontWeight.Medium))

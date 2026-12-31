@@ -1,5 +1,15 @@
 # Nouveautés
 
+## Télé 2.5 (31 décembre 2026)
+
+Pour les petits boîtiers (2 Go), plus de rapidité partout :
+
+* Ouverture du catalogue : noms, notes et tri lus sans expressions régulières
+* Moins de calculs à chaque geste dans les étagères, les grilles, le menu et le lecteur
+* Fondus et calques retirés sur les boîtiers modestes, travaux de fond retardés
+* L'appli demande à Android de la compiler quand on ne s'en sert pas
+* Réglages, À propos : la fluidité mesurée sur le boîtier
+
 ## Télé 2.4 (31 décembre 2026)
 
 * Les mêmes contenus et les mêmes règles que l'appli iPhone : rangées de l'accueil, tris, filtres, noms de chaînes, versions regroupées

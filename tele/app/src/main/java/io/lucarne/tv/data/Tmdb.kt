@@ -36,7 +36,7 @@ object Tmdb {
     private fun JsonElement?.o() = this as? JsonObject
     private fun JsonElement?.a() = this as? JsonArray
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
-    private fun JsonObject.i(k: String) = s(k)?.toDoubleOrNull()?.toInt()
+    private fun JsonObject.i(k: String) = s(k)?.nombre()?.toInt()
 
     /** Adresse d'image TMDB à la taille [size] (w342, w780, w1280, original…). */
     fun img(path: String?, size: String) = path?.takeIf { it.startsWith("/") }?.let { "$IMG$size$it" }
@@ -45,7 +45,7 @@ object Tmdb {
     fun pickLogo(images: JsonObject?): String? {
         val logos = images?.get("logos").a()?.mapNotNull { it.o() } ?: return null
         for (lang in listOf("fr", "en", null)) {
-            logos.filter { it.s("iso_639_1") == lang }.maxByOrNull { it.s("vote_average")?.toDoubleOrNull() ?: 0.0 }?.s("file_path")?.let { return it }
+            logos.filter { it.s("iso_639_1") == lang }.maxByOrNull { it.s("vote_average")?.nombre() ?: 0.0 }?.s("file_path")?.let { return it }
         }
         return logos.firstOrNull()?.s("file_path")
     }
@@ -71,7 +71,7 @@ object Tmdb {
             seasons = o.i("number_of_seasons"),
             cast = cast, director = director,
             collection = o["belongs_to_collection"].o()?.i("id"), collectionName = o["belongs_to_collection"].o()?.s("name"),
-            vote = o.s("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 && (o.i("vote_count") ?: 0) >= 20 },
+            vote = o.s("vote_average")?.nombre()?.takeIf { it > 0 && (o.i("vote_count") ?: 0) >= 20 },
             status = when (o.s("status")) { "Returning Series", "In Production" -> "En cours"; "Ended" -> "Terminée"; "Canceled" -> "Annulée"; else -> null },
             age = frenchAge(o),
         )
@@ -102,7 +102,7 @@ object Tmdb {
             val t = r.s("media_type") ?: return@mapNotNull null
             if (t != "movie" && t != "tv") return@mapNotNull null
             Ref(t, r.i("id") ?: return@mapNotNull null, r.s("title") ?: r.s("name"), r.s("release_date") ?: r.s("first_air_date"),
-                r.s("character") ?: r.s("job"), r.s("popularity")?.toDoubleOrNull() ?: 0.0)
+                r.s("character") ?: r.s("job"), r.s("popularity")?.nombre() ?: 0.0)
         }.distinctBy { it.type + it.id }.sortedByDescending { it.popularity }
         return PersonInfo(o.s("name") ?: "", img(o.s("profile_path"), profileSize), o.s("known_for_department"), refs)
     }
@@ -117,7 +117,7 @@ object Tmdb {
     fun parseSeason(json: String, stillSize: String = "w300"): List<Episode> =
         Json.parseToJsonElement(json).jsonObject["episodes"].a()?.mapNotNull { it.o() }?.mapNotNull { e ->
             Episode(e.i("episode_number") ?: return@mapNotNull null, e.s("name"), img(e.s("still_path"), stillSize), e.i("runtime"),
-                e.s("air_date"), e.s("vote_average")?.toDoubleOrNull()?.takeIf { it > 0 }, e.s("overview"))
+                e.s("air_date"), e.s("vote_average")?.nombre()?.takeIf { it > 0 }, e.s("overview"))
         }.orEmpty()
 
     fun detailsUrl(type: String, id: Int, key: String) =

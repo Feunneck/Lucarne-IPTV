@@ -1,5 +1,6 @@
 package io.lucarne.tv.ui
 
+import io.lucarne.tv.data.nombre
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -140,7 +141,7 @@ private val SORTS = listOf("recent" to "Ajout récent", "rating" to "Mieux noté
 enum class GridFilter(val label: String) { UNSEEN("Non vus"), UHD("En 4K"), RECENT("Sortis depuis ${java.time.LocalDate.now().year - 5}"), RATED("Notés 7 et plus") }
 val FilterSaver = androidx.compose.runtime.saveable.listSaver<Set<GridFilter>, String>({ s -> s.map { it.name } }, { l -> l.mapNotNull { n -> GridFilter.entries.firstOrNull { it.name == n } }.toSet() })
 /** Une note de 10 isolée est presque toujours une note fantaisiste : elle passe en dernier. */
-fun sortRating(r: String?): Double = (r?.toDoubleOrNull() ?: 0.0).let { if (it > 9.6) 0.0 else it }
+fun sortRating(r: String?): Double = (r?.nombre() ?: 0.0).let { if (it > 9.6) 0.0 else it }
 fun <G> gridItems(base: List<G>, sort: String, filter: Set<GridFilter>, title: (G) -> String, rating: (G) -> String?, uhd: (G) -> Boolean, seen: (G) -> Boolean, az: (G) -> Int): List<G> {
     fun year(g: G) = yearOf(title(g))?.toIntOrNull() ?: 0
     val from = java.time.LocalDate.now().year - 5

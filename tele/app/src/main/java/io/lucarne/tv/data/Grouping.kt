@@ -5,8 +5,6 @@ private val RX_SEP = Regex("[|/&]+")
 private val RX_EMPTY_PAR = Regex("\\(\\s*\\)")
 private val RX_NOT_WORD = Regex("[^\\p{L}\\p{N}()+ ]")
 private val RX_SPACES = Regex("\\s+")
-private val RX_TRAIL = Regex("""[\s\-_:|.]+$""")
-private val RX_LEAD = Regex("""^[\s\-_:|.]+""")
 private val RX_MULTI_SPACE = Regex("""\s{2,}""")
 private val RX_BRACKETS = Regex("""[\[\]\(\)\{\}|]""")
 private val RX_DOTS = Regex("""(\s*·\s*)+""")
@@ -41,14 +39,50 @@ object Grouping {
         "hd" to 2, "720p" to 2, "hq" to 2, "sd" to 1, "576p" to 1, "480p" to 1, "lq" to 1, "low" to 1,
         "dolby vision" to 4, "hdr10\\+" to 4, "hdr10" to 4, "hdr" to 4,   // un flux HDR / Dolby Vision est en pratique un flux UHD
     )
-    private val tagRegex = Regex("(?i)(?<![\\p{L}\\p{N}])(" + TAGS.joinToString("|") + ")(?![\\p{L}\\p{N}])")
+    /** Les mêmes mots, rangés par première lettre dans l'ordre de la liste (le premier qui convient l'emporte). */
+    private val tagsBy: Array<Array<String>?> = arrayOfNulls<Array<String>>(128).also { a ->
+        TAGS.map { it.replace("\\", "") }.groupBy { it[0] }.forEach { (c, l) -> a[c.code] = l.toTypedArray() } }
+    private fun wordChar(c: Char): Boolean = if (c.code < 128) c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' else when (Character.getType(c).toByte()) {
+        Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER, Character.MODIFIER_LETTER, Character.OTHER_LETTER,
+        Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true
+        else -> false }
+    private fun low(c: Char) = if (c in 'A'..'Z') c + 32 else c
+    private fun at(s: String, i: Int, w: String): Boolean {
+        if (i + w.length > s.length) return false
+        for (k in w.indices) if (low(s[i + k]) != w[k]) return false
+        return true
+    }
+    /** Le mot [w] (en minuscules) figure-t-il en entier dans [t] ? */
+    private fun word(t: String, w: String): Boolean {
+        var i = t.indexOf(w)
+        while (i >= 0) {
+            val e = i + w.length
+            if ((i == 0 || !wordChar(t[i - 1])) && (e == t.length || !wordChar(t[e]))) return true
+            i = t.indexOf(w, i + 1)
+        }
+        return false
+    }
+    /** Remplace chaque mot de qualité par une espace. */
+    private fun dropTags(s: String): String {
+        var out: StringBuilder? = null; var from = 0; var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c.code < 128 && (i == 0 || !wordChar(s[i - 1]))) {
+                val hit = tagsBy[low(c).code]?.firstOrNull { w -> at(s, i, w) && (i + w.length == s.length || !wordChar(s[i + w.length])) }
+                if (hit != null) {
+                    val o = out ?: StringBuilder(s.length).also { out = it }
+                    o.append(s, from, i).append(' '); i += hit.length; from = i; continue
+                }
+            }
+            i++
+        }
+        return out?.append(s, from, s.length)?.toString() ?: s
+    }
     private val yearRegex = Regex("""(?<!\d)(19|20)\d{2}(?!\d)""")
     /** "|FR| ", "FR| ", "FR - ", "FR: " → groupe 1 = code pays */
     private val prefixRegex = Regex("""^\s*\|?\s*([A-Za-z]{2,3})\s*\|\s*|^\s*([A-Z]{2,3})\s*(?:-\s|:)\s*""")   // en majuscules : « Kin : le commencement » n'est pas un pays
     private val bracketsRegex = Regex("""[\[\(\{][^\]\)\}]*[\]\)\}]""")
     private val pipeBlockRegex = Regex("""^\s*\|([^|]{2,20})\|\s*""")      // "|IMAX UHD| Titre"
-    private val channelJunk = Regex("""[^\p{L}\p{N}+]+""")
-    private val accents = Regex("\\p{M}+")
     private val separatorRegex = Regex("""[▀▄█■●◆═━]|^\s*[#=\-*•_]{2,}""")
 
     private val catQuality = Regex("(?i)(?<![\\p{L}\\p{N}])(full\\s*hd|fhd\\+*|uhd|4k|hd\\+*|sd|hevc|h265|hdr|low|50\\s*fps)(?![\\p{L}\\p{N}])")
@@ -78,22 +112,54 @@ object Grouping {
     fun isSeparator(name: String): Boolean = separatorRegex.containsMatchIn(name)
 
     /** Code pays du préfixe ("FR", "DE"…), ou null. */
-    fun country(name: String): String? = prefixRegex.find(name)?.let { (it.groupValues[1].ifBlank { it.groupValues[2] }).uppercase().ifBlank { null } }
+    fun country(name: String): String? = if (name.none { it == '|' || it == ':' || it == '-' }) null else prefixRegex.find(name)?.let { (it.groupValues[1].ifBlank { it.groupValues[2] }).uppercase().ifBlank { null } }
 
+    // Ces règles passent sur chaque titre du catalogue (des dizaines de milliers) : une expression n'est lancée que si le nom peut lui correspondre.
     private fun strip(name: String): String {
-        var s = prefixRegex.replace(name, "")
-        s = pipeBlockRegex.replace(s, " ")
-        s = bracketsRegex.replace(s, " ")
-        s = tagRegex.replace(s, " ")
-        return s
+        var s = if (name.any { it == '|' || it == ':' || it == '-' }) prefixRegex.replace(name, "") else name
+        if ('|' in s) s = pipeBlockRegex.replace(s, " ")
+        if (s.any { it == '(' || it == '[' || it == '{' }) s = bracketsRegex.replace(s, " ")
+        return dropTags(s)
+    }
+    /** Première année écrite dans le nom, seule (« 1998 », pas « 11998 ») : sa position, ou -1. */
+    private fun yearAt(s: String, from: Int = 0): Int {
+        var i = from
+        while (i + 4 <= s.length) {
+            val a = s[i]; val b = s[i + 1]
+            if ((a == '1' && b == '9' || a == '2' && b == '0') && s[i + 2] in '0'..'9' && s[i + 3] in '0'..'9' &&
+                (i == 0 || s[i - 1] !in '0'..'9') && (i + 4 == s.length || s[i + 4] !in '0'..'9')) return i
+            i++
+        }
+        return -1
+    }
+    private fun dropYears(s: String): String {
+        var i = yearAt(s); if (i < 0) return s
+        val o = StringBuilder(s.length); var from = 0
+        while (i >= 0) { o.append(s, from, i).append(' '); from = i + 4; i = yearAt(s, from) }
+        return o.append(s, from, s.length).toString()
+    }
+    private fun space(c: Char) = c == ' ' || c in '\t'..'\r'
+    private fun edge(c: Char) = space(c) || c == '-' || c == '_' || c == ':' || c == '|' || c == '.'
+    /** Bords débarrassés des espaces et tirets, espaces doublées réduites à une. */
+    private fun tidy(t: String): String {
+        var a = 0; var b = t.length
+        while (b > 0 && edge(t[b - 1])) b--
+        while (a < b && edge(t[a])) a++
+        var twice = false
+        for (i in a + 1 until b) if (space(t[i]) && space(t[i - 1])) { twice = true; break }
+        if (!twice) return t.substring(a, b).trim()
+        val o = StringBuilder(b - a); var i = a
+        while (i < b) {
+            if (space(t[i])) { var j = i + 1; while (j < b && space(t[j])) j++; if (j - i >= 2) o.append(' ') else o.append(t[i]); i = j } else { o.append(t[i]); i++ }
+        }
+        return o.toString().trim()
     }
 
     /** Titre propre, année à part (nulle si le nom n'en a pas). Un titre fait seulement d'une année (« 1917 ») reste un titre. Mêmes règles que l'iPhone. */
     fun title(name: String): Pair<String, Int?> {
         val bare = strip(name)
-        fun tidy(t: String) = t.replace(RX_TRAIL, "").replace(RX_LEAD, "").replace(RX_MULTI_SPACE, " ").trim()
-        val s = tidy(yearRegex.replace(bare, " "))
-        if (s.isNotEmpty()) return s to yearRegex.find(name)?.value?.toInt()
+        val s = tidy(dropYears(bare))
+        if (s.isNotEmpty()) return s to yearAt(name).let { if (it < 0) null else name.substring(it, it + 4).toInt() }
         return tidy(bare).ifEmpty { name.trim() } to null
     }
     fun withYear(title: String, year: Int?) = if (year == null) title else "$title ($year)"
@@ -102,9 +168,9 @@ object Grouping {
 
     /** Nom affiché d'une chaîne, son pays s'il est étranger, et sa clé : « Canal+ » et « Canal » sont deux chaînes. */
     fun channel(name: String): Pair<String, String> {
-        val s = strip(name.replace('_', ' ')).replace(RX_TRAIL, "").replace(RX_LEAD, "").replace(RX_MULTI_SPACE, " ").trim().ifEmpty { name.trim() }
-        val p = country(name) ?: pipeBlockRegex.find(name)?.groupValues?.get(1)?.trim().orEmpty()
-        val k = channelJunk.replace(accents.replace(java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD), ""), " ").trim()
+        val s = tidy(strip(name.replace('_', ' '))).ifEmpty { name.trim() }
+        val p = country(name) ?: (if ('|' in name) pipeBlockRegex.find(name) else null)?.groupValues?.get(1)?.trim().orEmpty()
+        val k = Search.fold(s, keepPlus = true)
         return (if (p.isEmpty() || p == "FR") s else "$s · $p") to p.lowercase() + "|" + k
     }
     /** Une chaîne étrangère porte son pays : « beIN SPORTS 1 · AR ». */
@@ -115,7 +181,7 @@ object Grouping {
     private val oldJunk = Regex("""[^\p{L}\p{N}]+""")
     fun oldKey(name: String, channel: Boolean): String {
         var s = pipeBlockRegex.replace(oldPrefix.replace(name, ""), " ")
-        s = tagRegex.replace(bracketsRegex.replace(s, " "), " ").lowercase()
+        s = dropTags(bracketsRegex.replace(s, " ")).lowercase()
         s = oldJunk.replace(yearRegex.replace(s, " "), " ").trim()
         val base = yearRegex.find(name)?.value?.let { "$s $it" } ?: s
         val origin = oldPrefix.find(name)?.let { (it.groupValues[1].ifBlank { it.groupValues[2] }).uppercase().ifBlank { null } } ?: pipeBlockRegex.find(name)?.groupValues?.get(1)?.trim()?.lowercase() ?: ""
@@ -141,21 +207,13 @@ object Grouping {
     }
 
     /** Score pour trier les variantes : FHD++ > FHD+ > FHD > 4K > HD > SD ; HEVC et VF/MULTI en bonus ; la 4K devant sur un écran 4K. */
-    private val qualityRegexes: List<Pair<Regex, Int>> by lazy {
-        QUALITY_RANK.map { (k, v) -> Regex("(?<![\\p{L}\\p{N}])$k(?![\\p{L}\\p{N}])") to v }
-    }
+    private val qualityWords: Array<Pair<String, Int>> = QUALITY_RANK.map { (k, v) -> k.replace("\\", "") to v }.sortedByDescending { it.second }.toTypedArray()
     private val plusRegex = Regex("(?<![\\p{L}\\p{N}])(fhd|hd|4k|uhd)(\\++)")
-    private val codecRegex = Regex("hdr|dolby vision|hevc|h265|h\\.265|x265|imax")
-    private val vfRegex = Regex("(?<![\\p{L}\\p{N}])(vf|vff|vfq|french|truefrench|multi)(?![\\p{L}\\p{N}])")
-    private val backupRegex = Regex("(?<![\\p{L}\\p{N}])(bkp|backup)(?![\\p{L}\\p{N}])")
-    private val av1Regex = Regex("(?<![\\p{L}\\p{N}])av1(?![\\p{L}\\p{N}])")
-    private val threeDRegex = Regex("(?<![\\p{L}\\p{N}])3d(?![\\p{L}\\p{N}])")
+    private val codecWords = arrayOf("hdr", "dolby vision", "hevc", "h265", "h.265", "x265", "imax")
+    private val vfWords = arrayOf("vf", "vff", "vfq", "french", "truefrench", "multi")
 
-    private fun quality(t: String): Int {
-        var b = 0
-        for ((r, v) in qualityRegexes) if (v > b && r.containsMatchIn(t)) b = v
-        return b
-    }
+    // du meilleur au moins bon : le premier mot trouvé suffit
+    private fun quality(t: String): Int { for ((w, v) in qualityWords) if (word(t, w)) return v; return 0 }
 
     /** Poids du flux (débit) : 4K 4 > FHD 3 > HD 2 > SD 1, 0 inconnu. Sert à la qualité automatique, indépendamment de l'ordre d'affichage. */
     fun weight(name: String, category: String?): Int {
@@ -170,12 +228,12 @@ object Grouping {
         val txt = "$n $c"
         val best = (quality(n).takeIf { it > 0 } ?: quality(c)).let { if (prefer4k && it == 4) 6 else it }   // 6 : 4K devant FHD (5)
         var score = best * 10
-        plusRegex.find(n)?.let { score += it.groupValues[2].length }
-        if (codecRegex.containsMatchIn(txt)) score += 1
-        if (vfRegex.containsMatchIn(txt)) score += 5
-        if (backupRegex.containsMatchIn(n)) score -= 3   // flux de secours après le principal
-        if (!av1 && av1Regex.containsMatchIn(txt)) score -= 60
-        if (threeDRegex.containsMatchIn(txt)) score -= 20   // la 3D n'est jamais le meilleur choix par défaut
+        if ('+' in n) plusRegex.find(n)?.let { score += it.groupValues[2].length }
+        if (codecWords.any { it in txt }) score += 1
+        if (vfWords.any { word(txt, it) }) score += 5
+        if ((word(n, "bkp") || word(n, "backup"))) score -= 3   // flux de secours après le principal
+        if (!av1 && word(txt, "av1")) score -= 60
+        if (word(txt, "3d")) score -= 20   // la 3D n'est jamais le meilleur choix par défaut
         return score
     }
     /** [year] : l'année donnée à part par le fournisseur, quand le nom n'en a pas. */

@@ -209,7 +209,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         private fun <G> recent(l: List<G>, title: (G) -> String): List<G> { val seen = HashSet<String>(); return l.asSequence().filter { seen.add(Search.norm(bare(title(it)))) }.take(300).toList() }
         /** Mieux notés : de 7 à 9,6 (un 10 isolé est presque toujours une note fantaisiste), avec une affiche. */
         private fun <G> rated(l: List<G>, title: (G) -> String, rating: (G) -> String?, poster: (G) -> String?): List<G> { val seen = HashSet<String>()
-            return l.mapNotNull { g -> rating(g)?.toDoubleOrNull()?.takeIf { it in 7.0..9.6 && poster(g) != null }?.let { g to it } }.sortedByDescending { it.second }
+            return l.mapNotNull { g -> rating(g)?.nombre()?.takeIf { it in 7.0..9.6 && poster(g) != null }?.let { g to it } }.sortedByDescending { it.second }
                 .asSequence().map { it.first }.filter { seen.add(Search.norm(bare(title(it)))) }.take(24).toList() }
         private fun bare(t: String) = if (t.endsWith(')')) t.substringBeforeLast(" (") else t
         val homeRecentVod: List<VodGroup> by lazy { recent(vodByAdded) { it.title } }
@@ -232,6 +232,9 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         }
         /** Rang A→Z de chaque film / série (ordre français : accents et casse ignorés), calculé une fois en arrière-plan :
          *  trier une catégorie revient ensuite à comparer des entiers (avant : lowercase() à chaque comparaison, pendant l'affichage). */
+        /** Le classement est-il déjà prêt ? Sinon les grilles l'attendent hors du fil de l'écran. */
+        @Volatile var azReady = false
+            get() = field || base?.azReady == true
         val vodAzRank: java.util.IdentityHashMap<VodGroup, Int> by lazy { base?.vodAzRank ?: azRank(vodGroupsAll) { it.title } }
         val seriesAzRank: java.util.IdentityHashMap<SeriesGroup, Int> by lazy { base?.seriesAzRank ?: azRank(seriesGroupsAll) { it.title } }
         val seriesGroupsByCat: Map<String, List<SeriesGroup>> by lazy { base?.seriesGroupsByCat ?: byCat(seriesByModified) { it.categoryIds } }
@@ -462,7 +465,9 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                 cat.liveCatCount; cat.liveCategoriesMerged; cat.liveGroupsByCat; cat.liveColumnCount
                 cat.vodGroupById; cat.vodCatCount; cat.vodGroupsByCat
                 cat.seriesGroupById; cat.seriesCatCount; cat.seriesGroupsByCat
-                cat.vodAzRank; cat.seriesAzRank
+                // petit boîtier : le tri A à Z et la recherche se préparent une fois l'accueil en place
+                if (Boitier.profil.sobre) kotlinx.coroutines.delay(12_000)
+                cat.vodAzRank; cat.seriesAzRank; cat.azReady = true
                 cat.warmSearch()
             }
             if (cache != null) runCatching { prefs.renameKeysOnce(cat::oldKeys) }
@@ -750,8 +755,8 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
 
 /** Rang alphabétique (français, sans tenir compte des accents ni de la casse) de chaque élément. */
 internal fun <T> azRank(items: List<T>, title: (T) -> String): java.util.IdentityHashMap<T, Int> {
-    val coll = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
-    val sorted = items.map { it to coll.getCollationKey(title(it).trim()) }.sortedWith { a, b -> a.second.compareTo(b.second) }
+    // les titres sans accents ni ponctuation se comparent directement ; le comparateur de langue d'Android coûtait des secondes sur un petit boîtier
+    val sorted = items.map { it to Search.norm(title(it)) }.sortedBy { it.second }
     return java.util.IdentityHashMap<T, Int>(items.size * 2).also { m -> sorted.forEachIndexed { i, (g, _) -> m[g] = i } }
 }
 

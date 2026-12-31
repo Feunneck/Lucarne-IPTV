@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         window.setBackgroundDrawable(null)
+        runCatching { io.lucarne.tv.ui.Mesures.suivre(this) }
         // le service Accueil du launcher (accessibilité) ne doit pas faire recalculer l'accessibilité de Compose à chaque image
         io.lucarne.tv.ui.A11yTrim.install(this)
     }
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
     /** Rappel affiché : la touche Menu (≡) amène le focus sur son bandeau (sinon les touches restent à l'écran dessous). */
     @android.annotation.SuppressLint("RestrictedApi")   // appel normal de super.dispatchKeyEvent (alerte du lint à tort)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        io.lucarne.tv.data.Compilation.touche = android.os.SystemClock.uptimeMillis()
         if (io.lucarne.tv.data.ReminderBus.current.value != null &&
             (event.keyCode == android.view.KeyEvent.KEYCODE_MENU || !io.lucarne.tv.ui.ReminderFocus.inBanner)) {
             if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) io.lucarne.tv.ui.ReminderFocus.request.value++

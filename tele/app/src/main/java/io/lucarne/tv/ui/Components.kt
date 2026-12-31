@@ -1,5 +1,6 @@
 package io.lucarne.tv.ui
 
+import io.lucarne.tv.data.nombre
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -77,7 +78,7 @@ fun ListRow(
             Column(Modifier.weight(1f)) {
                 Text(text, fontSize = LucarneType.Body, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal, maxLines = 1,
                     overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (focused) Modifier.basicMarquee(iterations = if (io.lucarne.tv.BuildConfig.LIGHT) 3 else Int.MAX_VALUE,
+                    modifier = if (focused) Modifier.basicMarquee(iterations = if (Gpu.sobre) 3 else Int.MAX_VALUE,
                          initialDelayMillis = 1000, repeatDelayMillis = 1500,
                         velocity = 40.dp) else Modifier)
                 if (!secondary.isNullOrBlank()) {
@@ -147,16 +148,16 @@ fun PosterCard(
             ),
             glow = sobreGlow(),
         ) {
-            var loaded by remember(image) { mutableStateOf(false) }
-            Box(Modifier.fillMaxSize()) {
-                // Sans affiche (ou en attendant qu'elle charge) : une affiche à son nom ; dessinée seulement tant que l'image n'est pas là
-                if (!loaded) {
+            var missing by remember(image) { mutableStateOf(image == null) }
+            Box(Modifier.fillMaxSize().background(LucarneColors.Card)) {
+                // sans affiche : une affiche dessinée à son nom ; en attendant l'image, sa couleur seule (le nom est déjà dessous)
+                if (missing) {
                     Box(Modifier.fillMaxSize().background(posterBrush(title)))
                     Text(title, fontSize = LucarneType.Body, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f),
                         maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.align(Alignment.Center).padding(12.dp))
                 }
-                if (image != null) Img(image, null, Modifier.fillMaxSize(), ContentScale.Crop, onLoaded = { loaded = it })
+                if (image != null) Img(image, null, Modifier.fillMaxSize(), ContentScale.Crop, onFailed = { missing = true })
                 if (open > 0f) lastUnfolded?.let { UnfoldedCard(it, width * UnfoldState.WIDE, width * 1.9f) }
                 if (caption != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.32f)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f))),
@@ -353,7 +354,7 @@ const val FAV_ON = "♥"
 const val FAV_OFF = "♡"
 val FavColor = Color(0xFFFF6B8B)
 /** « ★ 7,2 » seulement si la note est crédible : entre 1 et 9,9 (un « 10,0 » du fournisseur veut souvent dire « pas de note »). */
-fun ratingChip(r: String): String? = r.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..9.95 }?.let { "★ ${fmtRating(r)}" }
+fun ratingChip(r: String): String? = r.replace(',', '.').nombre()?.takeIf { it in 1.0..9.95 }?.let { "★ ${fmtRating(r)}" }
 /** Squelette de texte en attente (barres discrètes), à la place d'un « Chargement… » ou d'un bloc vide. */
 @Composable
 fun SkeletonLines(n: Int, modifier: Modifier = Modifier) {

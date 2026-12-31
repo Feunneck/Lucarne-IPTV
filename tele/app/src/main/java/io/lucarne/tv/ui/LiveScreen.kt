@@ -547,7 +547,7 @@ private fun LiveRow(repo: Repository, g: LiveGroup, ch: LiveChannel, variants: I
         shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape),
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.06f),
             focusedContainerColor = Color.White.copy(alpha = 0.20f), contentColor = Color.White, focusedContentColor = Color.White),
-        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = if (io.lucarne.tv.BuildConfig.LIGHT) 1f else 1.012f),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = if (Gpu.sobre) 1f else 1.012f),
         border = androidx.tv.material3.ClickableSurfaceDefaults.border(border = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)), shape = shape),
             focusedBorder = androidx.tv.material3.Border(androidx.compose.foundation.BorderStroke(2.dp, Color.White.copy(alpha = 0.92f)), shape = shape)),
     ) {
@@ -614,7 +614,7 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color = C
 
 /** Fondu en haut d'une liste qui défile sous un titre : la ligne à moitié coupée s'efface au lieu de coller au titre. */
 fun Modifier.fadeTop(background: Color = LucarneColors.Bg, height: androidx.compose.ui.unit.Dp = 22.dp, visible: () -> Boolean = { true }): Modifier =
-    if (!io.lucarne.tv.BuildConfig.LIGHT) this.fadeMask(top = height, bottom = null, topVisible = visible, bottomVisible = { false })
+    if (!Gpu.sobre) this.fadeMask(top = height, bottom = null, topVisible = visible, bottomVisible = { false })
     else this.drawWithContent {
         drawContent()
         // seulement quand la liste a défilé : en haut de liste, le fondu recouvrait le cadre du 1er élément (TF1)
@@ -626,12 +626,12 @@ fun Modifier.fadeTop(background: Color = LucarneColors.Bg, height: androidx.comp
 
 fun Modifier.fadeEdges(topHeight: androidx.compose.ui.unit.Dp = 22.dp, bottomHeight: androidx.compose.ui.unit.Dp = 70.dp,
                        topVisible: () -> Boolean = { true }, bottomVisible: () -> Boolean = { true }): Modifier =
-    if (!io.lucarne.tv.BuildConfig.LIGHT) this.fadeMask(top = topHeight, bottom = bottomHeight, topVisible = topVisible, bottomVisible = bottomVisible)
+    if (!Gpu.sobre) this.fadeMask(top = topHeight, bottom = bottomHeight, topVisible = topVisible, bottomVisible = bottomVisible)
     else this.fadeTop(height = topHeight, visible = topVisible).fadeBottom(height = bottomHeight, visible = bottomVisible)
 
 /** Fondu en bas d'une liste qui continue : la rangée coupée par le bord de l'écran s'efface (aperçu volontaire). */
 fun Modifier.fadeBottom(background: Color = LucarneColors.Bg, height: androidx.compose.ui.unit.Dp = 70.dp, visible: () -> Boolean = { true }): Modifier =
-    if (!io.lucarne.tv.BuildConfig.LIGHT) this.fadeMask(top = null, bottom = height, topVisible = { false }, bottomVisible = visible)
+    if (!Gpu.sobre) this.fadeMask(top = null, bottom = height, topVisible = { false }, bottomVisible = visible)
     else this.drawWithContent {
         drawContent()
         if (!visible()) return@drawWithContent
