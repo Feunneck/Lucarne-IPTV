@@ -108,7 +108,7 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
     }
     val favCount = remember(catalog, favs) { catalog.favVod(favs).size }
     val title = when (cat) {
-        CAT_ALL -> "Tous les films"; CAT_FAV -> "Favoris"
+        CAT_ALL -> "Tous les films"; CAT_FAV -> "Ma liste"
         else -> prettyCat(catalog.vodCategoryName[cat] ?: "")
     }
 
@@ -123,12 +123,12 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
     Row(Modifier.fillMaxSize()) {
         CategoryColumn(repo, "vod", catalog.vodColumn, cat, catalog.vodCatCount, toRight = gridReq, header = { sel ->
             ListRow("Tous les films", modifier = if (cat == CAT_ALL) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(catalog.vodGroups.size) }, selected = cat == CAT_ALL) { cat = CAT_ALL; toTop++ }
-            if (favCount > 0) ListRow("$FAV_ON Favoris", modifier = if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(favCount) }, selected = cat == CAT_FAV) { cat = CAT_FAV; toTop++ }
+            if (favCount > 0) ListRow("$FAV_ON Ma liste", modifier = if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(favCount) }, selected = cat == CAT_FAV) { cat = CAT_FAV; toTop++ }
         }) { cat = it; toTop++ }
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
         GridHeader(title, items.size, "films", sort, onFeatured, filter, { filter = it; toTop++ }) { scope.launch { repo.prefs.setVodSort(it) }; toTop++ }
-        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur un film pour l'ajouter aux favoris" else if (waiting) "Tri de A à Z…" else if (filter.isEmpty()) "Aucun film dans cette catégorie" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
+        if (items.isEmpty()) CenterMessage(if (cat == CAT_FAV) "Appui long sur un film pour l'ajouter à ta liste" else if (waiting) "Tri de A à Z…" else if (filter.isEmpty()) "Aucun film dans cette catégorie" else "Aucun titre avec ces filtres : retires-en un pour en voir plus")
         else PosterGrid(items, gridState, key = { it.key }) { index, g ->
             val me = remember { FocusRequester() }
             LaunchedEffect(g.key) { if (reopen == g.key.toString()) { pause(50); runCatching { me.requestFocus() }; reopen = null } }

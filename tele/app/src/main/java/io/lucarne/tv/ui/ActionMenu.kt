@@ -30,8 +30,8 @@ class MenuSpec(val title: String, val subtitle: String? = null, val actions: Lis
 fun vodMenu(g: io.lucarne.tv.data.VodGroup, fav: Boolean, back: FocusRequester?, onOpen: (Int) -> Unit, onPlay: () -> Unit, toggleFav: () -> Unit,
             extra: List<MenuAction> = emptyList()) = MenuSpec(
     g.title, if (g.variants.size > 1) "${g.variants.size} versions" else null,
-    listOf(MenuAction("Voir la fiche") { onOpen(g.primary.id) }, MenuAction("Lire") { onPlay() }) + extra +
-        MenuAction(if (fav) "Retirer des favoris" else "Ajouter aux favoris") { toggleFav() },
+    listOf(MenuAction("Voir la fiche") { onOpen(g.primary.id) }, MenuAction("Lecture") { onPlay() }) + extra +
+        MenuAction(if (fav) "Retirer de ma liste" else "Ajouter à ma liste") { toggleFav() },
     back)
 
 /** Menu d'une série. */
@@ -39,7 +39,7 @@ fun seriesMenu(g: io.lucarne.tv.data.SeriesGroup, fav: Boolean, back: FocusReque
                extra: List<MenuAction> = emptyList()) = MenuSpec(
     g.title, if (g.variants.size > 1) "${g.variants.size} versions" else null,
     listOf(MenuAction("Voir la fiche et les épisodes") { onOpen(g.primary.id) }) + extra +
-        MenuAction(if (fav) "Retirer des favoris" else "Ajouter aux favoris") { toggleFav() },
+        MenuAction(if (fav) "Retirer de ma liste" else "Ajouter à ma liste") { toggleFav() },
     back)
 
 /** Ouvre un menu d'options ; fourni par [ActionMenuHost]. */

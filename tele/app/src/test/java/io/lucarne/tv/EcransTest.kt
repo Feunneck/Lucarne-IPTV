@@ -183,6 +183,7 @@ class EcransTest {
         p.switchAccount(a); org.junit.Assert.assertEquals(setOf(3), p.favLive.first()); org.junit.Assert.assertEquals(setOf("live:5"), p.hiddenCats.first())
     }
     /** La colonne du Guide avec un fournisseur sans « FR TV » : toutes ses catégories, dans son ordre. */
+    @Test fun guideDemain() = home("guideDemain", TAB_LIVE, "moment")
     @Test fun guideCategories() = home("guideCategories", TAB_LIVE, "cat:3")
     @Test fun films() = home("films", TAB_VOD, null)
     private fun vue(nom: String, tab: Int, focus: String?, regler: suspend (Prefs) -> Unit) { val r = repo(); runBlocking { regler(r.prefs) }; shot(nom, focus) { HomeScreen(r, {}, {}, { _, _ -> }, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, initialTab = tab) } }

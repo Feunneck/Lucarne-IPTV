@@ -266,7 +266,7 @@ fun SportScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
 
         run {
             io.lucarne.tv.v2.SportAffiche(mine, nowSec, if (sport == "ALL") null else io.lucarne.tv.data.SportPicks.KINDS.firstOrNull { it.name == sport }?.let { io.lucarne.tv.data.SportPicks.chip(it) },
-                empty = if (updating) "Mise à jour du calendrier…" else "Aucun match prévu dans les 3 prochaines semaines", onWatch = ::watch, onMenu = ::openMenu,
+                empty = if (updating) "Mise à jour du calendrier…" else "Pas de match prévu dans les prochains jours", onWatch = ::watch, onMenu = ::openMenu,
                 onResetFilter = if (sport != "ALL") ({ pick("ALL") }) else null)
             return@Column
         }

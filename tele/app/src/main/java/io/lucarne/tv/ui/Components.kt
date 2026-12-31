@@ -230,7 +230,7 @@ fun LucarneButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     Button(onClick = onClick, enabled = enabled, modifier = modifier,
         scale = ButtonDefaults.scale(focusedScale = 1.05f),
         colors = ButtonDefaults.colors(containerColor = LucarneColors.Button.copy(alpha = 0.92f), contentColor = LucarneColors.Text,
-            focusedContainerColor = Color.White, focusedContentColor = LucarneColors.Bg,
+            focusedContainerColor = LucarneColors.Accent, focusedContentColor = LucarneColors.Bg,
             disabledContainerColor = LucarneColors.Button.copy(alpha = 0.4f), disabledContentColor = LucarneColors.Muted),
         border = ButtonDefaults.border(border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), shape = RoundedCornerShape(50)),
             focusedBorder = Border(BorderStroke(0.dp, Color.Transparent), shape = RoundedCornerShape(50))),
@@ -307,7 +307,7 @@ fun MetaLine(items: List<String>, size: Int = 15) {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = LucarneType.Title, fontWeight = FontWeight.Bold, color = Color.White, modifier = modifier)
+    Text(text, fontSize = 21.sp, fontFamily = TitleFont, color = Color.White, modifier = modifier)
 }
 
 /** Dégradé propre à chaque titre (toujours le même pour un titre donné), pour les affiches manquantes. */

@@ -161,13 +161,13 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
                         val v = variants.first { it.id == vid }
                         LucarneButton("▶  Reprendre à ${msToClock(pos)}" + if (variants.size > 1) " · ${catalog.vodLabel(v)}" else "", Modifier.focusRequester(mainReq).previewFocus("main"), primary = true) { launch(vid, false) }
                     }
-                    LucarneButton(if (resume != null) "↺  Depuis le début" else "▶  Lire", if (resume == null) Modifier.focusRequester(mainReq).previewFocus("main") else Modifier, primary = resume == null) {
+                    LucarneButton(if (resume != null) "↺  Depuis le début" else "▶  Lecture", if (resume == null) Modifier.focusRequester(mainReq).previewFocus("main") else Modifier, primary = resume == null) {
                         launch(preferred.id, true)
                     }
                     if (variants.size > 1) LucarneButton("Version : " + (vodOptions(catalog, listOf(preferred)).first().label) + "  ▾") { picker = true }
                     val trailer = info?.trailer ?: group?.trailer ?: vod.trailer
                     if (trailer != null) LucarneButton("Bande-annonce") { Trailer.open(ctx, trailer) }
-                    LucarneButton(if (isFav) "$FAV_ON  Favori" else "$FAV_OFF  Favori") { scope.launch { if (isFav) variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavVod(it.id) } else repo.prefs.toggleFavVod(vod.id) } }
+                    LucarneButton(if (isFav) "✓  Ma liste" else "+  Ma liste") { scope.launch { if (isFav) variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavVod(it.id) } else repo.prefs.toggleFavVod(vod.id) } }
                 }
                 Spacer(Modifier.height(14.dp))
                 val director = info?.director?.takeIf { it.isNotBlank() } ?: tmdb?.director
@@ -194,6 +194,7 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
                     }
                 }
             }
+            Suggestions(repo, "movie", variants.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0, group?.key ?: "", group?.categoryIds?.toList() ?: listOf(vod.categoryId), SafeH, onOpenVod)
             if (variants.size > 1) Text("Versions disponibles : " + variants.joinToString("  ·  ") { catalog.vodLabel(it) }, fontSize = LucarneType.Caption, color = LucarneColors.Muted,
                 modifier = Modifier.padding(start = SafeH, end = SafeH, top = 14.dp))
         }
@@ -202,6 +203,37 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
             VariantPicker(title, options = vodOptions(catalog, variants),
                 memory = Triple(repo.prefs, "vod", group?.key ?: "id:${vod.id}"), onPick = { picker = false; launch(it, true) }, onClose = { picker = false })
         }
+    }
+}
+
+/** Les saisons dans l'ordre, les bonus (saison 0) à la fin, comme sur l'iPhone. */
+internal fun saisonsEnOrdre(s: Collection<Int>): List<Int> = s.sortedBy { if (it == 0) Int.MAX_VALUE else it }
+
+private class Voisin(val key: String, val id: Int, val title: String, val image: String?, val rating: String?, val year: String?, val film: io.lucarne.tv.data.VodGroup? = null)
+
+/** Au bas d'une fiche : les titres proches selon TMDB s'il y en a au moins quatre dans le catalogue, sinon ceux du même rayon. */
+@Composable
+private fun Suggestions(repo: Repository, type: String, tmdb: Int, key: String, cats: List<String>, start: Dp, onOpen: (Int) -> Unit) {
+    val catalog = repo.catalog ?: return
+    val rows by produceState<Pair<String, List<Voisin>>?>(null, type, tmdb, key) {
+        val ids = if (tmdb > 0) try { repo.tmdb?.recommendations(type, tmdb).orEmpty() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } else emptyList()
+        val hidden = runCatching { repo.prefs.hiddenCats.first() }.getOrDefault(emptySet())
+        value = bg {
+            fun film(g: io.lucarne.tv.data.VodGroup) = Voisin(g.key, g.primary.id, stripYear(g.title), g.icon, g.rating?.let(::ratingChip), yearOf(g.title), g)
+            fun serie(g: io.lucarne.tv.data.SeriesGroup) = Voisin(g.key, g.primary.id, stripYear(g.title), g.cover, g.rating?.let(::ratingChip), yearOf(g.title))
+            val movie = type == "movie"
+            val near = (if (movie) ids.mapNotNull { catalog.vodGroupByTmdb[it] }.map(::film) else ids.mapNotNull { catalog.seriesGroupByTmdb[it] }.map(::serie)).distinctBy { it.key }.filter { it.key != key }.take(18)
+            if (near.size >= 4) "Tu aimeras aussi" to near
+            else "Dans le même rayon" to cats.firstOrNull { (if (movie) "vod:$it" else "series:$it") !in hidden }.let { c ->
+                if (movie) catalog.vodGroupsByCat[c].orEmpty().asSequence().filter { it.key != key }.take(18).map(::film).toList()
+                else catalog.seriesGroupsByCat[c].orEmpty().asSequence().filter { it.key != key }.take(18).map(::serie).toList() }
+        }
+    }
+    val (titre, l) = rows ?: return
+    if (l.isEmpty()) return
+    Text(titre, fontSize = 21.sp, fontFamily = TitleFont, color = Color.White, modifier = Modifier.padding(start = start, top = 14.dp))
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = start, vertical = 12.dp)) {
+        itemsIndexed(l, key = { _, v -> v.key }) { i, v -> PosterCard(v.title, v.film?.let { vodPosterOf(repo, it) } ?: v.image, width = 128.dp, badge = v.rating, sub = v.year, modifier = Modifier.previewFocus("proche:$i")) { onOpen(v.id) } }
     }
 }
 
@@ -217,7 +249,7 @@ private fun CreditLine(label: String, value: String) {
 // FICHE SÉRIE : en-tête, boutons, création ; saisons en colonne, épisodes en grandes lignes ; distribution en bas
 // ------------------------------------------------------------------------------------------------------------------
 @Composable
-fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, onOpenPerson: (Int) -> Unit = {}) {
+fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, onOpenPerson: (Int) -> Unit = {}, onOpenSeries: (Int) -> Unit = {}) {
     val catalog = repo.catalog
     val group = catalog?.seriesGroupById?.get(id)
     val base = group?.primary ?: catalog?.seriesById?.get(id)
@@ -252,7 +284,7 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
     LoadEffect(variantId) {
         info = null
         info = repo.seriesInfo(variantId)
-        if (season < 0 || info?.seasons?.containsKey(season) != true) season = info?.seasons?.keys?.firstOrNull() ?: -1
+        if (season < 0 || info?.seasons?.containsKey(season) != true) season = info?.seasons?.keys?.let(::saisonsEnOrdre)?.firstOrNull() ?: -1
     }
     LoadEffect(tmdbId) { if (tmdbId > 0) tmdb = repo.tmdb?.details("tv", tmdbId) }
     LoadEffect(info, season) {
@@ -319,7 +351,7 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                                 Modifier.focusRequester(mainReq).previewFocus("main"), primary = true) { onPlay(variantId, next.id) }
                         }
                         if (info?.trailer != null) LucarneButton("Bande-annonce") { Trailer.open(ctx, info!!.trailer!!) }
-                        LucarneButton(if (isFav) "$FAV_ON  Favori" else "$FAV_OFF  Favori") { scope.launch { if (isFav) variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavSeries(it.id) } else repo.prefs.toggleFavSeries(base.id) } }
+                        LucarneButton(if (isFav) "✓  Ma liste" else "+  Ma liste") { scope.launch { if (isFav) variants.filter { it.id in favs }.forEach { repo.prefs.toggleFavSeries(it.id) } else repo.prefs.toggleFavSeries(base.id) } }
                     }
                     tmdb?.director?.let { Spacer(Modifier.height(10.dp)); CreditLine("Création", it) }
                 } else {
@@ -336,7 +368,7 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                 }
             }
             Spacer(Modifier.height(16.dp))
-            val seasons = info?.seasons?.keys?.toList().orEmpty()
+            val seasons = info?.seasons?.keys?.let(::saisonsEnOrdre).orEmpty()
             val seasonsState = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(seasonPlaced, seasons.size) { if (seasonPlaced) seasons.indexOf(season).takeIf { it > 0 }?.let { seasonsState.scrollToItem((it - 1).coerceAtLeast(0)) } }
             Row(Modifier.weight(1f).padding(horizontal = SafeH).onFocusChanged { below = it.hasFocus }) {
@@ -349,12 +381,12 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                         val allSeen = list.isNotEmpty() && n == list.size
                         val seasonReq = remember { FocusRequester() }   // le focus revient sur la saison à la fermeture du menu
                         val seasonMenu = {
-                            menu(MenuSpec("Saison $s", "${list.size} épisode${if (list.size > 1) "s" else ""}", listOf(
+                            menu(MenuSpec(if (s == 0) "Bonus" else "Saison $s", "${list.size} épisode${if (list.size > 1) "s" else ""}", listOf(
                                 MenuAction(if (allSeen) "Marquer toute la saison comme non vue" else "Marquer toute la saison comme vue") {
                                     scope.launch { repo.prefs.markWatchedAll(list.flatMap { ep -> listOfNotNull("ep:$variantId:${ep.id}", sharedKey(ep)) }, !allSeen) }
                                 }), back = seasonReq))
                         }
-                        SeasonItem("Saison $s", "${list.size} épisode${if (list.size > 1) "s" else ""}" + if (n > 0) " · $n vu${if (n > 1) "s" else ""}" else "", s == season, Modifier.focusRequester(seasonReq).previewFocus("season:$si"), onLongClick = seasonMenu) { season = s }
+                        SeasonItem(if (s == 0) "Bonus" else "Saison $s", "${list.size} épisode${if (list.size > 1) "s" else ""}" + if (n > 0) " · $n vu${if (n > 1) "s" else ""}" else "", s == season, Modifier.focusRequester(seasonReq).previewFocus("season:$si"), onLongClick = seasonMenu) { season = s }
                     }
                 }
                 Spacer(Modifier.width(18.dp))
@@ -369,7 +401,7 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                         EpisodeCard(ep, t, positions[ep.id] ?: 0L, isSeen, Modifier.focusRequester(me).previewFocus("ep:$ei"), fallbackImage = backdrop ?: group?.cover ?: series.cover,
                             onLongClick = {
                                 menu(MenuSpec("S${ep.season} E${ep.number} · ${cleanEpisodeTitle(ep.title)}", null, listOf(
-                                    MenuAction("Lire") { onPlay(variantId, ep.id) },
+                                    MenuAction("Lecture") { onPlay(variantId, ep.id) },
                                     MenuAction(if (isSeen) "Marquer comme non vu" else "Marquer comme vu") { scope.launch { repo.prefs.markWatched("ep:$variantId:${ep.id}", !isSeen); sharedKey(ep)?.let { repo.prefs.markWatched(it, !isSeen) } } },
                                     // rattrapage en une écriture : tout ce qui précède (saisons d'avant + cet épisode) devient « vu »
                                     MenuAction("Marquer vu jusqu'ici") {
@@ -386,11 +418,12 @@ fun SeriesDetailScreen(repo: Repository, id: Int, onPlay: (Int, Int) -> Unit, on
                     }
                     val people = tmdb?.cast.orEmpty().take(15)
                     if (people.isNotEmpty()) item {
-                        Text("Distribution", fontSize = LucarneType.Title, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 10.dp))
+                        Text("Distribution", fontSize = 21.sp, fontFamily = TitleFont, color = Color.White, modifier = Modifier.padding(top = 10.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp)) {
                             items(people, key = { it.name + it.id }) { p -> PersonCard(p.name, p.role, p.photo) { if (p.id > 0) onOpenPerson(p.id) } }
                         }
                     }
+                    item(key = "suggestions") { Column { Suggestions(repo, "tv", tmdbId, group?.key ?: "", group?.categoryIds?.toList() ?: listOf(base.categoryId), 4.dp, onOpenSeries) } }
                 }
             }
         }

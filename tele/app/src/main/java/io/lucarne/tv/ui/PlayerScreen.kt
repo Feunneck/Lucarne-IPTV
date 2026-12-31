@@ -823,6 +823,15 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         if (skipPlay) player.play()
     }
     LaunchedEffect(tsSeekTick) { if (tsSeekTick > 0) { delay(450); applyReplaySeek() } }
+    // minuterie : prévient une minute avant, puis arrête et quitte le lecteur
+    val finMinuterie by Minuterie.fin.collectAsState()
+    LaunchedEffect(finMinuterie) {
+        val r = Minuterie.reste(finMinuterie) ?: run { if (finMinuterie > 0) Minuterie.annuler(); return@LaunchedEffect }
+        if (r > 65_000) { delay(r - 60_000); tsNote = "La lecture s'arrête dans une minute" }
+        delay((finMinuterie - System.currentTimeMillis()).coerceAtLeast(0))
+        Minuterie.annuler(); saveProgress(); player.pause(); onExit()
+    }
+    var vitesse by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(tsNote) { if (tsNote != null) { delay(3_500); tsNote = null } }
     LaunchedEffect(endPrompt) { if (endPrompt) { delay(15_000); endPrompt = false } }
 
@@ -1232,7 +1241,8 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 ZapPeekBubble(repo, zapGroups[i], i + 1, zapPeek, Modifier.align(if (zapPeek < 0) Alignment.BottomStart else Alignment.BottomEnd),
                     bottom = lift.coerceAtLeast(110.dp))
             }
-            if (isLive && channel != null) {
+            // isolée : le différé avance chaque seconde, seule la barre se redessine
+            if (isLive && channel != null) { Isole {
                 val now = epg.nowEntry(); val next = epg.nextEntry()
                 val delayed = tsActive && (!player.playWhenReady || liveDelay >= 10_000)
                 val num = zapIndex() + 1
@@ -1255,7 +1265,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                         else -> CtlButton("Options")
                     } },
                     sel = vodSel, scrub = liveScrub, modifier = Modifier.align(Alignment.BottomStart).onSizeChanged { overlayPx = it.height })
-            }
+            } }
             else if (!isLive && tl != null) {
                 // replay : la barre suit l'émission demandée, prolongée au-delà de sa fin annoncée ; 30 min après, l'émission
                 // que le guide annonce à cette heure prend le relais (sans coupure : c'est la même lecture)
@@ -1390,6 +1400,23 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                             ListRow(if (has) "🔔  Rappel prévu" else "🔔  Me prévenir", secondary = "À suivre ${hhmm(nx.start)} · ${nx.title}") {
                                 closePanels(); remindNext(liveId, epg)
                             }
+                        }
+                    }
+                    item {
+                        val f = finMinuterie
+                        ListRow("Minuterie", secondary = if (f > 0) "Arrêt à ${hhmm(f / 1000)}" else "S'endormir devant, sans rater la suite") {
+                            closePanels()
+                            menu(MenuSpec("Minuterie", if (f > 0) "Arrêt prévu à ${hhmm(f / 1000)}" else null, Minuterie.CHOIX.map { n -> MenuAction("Arrêter dans $n min") { Minuterie.dans(n); tsNote = "La lecture s'arrêtera à ${hhmm(System.currentTimeMillis() / 1000 + n * 60L)}" } } +
+                                listOfNotNull(if (f > 0) MenuAction("Annuler l'arrêt") { Minuterie.annuler(); tsNote = "Minuterie annulée" } else null), back = rootFocus))
+                        }
+                    }
+                    if (target is PlayerTarget.Vod || target is PlayerTarget.Episode) item {
+                        fun nom(v: Float) = if (v == 1f) "Normale" else v.toString().removeSuffix(".0").replace('.', ',') + "×"
+                        ListRow("Vitesse", secondary = nom(vitesse)) {
+                            closePanels()
+                            menu(MenuSpec("Vitesse", null, listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { v -> MenuAction((if (v == vitesse) "✓  " else "") + nom(v)) { player.setPlaybackSpeed(v); vitesse = v
+                                // un son envoyé tel quel à l'ampli garde sa vitesse : on dit ce qui se passe vraiment
+                                scope.launch { delay(900); val reel = player.playbackParameters.speed; if (reel != v) { vitesse = reel; tsNote = "Vitesse indisponible avec ce son" } } } }, back = rootFocus))
                         }
                     }
                     // films : la version (langue et qualité) est toujours visible, même seule

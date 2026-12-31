@@ -130,7 +130,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
         composable(Routes.SERIES_DETAIL, arguments = listOf(navArgument("id") { type = NavType.IntType })) {
             val id = it.arguments!!.getInt("id")
             WithCatalog(repo) {
-                SeriesDetailScreen(repo, id, onPlay = { sid, ep -> nav.navigate(Routes.playEp(sid, ep)) }, onOpenPerson = { nav.navigate(Routes.person(it)) })
+                SeriesDetailScreen(repo, id, onPlay = { sid, ep -> nav.navigate(Routes.playEp(sid, ep)) }, onOpenPerson = { nav.navigate(Routes.person(it)) }, onOpenSeries = { nav.navigate(Routes.series(it)) })
             }
         }
         composable(Routes.SEE_ALL, arguments = listOf(navArgument("code") { type = NavType.StringType })) {

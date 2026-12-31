@@ -264,7 +264,7 @@ fun ChannelCard(name: String, logo: String?, now: String?, progress: Float?, mod
 /** Titre d'une rangée (20 sp, gras), aligné sur la marge de sécurité. */
 @Composable
 fun RowHeader(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = LucarneType.Title, fontWeight = FontWeight.Bold, color = Color.White, modifier = modifier.padding(start = SafeH, top = 14.dp))
+    Text(text, fontSize = 21.sp, fontFamily = TitleFont, color = Color.White, modifier = modifier.padding(start = SafeH, top = 14.dp))
 }
 
 /** Grand numéro des « Tendances » (1 à 10), posé contre l'affiche. */

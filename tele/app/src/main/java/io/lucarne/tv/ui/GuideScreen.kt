@@ -44,7 +44,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val DP_PER_MIN = 4f          // 4 dp par minute → 30 min = 120 dp
-private const val WINDOW_MIN = 6 * 60
 private val CHANNEL_W = 168.dp
 private val ROW_H = 46.dp
 
@@ -78,7 +77,13 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
     val groups = remember(catalog, cat, favs, recentSnap) { groupsFor(catalog, cat, favs, recentSnap).take(400) }
     val playCat = if (cat == CAT_RECENT || cat == CAT_NEW) CAT_ALL else cat
     // Début de la grille : demi-heure en cours moins 30 min
-    val origin = remember { val n = System.currentTimeMillis() / 1000; (n - n % 1800) - 1800 }
+    // ou le moment choisi en tête : ce soir, demain, les jours suivants
+    var demi by remember { mutableLongStateOf(System.currentTimeMillis() / 1_800_000) }   // relus à chaque demi-heure : « Ce soir » et « Demain » restent justes
+    val moments = remember(demi) { GuideJours.liste(System.currentTimeMillis() / 1000) }
+    var moment by remember { mutableStateOf(moments[if (UiMode.preview && UiMode.focus == "moment") 2 else 0]) }
+    val enDirect = moment.debut == 0L
+    val origin = remember(moment) { moment.debut.takeIf { it > 0 } ?: run { val n = System.currentTimeMillis() / 1000; (n - n % 1800) - 1800 } }
+    val windowMin = moment.minutes
     // curseur horaire : Haut / Bas visent la case de la ligne voisine qui contient cette heure
     val nav = remember { GuideNav(System.currentTimeMillis() / 1000) }
     val hScroll = rememberScrollState()
@@ -89,12 +94,19 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
     val density = LocalDensity.current
     var nowSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     // calé sur le changement de minute (l'heure affichée en tête du Guide retardait jusqu'à 30 s)
-    LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); nowSec = System.currentTimeMillis() / 1000 } }
+    LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000 + 50); nowSec = System.currentTimeMillis() / 1000; demi = nowSec / 1800 } }
     val nowX = ((nowSec - origin) / 60f * DP_PER_MIN).dp
     fun goNow() = scope.launch {
         nav.cursor = System.currentTimeMillis() / 1000
         val x = with(density) { (nowX - 60.dp).coerceAtLeast(0.dp).roundToPx() }
         if (UiMode.preview) hScroll.scrollTo(x) else hScroll.animateScrollTo(x)
+    }
+    val premier = remember { booleanArrayOf(true) }
+    LaunchedEffect(moment) {
+        nav.left = if (enDirect) 0L else origin
+        if (premier[0]) { premier[0] = false; return@LaunchedEffect }   // l'ouverture se place elle-même, plus bas
+        hovered.value = null
+        if (enDirect) goNow() else { nav.cursor = origin + 900; hScroll.scrollTo(0) }
     }
     // la chaîne en lecture (la dernière regardée) : ▶ devant son nom, et l'aperçu en attendant un programme sous le curseur
     val playing = remember(catalog, lastLive) { catalog.liveGroupById[lastLive] }
@@ -129,27 +141,33 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
             Text(catTitle, fontSize = LucarneType.Label, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
             val realTotal = if (cat == CAT_ALL) catalog.liveGroups.size else groups.size
             Text("  ·  " + (if (realTotal > groups.size) "${fmtCount(groups.size)} affichées sur ${fmtCount(realTotal)}" else fmtCount(realTotal)) + (if (cat == CAT_ALL && realTotal <= groups.size) "" else " chaînes"), fontSize = LucarneType.Label, color = LucarneColors.Muted, maxLines = 1)
-            Spacer(Modifier.weight(1f))
+            // le moment affiché : Haut depuis la première chaîne, puis Gauche et Droite
+            LazyRow(Modifier.weight(1f).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(moments, key = { _, m -> m.nom }) { i, m ->
+                    MomentPill(m.nom, m.debut == moment.debut, onDown = { nav.focusRow(rows.firstVisibleItemIndex) || nav.focusChannel(rows.firstVisibleItemIndex) },
+                        onLeave = { gridFocused = false; backNavG.focusCategory?.invoke() }, first = i == 0) { moment = m }
+                }
+            }
             if (groups.size > 8 && realTotal <= groups.size) Isolated { Text("$here / ${groups.size}", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.7f), maxLines = 1) }
         }
 
         // ---------- en-tête horaire : la date et l'heure dans la colonne des chaînes, puis l'échelle ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(dayFr(nowSec), fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+            Text(dayFr(if (enDirect) nowSec else origin), fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
                 modifier = Modifier.width(CHANNEL_W + 6.dp).padding(start = 4.dp))
             // repère à moitié sorti à gauche (grille défilée) : effacé en fondu plutôt que coupé net
             Box(Modifier.horizontalScroll(hScroll)) {
                 Row {
-                    for (i in 0 until WINDOW_MIN / 30) {
+                    for (i in 0 until windowMin / 30) {
                         val x = (i * 30 * DP_PER_MIN).dp
                         // la pastille de l'heure actuelle recouvrait le repère voisin (« 16:00 ») : on masque ce repère
-                        val hidden = (x - nowX).value in -72f..30f   // étiquette (~45 dp) qui toucherait la pastille (de −21 à +30 dp autour de maintenant)
+                        val hidden = enDirect && (x - nowX).value in -72f..30f   // étiquette (~45 dp) qui toucherait la pastille (de −21 à +30 dp autour de maintenant)
                         Text(if (hidden) "" else hhmm(origin + i * 1800L), fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f),
                             modifier = Modifier.width((30 * DP_PER_MIN).dp).graphicsLayer { alpha = if (x.toPx() < hScroll.value - 2f) 0f else 1f }.padding(start = 4.dp))
                     }
                 }
                 // repère « maintenant » sur l'échelle
-                Text(hhmm(nowSec), fontSize = LucarneType.Caption, fontWeight = FontWeight.Bold, color = Color.White,
+                if (enDirect) Text(hhmm(nowSec), fontSize = LucarneType.Caption, fontWeight = FontWeight.Bold, color = Color.White,
                     modifier = Modifier.offset(x = nowX - 21.dp).background(LucarneColors.Live, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
             }
         }
@@ -225,11 +243,11 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                         // pas d'espacement entre les cases : il s'additionnait et décalait les programmes par rapport à l'échelle.
                         // Toutes les lignes ont la même largeur (8 h) : une ligne plus courte (en chargement, guide incomplet)
                         // abaissait le défilement maximal partagé et ramenait toute la grille vers la gauche en descendant.
-                        Row(Modifier.fillMaxHeight().width((WINDOW_MIN * DP_PER_MIN).dp)) {
+                        Row(Modifier.fillMaxHeight().width((windowMin * DP_PER_MIN).dp)) {
                             val list = epg
                             val calc = remember(list, origin) {
                                 if (list == null) null else {
-                                    val iw = list.filter { it.stop > origin && it.start < origin + WINDOW_MIN * 60 }
+                                    val iw = list.filter { it.stop > origin && it.start < origin + windowMin * 60 }
                                     val sorted = iw.sortedBy { it.start }
                                     val nextStarts = LongArray(sorted.size)
                                     for (i in sorted.indices.reversed()) {
@@ -239,7 +257,7 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                                     val sg = ArrayList<Triple<EpgEntry, Long, Long>>()
                                     var cur = origin
                                     for ((idx, e) in sorted.withIndex()) {
-                                        val s0 = maxOf(e.start, origin, cur); val st0 = minOf(e.stop, nextStarts[idx], origin + WINDOW_MIN * 60)
+                                        val s0 = maxOf(e.start, origin, cur); val st0 = minOf(e.stop, nextStarts[idx], origin + windowMin * 60)
                                         if (st0 - s0 < 60) continue
                                         sg += Triple(e, s0, st0); cur = st0
                                     }
@@ -249,7 +267,7 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                             val inWindow = calc?.first
                             when {
                                 list == null -> Box(Modifier.width(400.dp).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { Text("…", color = LucarneColors.Muted) }
-                                inWindow.isNullOrEmpty() -> EmptyCells(origin, origin + WINDOW_MIN * 60, origin, "Aucune info",
+                                inWindow.isNullOrEmpty() -> EmptyCells(origin, origin + windowMin * 60, origin, "Aucune info",
                                     onFocus = { hovered.value = Triple(g, null, nowSec) }, tags = if (io.lucarne.tv.ui.UiMode.preview) listOf("guide:$rowIndex:0", "guide:$rowIndex:now") else emptyList()) { onPlayLive(g.primary.id, playCat) }
                                 else -> {
                                     var cursor = origin
@@ -273,7 +291,7 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                                         ProgramCell(e.start, e.title, w, stop = e.stop, now = isNow, past = e.stop <= nowSec, span = s to st,
                                             bell = rem != null && reminders.covering(rem) != null,
                                             tags = if (io.lucarne.tv.ui.UiMode.preview) listOfNotNull("guide:$rowIndex:${shown++}", if (isNow) "guide:$rowIndex:now" else null) else { shown++; emptyList() },
-                                            entry = if (isNow && rowIndex == 0) entryCell else null,
+                                            entry = if (rowIndex == 0 && (if (enDirect) isNow else k == 0)) entryCell else null,
                                             // émission à venir : appui long → « Me prévenir » / « Retirer le rappel »
                                             // programme en cours : appui long = sa fiche (OK lance la chaîne)
                                             onLongClick = if (isNow) ({ _: FocusRequester -> selected = g.primary to e }) else rem?.let { r -> { back: FocusRequester -> menu(MenuSpec(e.title, "${g.title} · ${dateFr(e.start)} à ${hhmm(e.start)}",
@@ -286,14 +304,14 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                                         cursor = st
                                     }
                                     // fin du guide avant la fin de la fenêtre (souvent vers 1 h du matin) : même chose
-                                    val end = origin + WINDOW_MIN * 60
+                                    val end = origin + windowMin * 60
                                     if (end - cursor >= 1800) EmptyCells(cursor, end, origin, "Aucune info",
                                         onFocus = { hovered.value = Triple(g, null, nowSec) }) { onPlayLive(g.primary.id, playCat) }
                                 }
                             }
                         }
                         // ligne « maintenant » : rouge, fine
-                        Box(Modifier.offset(x = nowX).width(1.dp).fillMaxHeight().background(LucarneColors.Live.copy(alpha = 0.55f)))   // fin et translucide : le texte des cases reste lisible
+                        if (enDirect) Box(Modifier.offset(x = nowX).width(1.dp).fillMaxHeight().background(LucarneColors.Live.copy(alpha = 0.55f)))   // fin et translucide : le texte des cases reste lisible
                     }
                     }
                 }
@@ -595,6 +613,8 @@ class GuideNav(start: Long) {
     var chRow = -1
     var skipLeftUp = false
     private var lastSpan: Pair<Long, Long>? = null
+    /** Début de la grille quand elle montre un autre moment que maintenant, 0 sinon : la première case y mène à la chaîne. */
+    var left = 0L
     fun focused(span: Pair<Long, Long>) {
         anyFocus = true
         chRow = -1; lastSpan = span
@@ -610,12 +630,12 @@ class GuideNav(start: Long) {
                 // recherche de focus normale (la chaîne voisine est alignée dessous / dessus et la liste défile toute seule)
                 android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_UP -> return false
                 android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    val c = rows[row]?.firstOrNull { now >= it.start && now < it.end } ?: return false
+                    val c = (rows[row]?.firstOrNull { now >= it.start && now < it.end } ?: if (left > 0) rows[row]?.minByOrNull { it.start } else null) ?: return false
                     horizontal = true
                     return runCatching { c.req.requestFocus() }.isSuccess
                 }
             }
-        } else if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT && now > 0L && lastSpan?.let { now >= it.first && now < it.second } == true) {
+        } else if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT && now > 0L && lastSpan?.let { if (left > 0) it.first <= left else now >= it.first && now < it.second } == true) {
             skipLeftUp = true
             if (focusChannel(row)) return true
             skipLeftUp = false
@@ -679,3 +699,26 @@ internal object GuideDilation {
 /** Aperçu du Guide : la variante la plus légère connue (SD/HD) plutôt que le 4K/FHD de la lecture, pour ne pas charger la connexion ; à défaut, la principale. */
 private fun previewVariant(g: io.lucarne.tv.data.LiveGroup): io.lucarne.tv.data.LiveChannel =
     g.variants.filter { io.lucarne.tv.data.Grouping.weight(it.name, null).let { w -> w in 1..2 } }.minByOrNull { io.lucarne.tv.data.Grouping.weight(it.name, null) } ?: g.primary
+
+/** « Ce soir », « Demain »… : un appui déplace la grille, Bas y redescend, Retour ou Gauche au bord rend les catégories. */
+@Composable
+private fun MomentPill(nom: String, actif: Boolean, first: Boolean, onDown: () -> Boolean, onLeave: () -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    var down by remember { mutableStateOf(false) }
+    Box(Modifier.height(28.dp).onFocusChanged { focused = it.isFocused; if (!it.isFocused) down = false }
+        .onKeyEvent { ev ->
+            val press = ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+            when (ev.nativeKeyEvent.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> { if (press) down = true else if (down) { down = false; onClick() }; true }
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> press && onDown()
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (first) { if (press) onLeave(); true } else false
+                android.view.KeyEvent.KEYCODE_BACK -> { if (!press) onLeave(); true }
+                else -> false
+            }
+        }.focusable()
+        .background(if (focused) LucarneColors.Accent else Color.White.copy(alpha = if (actif) 0.20f else 0.06f), RoundedCornerShape(14.dp))
+        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text(nom, fontSize = LucarneType.Caption, fontWeight = if (actif) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false,
+            color = if (focused) LucarneColors.Bg else Color.White.copy(alpha = if (actif) 1f else 0.7f))
+    }
+}

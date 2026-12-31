@@ -92,7 +92,7 @@ fun rememberEdgeIntoView(top: Dp, bottom: Dp): androidx.compose.foundation.gestu
 @Composable
 fun SectionHeader(text: String, count: Int? = null, modifier: Modifier = Modifier, note: String? = null) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Text(text, fontSize = LucarneType.Title, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+        Text(text, fontSize = 21.sp, fontFamily = TitleFont, color = Color.White, maxLines = 1)
         if (count != null) { Spacer(Modifier.width(10.dp)); Text(fmtCount(count), fontSize = LucarneType.Label, color = LucarneColors.Muted, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp)) }
         if (note != null) { Spacer(Modifier.width(10.dp)); Text(note, fontSize = LucarneType.Caption, color = LucarneColors.Muted, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp)) }
