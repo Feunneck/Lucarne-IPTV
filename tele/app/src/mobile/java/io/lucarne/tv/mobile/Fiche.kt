@@ -90,6 +90,7 @@ fun FicheFilm(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions
     var info by remember(id) { mutableStateOf<VodInfo?>(null) }; var t by remember(id) { mutableStateOf<Tmdb.Info?>(null) }; var saga by remember(id) { mutableStateOf<Rail?>(null) }
     val favs by repo.prefs.favVod.collectAsState(emptySet()); val cont by repo.prefs.continueWatching.collectAsState(emptyList()); val langue by repo.prefs.audioLang.collectAsState("fr")
     val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current; val ctx = androidx.compose.ui.platform.LocalContext.current
+    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.marqueNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
     var garde by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(g.key) { garde = runCatching { repo.prefs.quality("vod", g.key) }.getOrNull() }
     val options = remember(g) { vodOptions(catalog, g.variants) }
@@ -110,6 +111,8 @@ fun FicheFilm(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions
                 if (reprise != null) Barre(reprise.progress, Modifier.fillMaxWidth())
                 Row(Modifier.widthIn(max = 480.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Bouton("Ma liste", Modifier.weight(1f), icone = if (dedans.isEmpty()) Signe.PLUS else Signe.COCHE) { scope.launch { if (dedans.isEmpty()) repo.prefs.toggleFavVod(g.primary.id) else dedans.forEach { repo.prefs.toggleFavVod(it.id) } } }
+                    val v = catalog.vodById[choisi.id]
+                    if (v != null && (dl != null || io.lucarne.tv.ui.UiMode.preview)) { val t = file.firstOrNull { it.compte == compte && g.variants.any { x -> it.id == "vod:${x.id}" } }; Box(Modifier.height(50.dp).background(Color.White.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) { BoutonTelecharger(t, stripYear(g.title)) { droit(); dl?.ajouter(telecharge(compte, catalog, v)) } } }
                     if (reprise != null) Bouton("Depuis le début", Modifier.weight(1f)) { val v = reprise.key.substringAfter(":").toInt(); scope.launch { repo.prefs.removeContinue(reprise.key); a.lireFilm(v) } }
                     (info?.trailer ?: g.trailer)?.let { b -> if (reprise == null) Bouton("Bande-annonce", Modifier.weight(1f)) { Trailer.open(ctx, b) } }
                 }
@@ -132,7 +135,8 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
     var info by remember(vid) { mutableStateOf<SeriesInfo?>(null) }; var rate by remember(vid) { mutableStateOf(false) }; var t by remember(id) { mutableStateOf<Tmdb.Info?>(null) }
     var saison by rememberSaveable(vid) { mutableIntStateOf(-1) }; var stills by remember { mutableStateOf<Map<Int, Tmdb.Episode>>(emptyMap()) }
     val favs by repo.prefs.favSeries.collectAsState(emptySet()); val cont by repo.prefs.continueWatching.collectAsState(emptyList()); val vus by repo.prefs.watched.collectAsState(emptySet())
-    val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current
+    val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current; val ctx = androidx.compose.ui.platform.LocalContext.current
+    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.marqueNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
     val tid = g.variants.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0; val options = remember(g) { seriesOptions(catalog, g.variants) }
     LaunchedEffect(id) { if (g.variants.size > 1 && id == g.primary.id) repo.prefs.quality("series", g.key)?.let { q -> options.firstOrNull { it.named(q) }?.let { vid = it.id } }; if (tid > 0) t = runCatching { repo.tmdb?.details("tv", tid) }.getOrNull() }
     LoadEffect(vid) { info = runCatching { repo.seriesInfo(vid) }.getOrNull(); rate = info == null }
@@ -159,7 +163,8 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
         }
         large("resume") { Resume(t?.overview ?: info?.plot ?: g.primary.plot) }
         if (options.size > 1) large("versions") { LazyRow(contentPadding = PaddingValues(horizontal = marge()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(options) { o -> Pastille(o.label, o.id == vid) { vid = o.id; scope.launch { repo.prefs.setQuality("series", g.key, o.label) } } } } }
-        large("episodes") { Column { TitreRangee("Épisodes"); if (saisons.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = marge()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(saisons) { s -> Pastille(if (s == 0) "Bonus" else "Saison $s", s == saison) { saison = s } } } } }
+        large("episodes") { Column { Row(verticalAlignment = Alignment.CenterVertically) { TitreRangee("Épisodes", Modifier.weight(1f)); val reste = eps.filter { e -> file.none { it.id == "ep:$vid:${e.id}" && it.compte == compte && !it.auto } }
+            if (dl != null && reste.isNotEmpty()) Row(Modifier.heightIn(min = 44.dp).touche("Télécharger la saison") { feuille.spec = MenuSpec("Télécharger ${if (reste.size > 1) "les ${reste.size} épisodes" else "l'épisode"} de ${if (saison == 0) "ces bonus" else "la saison $saison"} ?", null, listOf(MenuAction("Télécharger") { droit(); reste.forEach { dl.ajouter(telecharge(compte, catalog, vid, it)) } })) }.padding(horizontal = marge()), verticalAlignment = Alignment.CenterVertically) { Dessin(Signe.TELECHARGER, Brume, 15.dp); Texte("Saison", Modifier.padding(start = 8.dp), taille = 14, gras = FontWeight.SemiBold, couleur = Brume) } }; if (saisons.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = marge()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(saisons) { s -> Pastille(if (s == 0) "Bonus" else "Saison $s", s == saison) { saison = s } } } } }
         if (rate) large("panne") { Vide("Épisodes injoignables", "Le serveur n'a pas répondu. Réessaie dans un instant.") }
         items(eps.distinctBy { it.id }, key = { "e${it.id}" }) { e ->
             val s = stills[e.number]; val pos = cont.firstOrNull { it.key == "ep:$vid:${e.id}" && !it.next }; val fini = vu(e)
@@ -172,7 +177,8 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
                     Box(Modifier.size(124.dp, 70.dp)) { Affiche(e.image ?: s?.still ?: g.cover, e.title, Modifier.fillMaxSize(), 11.dp, nom = false)
                         Box(Modifier.align(Alignment.Center).size(32.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape), contentAlignment = Alignment.Center) { Dessin(if (fini) Signe.COCHE else Signe.LECTURE, Craie, 13.dp) }
                         pos?.let { Barre(it.progress, Modifier.align(Alignment.BottomCenter).padding(6.dp).fillMaxWidth(), 4.dp) } }
-                    Column(Modifier.padding(start = 13.dp)) { Texte("${e.number}. ${s?.name ?: cleanEpisodeTitle(e.title)}", taille = 15, gras = FontWeight.SemiBold, lignes = 2, couleur = if (fini) Brume else Craie); (prettyDuration(e.duration) ?: s?.runtimeMin?.let { "$it min" })?.let { Texte(it, taille = 12, couleur = Brume) } }
+                    Column(Modifier.weight(1f).padding(start = 13.dp)) { Texte("${e.number}. ${s?.name ?: cleanEpisodeTitle(e.title)}", taille = 15, gras = FontWeight.SemiBold, lignes = 2, couleur = if (fini) Brume else Craie); (prettyDuration(e.duration) ?: s?.runtimeMin?.let { "$it min" })?.let { Texte(it, taille = 12, couleur = Brume) } }
+                    if (dl != null || io.lucarne.tv.ui.UiMode.preview) BoutonTelecharger(file.firstOrNull { it.id == "ep:$vid:${e.id}" && it.compte == compte }, "l'épisode ${e.number}") { droit(); dl?.ajouter(telecharge(compte, catalog, vid, e)) }
                 }
                 (e.plot?.takeIf { it.isNotBlank() } ?: s?.overview)?.let { Texte(it, Modifier.padding(top = 7.dp), taille = 13, gras = FontWeight.Normal, couleur = Brume, lignes = 2) }
             }

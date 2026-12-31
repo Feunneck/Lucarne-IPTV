@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 /** Ce qu'un écran peut ouvrir ; une seule fois pour toute l'appli. */
 class Actions(
     val film: (Int) -> Unit, val serie: (Int) -> Unit, val chaine: (Int) -> Unit, val lireFilm: (Int) -> Unit, val lireEpisode: (Int, Int) -> Unit,
-    val replay: (Int, Long, Int) -> Unit, val personne: (Int) -> Unit, val reglages: () -> Unit, val sport: () -> Unit, val tout: (String) -> Unit,
+    val replay: (Int, Long, Int) -> Unit, val personne: (Int) -> Unit, val reglages: () -> Unit, val telechargements: () -> Unit, val enregistrement: (String) -> Unit, val sport: () -> Unit, val tout: (String) -> Unit,
 )
 
 /** Les rangées de l'accueil, dans le même ordre et avec les mêmes règles que la télé et l'iPhone. */
@@ -84,8 +84,10 @@ fun rangeesAccueil(repo: Repository, catalog: Repository.Catalog): List<Rail> {
         launch(Dispatchers.IO) { runCatching { hub.refresh() } }
         while (true) { value = withContext(Dispatchers.IO) { runCatching { sportToday(hub.known(), System.currentTimeMillis() / 1000) }.getOrDefault(emptyList()) }; delay(if (value.isEmpty()) 5_000 else 60_000) }
     }
-    return produceState(emptyList<Rail>(), listOf(catalog, cont, favLive, favVod, favSeries, ordre, caches, tendances, nouveaux, aVenir, sport)) {
-        value = bg { AccueilData.rails(catalog, cont, favLive, aVenir, nouveaux, tendances, ordre, emptyList(), favVod, favSeries, sport, caches) }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp
+    val enr by (app?.recordings?.list ?: remember { MutableStateFlow(emptyList()) }).collectAsState()
+    return produceState(emptyList<Rail>(), listOf(catalog, enr, cont, favLive, favVod, favSeries, ordre, caches, tendances, nouveaux, aVenir, sport)) {
+        value = bg { AccueilData.rails(catalog, cont, favLive, aVenir, nouveaux, tendances, ordre, enr, favVod, favSeries, sport, caches) }
     }.value
 }
 
@@ -103,6 +105,7 @@ fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
             item(key = "tete") {
                 Row(Modifier.statusBarsPadding().padding(horizontal = marge()).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!large()) { LucarneMark(size = 42.dp); Spacer(Modifier.width(10.dp)) }; Texte("Lucarne", Modifier.weight(1f), taille = 28, titre = true)
+                    BoutonTele(); Spacer(Modifier.width(8.dp)); Rond("Téléchargements", onClick = a.telechargements) { Dessin(Signe.TELECHARGER, Craie, 17.dp) }; Spacer(Modifier.width(8.dp))
                     Rond("Réglages", onClick = a.reglages) { LucarneIcon(EntryIcon.Gear, Craie, size = 19.dp) }
                 }
             }
@@ -125,7 +128,7 @@ fun ouvreur(repo: Repository, a: Actions): (Item, Boolean) -> Unit = remember(a)
         when (p[0]) {
             "vod" -> if (joue) a.lireFilm(id) else a.film(id)
             "ep" -> p.getOrNull(2)?.toIntOrNull()?.let { a.lireEpisode(id, it) } ?: a.serie(id)
-            "series" -> a.serie(id); "live" -> a.chaine(id); "m" -> a.sport(); "all" -> a.tout(x.id.removePrefix("all:"))
+            "series" -> a.serie(id); "live" -> a.chaine(id); "rec" -> a.enregistrement(p[1]); "m" -> a.sport(); "all" -> a.tout(x.id.removePrefix("all:"))
         }
     }
 }
@@ -134,9 +137,11 @@ fun ouvreur(repo: Repository, a: Actions): (Item, Boolean) -> Unit = remember(a)
 fun menus(repo: Repository, catalog: Repository.Catalog, a: Actions): (Item, String) -> Unit {
     val feuille = LocalFeuille.current; val scope = rememberCoroutineScope()
     val fv by repo.prefs.favVod.collectAsState(emptySet()); val fs by repo.prefs.favSeries.collectAsState(emptySet()); val fl by repo.prefs.favLive.collectAsState(emptySet())
-    return { x, rangee ->
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp
+    return menu@{ x, rangee ->
         val p = x.id.split(":"); val id = p.getOrNull(1)?.toIntOrNull() ?: -1
         val l = ArrayList<MenuAction>()
+        if (p[0] == "rec") { feuille.spec = MenuSpec(x.title, x.sub, listOf(MenuAction("Lecture") { a.enregistrement(p[1]) }, MenuAction("Supprimer cet enregistrement") { scope.launch(Dispatchers.IO) { app?.recordings?.delete(p[1]) } })) ; return@menu }
         when (p[0]) {
             "vod" -> { l += MenuAction("Lecture") { a.lireFilm(id) }; l += MenuAction("Voir la fiche") { a.film(id) } }
             "ep" -> { p.getOrNull(2)?.toIntOrNull()?.let { e -> l += MenuAction("Lecture") { a.lireEpisode(id, e) } }; l += MenuAction("Voir la fiche") { a.serie(id) } }

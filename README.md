@@ -101,9 +101,13 @@ Un Chromecast 4K prend la version Google TV, une SHIELD Pro la version SHIELD : 
 * Une appli faite pour le doigt : onglets sous le pouce écran fermé, menu sur le côté écran ouvert
 * La vidéo en haut, les autres chaînes ou les épisodes dessous ; plein écran en tournant le téléphone
 * Deux appuis pour avancer ou reculer de dix secondes, fenêtre flottante quand tu quittes l'appli
-* Guide, replay, sport, rappels, minuterie, vitesse, langues et sous-titres du fichier
+* Guide, replay, sport, rappels, minuterie, vitesse, langues et sous-titres
+* Chromecast, avec le téléphone comme télécommande
+* Téléchargements pour regarder hors ligne, et prochains épisodes préparés en Wi-Fi
+* Pause, retour en arrière et enregistrement du direct
+* Widgets, raccourcis, sauvegarde et transfert des préférences
 
-Le Chromecast, l'enregistrement du direct et les téléchargements ne sont pas dans cette première version. Elle s'installe aussi sur un autre téléphone Android récent (64 bits, Android 8 ou plus).
+L'appli s'installe aussi sur un autre téléphone Android récent (64 bits, Android 8 ou plus).
 
 Le code est dans [`tele/`](tele). L'appli est en Kotlin, avec Compose pour TV et Media3.
 

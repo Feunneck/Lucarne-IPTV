@@ -51,6 +51,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.lucarne.tv.data.*
+import io.lucarne.tv.mobile.cast.*
 import io.lucarne.tv.ui.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,8 @@ import kotlinx.coroutines.withContext
 
 /** Le lecteur est ouvert : quitter l'appli le réduit en fenêtre flottante au lieu de couper. */
 object Flottant { val actif = androidx.compose.runtime.mutableStateOf(false) }
+
+private const val AJOUT = "lucarne-srt"
 
 /** Les captures mettent ici un lecteur sans décodeur : l'ordinateur de compilation n'a ni son ni vidéo. */
 internal var lecteurDeBanc: (() -> Player)? = null
@@ -77,7 +80,7 @@ private fun Activity.barres(cachees: Boolean) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> Unit, onExit: () -> Unit) {
+fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> Unit, enregistrement: String? = null, onExit: () -> Unit) {
     val ctx = LocalContext.current; val act = ctx as? Activity
     val catalog = repo.catalog; val client = repo.client
     if (catalog == null || client == null) { Vide("Catalogue pas encore chargé", "Reviens dans un instant.", Modifier.statusBarsPadding()); return }
@@ -101,6 +104,16 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     var depart by remember { mutableLongStateOf(-1L) }; var cleEnCours by remember { mutableStateOf<String?>(null) }; var ratio by remember { mutableStateOf(Rational(16, 9)) }
 
     val proprio = remember { StreamWatch.Owner("lecteur") }
+    // ---- pause du direct, enregistrement, téléchargements, télé ----
+    val app = ctx.applicationContext as? io.lucarne.tv.LucarneApp; val dl = remember { if (UiMode.preview) null else Telechargements.de(ctx) }; val tele by Tele.etat.collectAsState()
+    val enregistreur = remember { if (UiMode.preview) null else app?.recordings }; val rec by (enregistreur?.live ?: remember { kotlinx.coroutines.flow.MutableStateFlow<Recordings.Live?>(null) }).collectAsState()
+    /** Le direct s'écrit sur le téléphone et le lecteur le lit de là : une seule connexion, et on peut mettre en pause ou revenir en arrière. */
+    val session = remember { if (!direct || client.demo || UiMode.preview) null else minOf(Boitier.profil.differe.toLong() shl 20, ctx.cacheDir.usableSpace * 4 / 10).let { if (it < 150L shl 20) null else LiveSession(java.io.File(ctx.cacheDir, "direct").also { d -> if (Playback.active == 0) d.deleteRecursively() }.resolve("${System.nanoTime()}"), it, XtreamClient.USER_AGENT) } }
+    var tampon by remember { mutableStateOf(false) }; var debutSource by remember { mutableLongStateOf(0L) }; var differe by remember { mutableStateOf(false) }; var retard by remember { mutableLongStateOf(0L) }
+    /** Replay : heure de début de ce qui joue, et forme d'adresse qui a répondu. */
+    var base by remember { mutableLongStateOf(0L) }; var forme by remember { mutableIntStateOf(-1) }; var baseVoulue by remember { mutableLongStateOf(0L) }
+    var local by remember { mutableStateOf(false) }; var ajoutAuto by remember { mutableStateOf(true) }
+    val abr = remember { AutoQuality(System.currentTimeMillis()) }
     val player: Player = remember {
         lecteurDeBanc?.invoke() ?: ExoPlayer.Builder(ctx, LucarneRenderersFactory(ctx).setExtensionRendererMode(modeSon(ctx)).setEnableDecoderFallback(true))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, DefaultHttpDataSource.Factory().setUserAgent(XtreamClient.USER_AGENT).setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(8_000).setTransferListener(StreamWatch.listener(proprio)))))
@@ -114,47 +127,78 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     }
     fun cle(): String? = when (cible) { is PlayerTarget.Vod -> "vod:$id"; is PlayerTarget.Episode -> "ep:$sid:$id"; else -> null }
     var arrete by remember { mutableStateOf(false) }; var enAttente by remember { mutableStateOf(false) }
-    fun jouer(url: String, a: Long = 0) { if (arrete) { enAttente = true; if (a > 0) depart = a; return }; erreur = null; attend = true; fini = false; player.setMediaItem(MediaItem.fromUri(url), if (a > 0) a else C.TIME_UNSET); player.prepare(); player.play() }
+    fun jouer(url: String, a: Long = 0) { if (arrete) { enAttente = true; if (a > 0) depart = a; return }; erreur = null; attend = true; fini = false; abr.onSourceLoaded()
+        val st = cle()?.let { SousTitres.pret(ctx, it) }; if (st != null) ajoutAuto = true
+        val m = if (st == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(st)).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("Ajoutés dans Lucarne").setId(AJOUT).build())).build()
+        player.setMediaItem(m, if (a > 0) a else C.TIME_UNSET); player.prepare(); player.play()
+    }
+    // les sous-titres ajoutés s'affichent dès que le lecteur les connaît
+    LaunchedEffect(pistes) { if (ajoutAuto) for (g in pistes.groups) if (g.type == C.TRACK_TYPE_TEXT) for (i in 0 until g.length) if (g.getTrackFormat(i).id?.endsWith(AJOUT) == true) { ajoutAuto = false; player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build() } }
+    fun lireTampon(offset: Long, lancer: Boolean = true) { val x = session ?: return; val p = player as? ExoPlayer ?: return; erreur = null; attend = true; abr.onSourceLoaded(); debutSource = x.buffer.timeAt(offset); p.setMediaSource(x.source(offset, "$id")); p.prepare(); if (lancer) p.play() else p.pause() }
+    // jamais avant le dernier point de reprise : juste après une coupure, « maintenant − 3 s » tombe dans le vide
+    fun auDirect() { val x = session ?: return; differe = false; lireTampon(maxOf(x.gaps.maxOrNull() ?: 0L, x.buffer.offsetAt(System.currentTimeMillis() - 3_000))) }
+    /** Se place à une heure du direct gardé ; près du présent, on rejoint le direct. */
+    fun allerDirect(t: Long) { val x = session ?: return; val now = System.currentTimeMillis(); if (t >= now - 10_000) auDirect() else { differe = true; lireTampon(x.buffer.offsetAt(maxOf(t, x.buffer.oldestTime() + 1_000)), player.playWhenReady) } }
+    /** Replay : dans ce qui est chargé si c'est possible, sinon le serveur repart de cette minute. */
+    fun allerReplay(sec: Long) { val t = (cible as? PlayerTarget.Timeshift) ?: return; val v = sec.coerceIn(t.startSec, System.currentTimeMillis() / 1000 - 60); val ici = (v - base) * 1000; if (ici >= 0 && player.isCurrentMediaItemSeekable && duree > ici) player.seekTo(ici) else { baseVoulue = v / 60 * 60; relance++ } }
+    fun sauter(ms: Long) { if (direct) { if (tampon) allerDirect(debutSource + player.currentPosition + ms) } else if (cible is PlayerTarget.Timeshift) allerReplay(base + (player.currentPosition + ms) / 1000) else player.seekTo((player.currentPosition + ms).coerceIn(0, maxOf(0, player.duration))) }
     val episode = episodes.firstOrNull { it.id == id }; val suivant = if (cible is PlayerTarget.Episode) episodes.getOrNull(episodes.indexOfFirst { it.id == id }.let { if (it < 0) Int.MAX_VALUE else it + 1 }) else null
 
     /** Garde la position ; au bout de 94 %, le titre est vu et la suite se propose. */
     fun retenir() {
+        if (enregistrement != null) { if (player.currentPosition > 0) enregistreur?.savePosition(enregistrement, if (fini) 0 else player.currentPosition); return }
         val k = cle() ?: return; if (k != cleEnCours || player.duration <= 0) return
-        val p = player.currentPosition; val d = player.duration; val t = titre; val s = sous; val im = affiche; val vu = FinDeTitre.atteinte(p, d); val ser = sid
         // relu ici : les rappels du lecteur gardent sinon l'épisode de la première image
-        val i = episodes.indexOfFirst { it.id == id }; val ep = episodes.getOrNull(i); val n = if (i < 0) null else episodes.getOrNull(i + 1)
-        CoroutineScope(Dispatchers.IO).launch {
-            if (vu) { repo.prefs.markWatched(k); repo.prefs.removeContinue(k); if (ep != null) catalog.seriesGroupById[ser]?.key?.let { g -> repo.prefs.markWatched(Prefs.sharedEpisodeKey(g, ep.season, ep.number)) } }
-            when { vu && n != null -> repo.prefs.saveNextEpisode("ep:$ser:${n.id}", t, im, "S${n.season} E${n.number} · ${n.title}"); vu -> repo.prefs.removeContinueAll(k); else -> repo.prefs.savePosition(k, p, d, t, im, s) }
-        }
+        val i = episodes.indexOfFirst { it.id == id }
+        garderPosition(repo, k, sid, episodes.getOrNull(i), if (i < 0) null else episodes.getOrNull(i + 1), player.currentPosition, player.duration, titre, sous, affiche)
     }
     LaunchedEffect(id, sid, relance) {
-        StreamWatch.takeOver(proprio)
+        val fichier = cle()?.let { dl?.local(it, repo.prefs.marqueEnPlace().orEmpty()) }; local = fichier != null || enregistrement != null; LectureEnCours.id = cle()
+        // un fichier du téléphone ne prend pas la connexion de l'abonnement : les téléchargements continuent
+        if (!local) { StreamWatch.takeOver(proprio); dl?.bloquer(true) }
+        if (enregistrement != null) {
+            val x = enregistreur?.list?.value?.firstOrNull { it.id == enregistrement } ?: run { erreur = "Cet enregistrement n'existe plus."; return@LaunchedEffect }
+            titre = x.title; affiche = x.icon; sous = "${x.channel} · ${dateFr(x.start / 1000)} à ${hhmm(x.start / 1000)}"
+            jouer(android.net.Uri.fromFile(enregistreur.file(enregistrement)).toString(), if (x.position in 15_000..(x.durationMs - 30_000)) x.position - 5_000 else 0); return@LaunchedEffect
+        }
+        val local = fichier?.let { android.net.Uri.fromFile(it).toString() }
         when (cible) {
             is PlayerTarget.Live -> {
                 val g = catalog.liveGroupById[id]; val ch = catalog.liveById[id] ?: run { erreur = "Cette chaîne n'existe plus chez ton fournisseur."; return@LaunchedEffect }
                 titre = g?.title ?: ch.name; affiche = g?.icon ?: ch.icon; secours = secours || repo.prefs.useTs.first()
-                jouer(if (secours) client.liveUrlTs(id) else client.liveUrl(id))
+                enregistreur?.live?.value?.let { if (it.key != (g?.key ?: "#$id")) enregistreur.finish() }
+                val x = session?.takeIf { !secours && repo.prefs.livePause.first() }; tampon = false; differe = false; retard = 0
+                if (arrete) { enAttente = true; return@LaunchedEffect }
+                if (x != null) {
+                    x.owner = proprio; attend = true; erreur = null; player.stop(); x.start(client.liveUrlTs(id))
+                    val ok = kotlinx.coroutines.withTimeoutOrNull(9_000) { while (x.buffer.writeOffset < 32 * 1024 && x.failed == null) delay(20); x.failed == null } == true
+                    if (ok) { tampon = true; lireTampon(0) } else { x.stop(); jouer(client.liveUrl(id)) }
+                } else { session?.stop(); jouer(if (secours) client.liveUrlTs(id) else client.liveUrl(id)) }
                 launch { delay(2_500); repo.prefs.setLastLive(id, titre, affiche) }
                 epg = runCatching { repo.epg(g?.epgVariant?.id ?: id) }.getOrDefault(emptyList())
             }
             is PlayerTarget.Timeshift -> {
                 titre = catalog.liveGroupById[id]?.title ?: "Replay"; affiche = catalog.liveGroupById[id]?.icon
                 epg = runCatching { repo.fullEpg(id).ifEmpty { repo.epg(id) } }.getOrDefault(emptyList()); sous = epg.firstOrNull { it.start == cible.startSec }?.title ?: "Depuis ${hhmm(cible.startSec)}"
-                val l = client.timeshiftCandidates(listOf(id) + catalog.liveGroupById[id]?.variants.orEmpty().filter { it.id != id && it.hasArchive }.map { it.id }, cible.startSec, cible.durationMin + 30)
-                val i = ReplayProbe.pick(l, parallel = 1, timeoutMs = 2_500) { client.probe(it) }
-                if (i < 0) erreur = "Ce replay ne répond pas pour le moment. Réessaie dans un instant." else { val d = depart.coerceAtLeast(0); depart = -1; jouer(l[i], d) }
+                val debut = if (baseVoulue > 0) baseVoulue else cible.startSec; val duree = (cible.durationMin + 30 - ((debut - cible.startSec) / 60).toInt()).coerceAtLeast(30)
+                if (forme >= 0) { val d = depart.coerceAtLeast(0); depart = -1; base = debut; jouer(client.timeshiftForm(forme, id, debut, duree), d); return@LaunchedEffect }
+                // la forme qui a marché la dernière fois passe en tête : certains serveurs ne répondent jamais en HLS
+                val k = repo.prefs.replayKind().coerceIn(0, 2); val ordre = listOf(k) + (0..2).filter { it != k }; val ids = listOf(id) + catalog.liveGroupById[id]?.variants.orEmpty().filter { it.id != id && it.hasArchive }.map { it.id }
+                val essais = ids.flatMap { x -> ordre.map { x to it } }
+                val i = ReplayProbe.pick(essais.map { (x, f) -> client.timeshiftForm(f, x, debut, duree) }, parallel = 1, timeoutMs = 2_500) { client.probe(it) }
+                if (i < 0) erreur = "Ce replay ne répond pas pour le moment. Réessaie dans un instant." else { base = debut; forme = essais[i].second; id = essais[i].first; if (essais[i].first == ids[0]) jouer(client.timeshiftForm(forme, id, debut, duree)) }
             }
             is PlayerTarget.Vod -> {
-                val v = catalog.vodById[id] ?: run { erreur = "Ce film n'existe plus chez ton fournisseur."; return@LaunchedEffect }; val g = catalog.vodGroupById[id]
+                val gardeFilm = dl?.trouver("vod:$id", repo.prefs.marqueEnPlace().orEmpty())
+                val v = catalog.vodById[id] ?: run { if (local != null && gardeFilm != null) { titre = gardeFilm.titre; affiche = gardeFilm.image; sous = gardeFilm.sous; cleEnCours = "vod:$id"; jouer(local, repo.prefs.getPosition("vod:$id")) } else erreur = "Ce film n'existe plus chez ton fournisseur."; return@LaunchedEffect }; val g = catalog.vodGroupById[id]
                 titre = stripYear(g?.title ?: v.name); affiche = g?.icon ?: v.icon; sous = catalog.vodLabel(v)
-                val a = if (depart >= 0) depart else repo.prefs.getPosition("vod:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "vod:$id"; jouer(client.vodUrl(v.id, v.ext), a)
+                val a = if (depart >= 0) depart else repo.prefs.getPosition("vod:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "vod:$id"; jouer(local ?: client.vodUrl(v.id, v.ext), a)
             }
             is PlayerTarget.Episode -> {
-                if (episodes.isEmpty()) episodes = repo.seriesInfo(sid)?.seasons?.let { s -> saisonsEnOrdre(s.keys).flatMap { s[it].orEmpty() } }.orEmpty()
+                if (episodes.isEmpty()) episodes = episodesDe(ctx, repo, sid)
                 val e = episodes.firstOrNull { it.id == id } ?: run { erreur = "Cet épisode est introuvable."; return@LaunchedEffect }
-                titre = stripYear(catalog.seriesGroupById[sid]?.title.orEmpty()); affiche = catalog.seriesGroupById[sid]?.cover; sous = "S${e.season} E${e.number} · ${cleanEpisodeTitle(e.title)}"
-                val a = if (depart >= 0) depart else repo.prefs.getPosition("ep:$sid:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "ep:$sid:$id"; jouer(client.seriesUrl(e.id, e.ext), a)
+                titre = stripYear(catalog.seriesGroupById[sid]?.title ?: dl?.trouver("ep:$sid:$id", repo.prefs.marqueEnPlace().orEmpty())?.titre.orEmpty()); affiche = catalog.seriesGroupById[sid]?.cover; sous = "S${e.season} E${e.number} · ${cleanEpisodeTitle(e.title)}"
+                val a = if (depart >= 0) depart else repo.prefs.getPosition("ep:$sid:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "ep:$sid:$id"; jouer(local ?: client.seriesUrl(e.id, e.ext), a)
             }
         }
     }
@@ -175,7 +219,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     LaunchedEffect(fini) { if (fini && suivant != null && enchaine) { for (n in 8 downTo 1) { compte = n; delay(1000); while (arrete) delay(300) }; aller(suivant) } else if (fini && suivant == null && !direct) commandes = true }
 
     /** Trois reconnexions, de plus en plus espacées, puis on dit ce qui se passe. */
-    fun reconnecter(message: String) { scope.launch {
+    fun reconnecter(message: String) { if (local) { erreur = "Ce fichier ne se lit pas."; return }; scope.launch {
         val u = withContext(Dispatchers.IO) { runCatching { client.authenticate() }.getOrNull() }; val max = u?.maxConnections?.toIntOrNull(); val n = u?.activeConnections?.toIntOrNull()
         if (max != null && n != null && max > 0 && n - StreamWatch.videoOpen() >= max) erreur = "Ton compte est déjà utilisé sur un autre appareil. Arrête la lecture là-bas, puis réessaie."
         else if (essais < 3) { essais++; if (!direct) depart = player.currentPosition; note = "Coupure : reconnexion…"; delay(2_000L shl (essais - 1)); while (arrete) delay(300); if (direct) secours = !secours; relance++ }
@@ -190,20 +234,66 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { if (v.width > 0 && v.height > 0) ratio = Rational(v.width.coerceIn(v.height / 2, v.height * 2), v.height) }
             override fun onPlaybackStateChanged(s: Int) {
                 attend = s == Player.STATE_BUFFERING
+                val now = System.currentTimeMillis(); if (direct && s == Player.STATE_READY) abr.onReady(now); if (direct && s == Player.STATE_BUFFERING) abr.onBuffering(now, player.playWhenReady)
+                // la mémoire du direct est épuisée (refus du serveur, disque) : lecture ordinaire de la chaîne
+                if (s == Player.STATE_ENDED && tampon) { tampon = false; session?.stop(); jouer(client.liveUrlTs(id)); return }
                 if (s == Player.STATE_ENDED) { if (cible is PlayerTarget.Timeshift) { onSwitch(PlayerTarget.Live(id, CAT_ALL)); return }; if (direct) { reconnecter("La chaîne s'est arrêtée. Réessaie, ou change de chaîne."); return }; retenir(); fini = true }
             }
+            private var erreurs = 0; private var derniere = 0L
             override fun onPlayerError(e: PlaybackException) {
+                val x = session
+                if (tampon && x != null) {
+                    val t = android.os.SystemClock.elapsedRealtime(); erreurs = if (t - derniere < 10_000) erreurs + 1 else 1; derniere = t
+                    // pause trop longue : le passage a été effacé, on repart du plus ancien gardé ; trois erreurs en dix secondes : lecture ordinaire
+                    if (erreurs < 3 && x.failed == null && x.buffer.writeOffset > 0) { if (generateSequence<Throwable>(e) { it.cause }.any { it.message?.contains("Passage effacé") == true }) lireTampon(x.buffer.offsetAt(x.buffer.oldestTime() + 2_000)) else if (!differe) auDirect() else lireTampon(maxOf(x.buffer.offsetAt(debutSource + player.currentPosition.coerceAtLeast(0)), x.buffer.startOffset)) }
+                    else { tampon = false; x.stop(); jouer(client.liveUrlTs(id)) }
+                    return
+                }
                 if (direct && !secours) { secours = true; relance++; return }
                 reconnecter(friendlyPlaybackError(e.errorCodeName).substringBefore('\n'))
             }
         }
-        player.addListener(l); proprio.stopper = { player.stop() }; StreamWatch.register(proprio); Playback.active++
+        player.addListener(l); proprio.stopper = { player.stop(); session?.stop() }; session?.tap = enregistreur?.let { x -> { b, n -> x.write(b, n) } }; StreamWatch.register(proprio); Playback.active++
         onDispose {
-            retenir(); player.removeListener(l); StreamWatch.unregister(proprio); player.release(); Playback.active--; feuille.spec = null
+            retenir(); session?.tap = null; if (enregistreur?.finish() == true) android.widget.Toast.makeText(ctx, "Enregistrement gardé : il est dans Téléchargements.", android.widget.Toast.LENGTH_LONG).show()
+            player.removeListener(l); StreamWatch.unregister(proprio); player.release(); session?.release(); Playback.active--; feuille.spec = null; if (LectureEnCours.id == cle()) LectureEnCours.id = null
+            if (Playback.active == 0 && !Tele.enCours) dl?.bloquer(false)
             // un autre lecteur a déjà pris la suite (replay, retour au direct) : la fenêtre est à lui
             if (Playback.active == 0) { Flottant.actif.value = false; if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { act?.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }; act?.barres(false); act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         }
     }
+    LaunchedEffect(rec) { if (rec == null) { delay(300); enregistreur?.note?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show(); enregistreur.note = null } } }
+    // La mémoire du direct : après une coupure, la lecture peut rester bloquée au point de reprise ; on saute plus loin, ou l'on rejoint le direct.
+    LaunchedEffect(session) { val x = session ?: return@LaunchedEffect; var bloque = 0L; var dernierSaut = 0L; val faits = HashSet<Long>(); var tamponVu: Any? = null; var joue = false
+        while (true) {
+            delay(500); if (!tampon) { bloque = 0; continue }; val now = System.currentTimeMillis(); val t = android.os.SystemClock.elapsedRealtime()
+            if (tamponVu !== x.buffer) { tamponVu = x.buffer; faits.clear(); joue = false }
+            retard = if (player.playbackState == Player.STATE_IDLE) retard else (now - debutSource - player.currentPosition).coerceAtLeast(0); if (player.isPlaying) joue = true; if (!player.playWhenReady) differe = true
+            if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) {
+                if (bloque == 0L) bloque = t
+                else if (!differe && joue && t - bloque > 2_000 && t - dernierSaut > 8_000 && x.failed == null && now - x.lastByteAt < 2_000) { dernierSaut = t; bloque = 0; auDirect() }
+                else if (t - bloque > 4_000 && x.failed == null) { val g = x.gaps.filter { it !in faits && it <= x.buffer.readPos }.maxOrNull(); if (g != null) { faits.add(g); bloque = 0; if (differe) lireTampon(g) else auDirect() } else if (t - bloque > 12_000 && now - x.lastByteAt < 3_000) { bloque = 0; auDirect() } }
+            } else { bloque = 0; if (!differe && joue && retard > 20_000 && t - dernierSaut > 15_000 && now - x.lastByteAt < 2_000) { dernierSaut = t; auDirect() } }
+        }
+    }
+    // Qualité automatique : descendre avant que l'image ne s'arrête, remonter prudemment ; jamais pendant un enregistrement.
+    val autoDirect by repo.prefs.liveAutoQuality.collectAsState(true)
+    LaunchedEffect(direct, catalog.liveGroupById[id]?.key, autoDirect) {
+        val g = catalog.liveGroupById[id]; if (!direct || !autoDirect || g == null || g.variants.size < 2) return@LaunchedEffect
+        val l = g.variants.sortedByDescending { Grouping.weight(it.name, catalog.liveMergedName[catalog.liveCat(it)]) }; val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull(); val haut = q?.let { n -> liveOptions(catalog, g.variants).firstOrNull { it.named(n) }?.id } ?: g.primary.id
+        abr.reset(System.currentTimeMillis())
+        while (true) {
+            delay(1_000); val i = l.indexOfFirst { it.id == id }; if (i < 0) break; if (rec != null || arrete) continue
+            val vers = when (abr.tick(System.currentTimeMillis(), i, l.size, l.indexOfFirst { it.id == haut }.coerceAtLeast(0), player.isPlaying, player.totalBufferedDuration, atEdge = !tampon || retard < 15_000)) { AutoQuality.Decision.DOWN -> i + 1; AutoQuality.Decision.UP -> i - 1; else -> i }
+            if (vers != i) l.getOrNull(vers)?.let { note = "Qualité ${catalog.liveLabel(it).substringBefore(" · ").ifBlank { "auto" }} · " + if (vers > i) "réseau lent" else "réseau rétabli"; id = it.id }
+        }
+    }
+    // Une télé vient d'être choisie : elle prend la suite, au même endroit.
+    LaunchedEffect(tele.connecte) { if (tele.connecte && !UiMode.preview) {
+        val p = player.currentPosition; retenir(); player.stop(); session?.stop()
+        val m = if (enregistrement != null) MediaTele(cible, enregistrement, titre, sous, affiche, false, null) else mediaTele(ctx, repo, when (cible) { is PlayerTarget.Live -> PlayerTarget.Live(id, cible.cat); is PlayerTarget.Vod -> PlayerTarget.Vod(id); is PlayerTarget.Episode -> PlayerTarget.Episode(sid, id); is PlayerTarget.Timeshift -> PlayerTarget.Timeshift(id, if (base > 0) (base + p / 1000) / 60 * 60 else cible.startSec, cible.durationMin) })
+        if (m != null) Tele.envoyer(m, if (direct || cible is PlayerTarget.Timeshift) 0 else p); onExit()
+    } }
     LaunchedEffect(player) { var garde = 0; while (true) { delay(500); pos = player.currentPosition.coerceAtLeast(0); duree = player.duration.coerceAtLeast(0); if (player.isPlaying && ++garde >= 120) { garde = 0; retenir() } } }
     LaunchedEffect(enLecture) { if (!enLecture) retenir() }
     LaunchedEffect(note) { if (note != null) { delay(3_000); note = null } }
@@ -215,8 +305,11 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     // appli quittée : la fenêtre flottante prend la suite ; fermée ou écran éteint, on s'arrête et le direct repart au retour
     val vie = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(vie) {
-        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct) player.stop() else player.pause() } else if (e == Lifecycle.Event.ON_START && arrete) { arrete = false; if (direct || enAttente) { enAttente = false; relance++ } } }
-        vie.addObserver(o); onDispose { vie.removeObserver(o) }
+        // En pause derrière une autre appli : au bout d'une minute, la connexion est rendue et les téléchargements repartent.
+        var repos: kotlinx.coroutines.Job? = null; var rendu = false
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) { repos?.cancel(); if (rendu) { rendu = false; scope.launch { StreamWatch.takeOver(proprio); dl?.bloquer(true); player.prepare() } } }
+            if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct) { if (enregistreur?.finish() == true) android.widget.Toast.makeText(ctx, "Enregistrement arrêté et gardé : il est dans Téléchargements.", android.widget.Toast.LENGTH_LONG).show(); player.stop(); session?.stop(); tampon = false } else { player.pause(); if (!local) repos = scope.launch { delay(60_000); if (!Tele.enCours) { rendu = true; player.stop(); dl?.bloquer(false) } } } } else if (e == Lifecycle.Event.ON_START && arrete) { arrete = false; if (direct || enAttente) { enAttente = false; relance++ } } }
+        vie.addObserver(o); onDispose { repos?.cancel(); vie.removeObserver(o) }
     }
     fun flotter() { runCatching { act?.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(ratio).build()) } }
     LaunchedEffect(enLecture, ratio) { if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { act?.setPictureInPictureParams(PictureInPictureParams.Builder().setAspectRatio(ratio).setAutoEnterEnabled(enLecture).build()) } }
@@ -236,6 +329,16 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     BackHandler { if (verrou) { verrou = false; commandes = true } else if (plein && !Flottant.actif.value) pleinEcran(false) else onExit() }
 
     // ---- les choix ----
+    fun chercher() {
+        val k = cle() ?: return; val c = SubsKey.get(ctx); if (c == null) { feuille.spec = MenuSpec("Sous-titres en ligne", "Il faut une clé OpenSubtitles, gratuite, à saisir dans Réglages.", listOf(MenuAction("Compris") {})); return }
+        fun recharger() { retenir(); depart = player.currentPosition; relance++ }
+        val e = episodes.firstOrNull { it.id == id }; val tm = if (e == null) catalog.vodGroupById[id]?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0 else catalog.seriesGroupById[sid]?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0; val api = OpenSubs(c)
+        val deja = if (SousTitres.srt(ctx, k) == null) emptyList() else listOf(MenuAction("Avancer d'une demi-seconde", "Décalage : ${SousTitres.decalage(ctx, k) * 0.5f} s") { SousTitres.decaler(ctx, k, SousTitres.decalage(ctx, k) - 1); recharger() }, MenuAction("Retarder d'une demi-seconde") { SousTitres.decaler(ctx, k, SousTitres.decalage(ctx, k) + 1); recharger() }, MenuAction("Retirer les sous-titres ajoutés") { SousTitres.oter(ctx, k); recharger() })
+        val attente = MenuSpec("Sous-titres français", "Recherche…", deja); feuille.spec = attente
+        scope.launch { val l = runCatching { api.search(titre, e?.let { null } ?: catalog.vodGroupById[id]?.let { yearOf(it.title)?.toIntOrNull() }, tm, e?.let { it.season to it.number }, "fr") }; if (feuille.spec !== attente) return@launch
+            feuille.spec = MenuSpec("Sous-titres français", l.exceptionOrNull()?.message ?: if (l.getOrNull().isNullOrEmpty()) "Aucun trouvé pour ce titre." else null, deja + l.getOrNull().orEmpty().take(30).map { x -> MenuAction(x.name, listOfNotNull("${fmtCount(x.downloads)} téléchargements", "sourds et malentendants".takeIf { x.hearing }, "traduction automatique".takeIf { x.machine }).joinToString(" · ")) {
+                note = "Téléchargement des sous-titres…"; scope.launch { runCatching { api.download(x) }.onSuccess { t -> withContext(Dispatchers.IO) { SousTitres.poser(ctx, k, t) }; note = "Sous-titres ajoutés"; recharger() }.onFailure { note = it.message } } } }) }
+    }
     fun options() {
         fun pisteMenu(type: Int, nom: String) = MenuSpec(nom, null, buildList {
             if (type == C.TRACK_TYPE_TEXT) add(MenuAction("Aucun") { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build() })
@@ -252,6 +355,14 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             if (son > 1) add(MenuAction("Langue") { feuille.spec = pisteMenu(C.TRACK_TYPE_AUDIO, "Langue") })
             if (textes > 0) add(MenuAction("Sous-titres") { feuille.spec = pisteMenu(C.TRACK_TYPE_TEXT, "Sous-titres") })
             if (!direct) add(MenuAction("Vitesse", if (vitesse == 1f) "Normale" else "${vitesse.toString().removeSuffix(".0").replace('.', ',')}×") { feuille.spec = MenuSpec("Vitesse", null, listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { v -> MenuAction((if (v == vitesse) "✓  " else "") + if (v == 1f) "Normale" else "${v.toString().removeSuffix(".0").replace('.', ',')}×") { player.setPlaybackSpeed(v); vitesse = v } }) })
+            if (cle() != null) add(MenuAction("Chercher des sous-titres", if (SousTitres.srt(ctx, cle()!!) != null) "Déjà ajoutés à ce titre" else "En français, sur OpenSubtitles") { chercher() })
+            if (direct && tampon && enregistreur != null) { val x = rec
+                if (x != null) add(MenuAction("Arrêter l'enregistrement", "Depuis ${hhmm(x.start / 1000)}" + if (x.until > 0) " · s'arrête à ${hhmm(x.until / 1000)}" else "") { enregistreur.finish(); note = "Enregistrement gardé dans Téléchargements" })
+                else add(MenuAction("Enregistrer", "Tant que cette chaîne reste à l'écran ou en fenêtre flottante") {
+                    val nowS = System.currentTimeMillis() / 1000; val prog = epg.firstOrNull { nowS in it.start until it.stop }; val g = catalog.liveGroupById[id]
+                    fun go(fin: Long) { note = enregistreur.start(prog?.title ?: titre, titre, affiche, g?.key ?: "#$id", fin) ?: "Enregistrement en cours" }
+                    feuille.spec = MenuSpec("Enregistrer", prog?.title ?: titre, listOfNotNull(prog?.let { p -> MenuAction("Jusqu'à la fin de l'émission", "Vers ${hhmm(p.stop)}, plus 5 minutes") { go(p.stop * 1000 + 300_000) } }, MenuAction("Pendant 1 heure") { go((nowS + 3600) * 1000) }, MenuAction("Pendant 2 heures") { go((nowS + 7200) * 1000) }, MenuAction("Jusqu'à ce que j'arrête") { go(0) }))
+                }) }
             add(MenuAction(if (remplir) "Image entière" else "Remplir l'écran") { remplir = !remplir })
             add(MenuAction("Minuterie", if (finMinuterie > 0) "Arrêt à ${hhmm(finMinuterie / 1000)}" else null) { feuille.spec = MenuSpec("Minuterie", null, Minuterie.CHOIX.map { n -> MenuAction("Arrêter dans $n min") { Minuterie.dans(n); note = "Arrêt à ${hhmm(System.currentTimeMillis() / 1000 + n * 60L)}" } } + listOfNotNull(if (finMinuterie > 0) MenuAction("Annuler l'arrêt") { Minuterie.annuler() } else null)) })
             val now = System.currentTimeMillis() / 1000; val p = epg.firstOrNull { now in it.start until it.stop }; val arch = if (direct) catalog.liveGroupById[id]?.variants?.firstOrNull { it.hasArchive } else null
@@ -268,8 +379,8 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
         Box(m.background(Color.Black).onSizeChanged { large = it.width.coerceAtLeast(1) }) {
             if (!UiMode.preview) AndroidView({ c -> PlayerView(c).apply { useController = false; setShutterBackgroundColor(android.graphics.Color.BLACK); this.player = player } }, Modifier.fillMaxSize(), update = { it.keepScreenOn = enLecture || attend && erreur == null; it.resizeMode = if (remplir) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }, onRelease = { it.player = null })
             if (Flottant.actif.value) return@Box
-            Box(Modifier.fillMaxSize().pointerInput(verrou, direct) {
-                detectTapGestures(onTap = { if (!verrou) { commandes = !commandes; tick++ } }, onDoubleTap = { o -> if (!verrou && !direct) { val s = if (o.x < large / 2) -1 else 1; saut = if (saut.compareTo(0) == s) saut + s else s; player.seekTo((player.currentPosition + s * 10_000).coerceIn(0, maxOf(0, player.duration))); tick++ } })
+            Box(Modifier.fillMaxSize().pointerInput(verrou, direct, tampon) {
+                detectTapGestures(onTap = { if (!verrou) { commandes = !commandes; tick++ } }, onDoubleTap = { o -> if (!verrou && (!direct || tampon)) { val s = if (o.x < large / 2) -1 else 1; saut = if (saut.compareTo(0) == s) saut + s else s; sauter(s * 10_000L); tick++ } })
             })
             if (saut != 0) Box(Modifier.align(if (saut < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 40.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 18.dp, vertical = 12.dp)) { Texte("${if (saut < 0) "−" else "+"}${kotlin.math.abs(saut) * 10} s", taille = 18, gras = FontWeight.Bold) }
             val e = erreur
@@ -281,21 +392,27 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Rond("Fermer", fond = Color.Black.copy(alpha = 0.35f), onClick = { if (plein) pleinEcran(false) else onExit() }) { Dessin(Signe.RETOUR, Craie, 16.dp) }
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Texte(titre, taille = 16, gras = FontWeight.Bold); val now = System.currentTimeMillis() / 1000; Texte(if (direct) epg.firstOrNull { now in it.start until it.stop }?.title ?: "En direct" else sous, taille = 13, couleur = Brume) }
+                        BoutonTele(Color.Black.copy(alpha = 0.35f)); if (Tele.possible) Spacer(Modifier.width(8.dp))
                         Rond("Fenêtre flottante", fond = Color.Black.copy(alpha = 0.35f), onClick = { flotter() }) { Dessin(Signe.FENETRE, Craie, 18.dp) }
                         Spacer(Modifier.width(8.dp)); Rond("Options", fond = Color.Black.copy(alpha = 0.35f), onClick = { options() }) { Dessin(Signe.POINTS, Craie, 18.dp) }
                     }
                     if (e == null) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (seul) 46.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
                         val gs = if (direct) voisines(catalog, (cible as PlayerTarget.Live).cat, repo) else emptyList(); val i = gs.indexOfFirst { g -> g.variants.any { it.id == id } }
                         if (direct && gs.size > 1 && i >= 0) Rond("Chaîne précédente", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { zapper(gs[(i - 1 + gs.size) % gs.size].primary.id) }) { Dessin(Signe.PRECEDENT, Craie, 18.dp) }
-                        if (!direct) Rond("Reculer de 10 secondes", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { player.seekTo((pos - 10_000).coerceAtLeast(0)); tick++ }) { Texte("−10", taille = 14, gras = FontWeight.Bold) }
-                        if (!attend || !player.playWhenReady) Rond(if (enLecture) "Pause" else "Lecture", taille = 66.dp, fond = Paille, onClick = { if (fini) { player.seekTo(0); fini = false }; if (player.playWhenReady && enLecture) player.pause() else if (direct && !enLecture) relance++ else player.play(); tick++ }) { Dessin(if (enLecture) Signe.PAUSE else Signe.LECTURE, Nuit, 24.dp) } else Spacer(Modifier.size(66.dp))
-                        if (!direct) Rond("Avancer de 10 secondes", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { player.seekTo((pos + 10_000).coerceAtMost(duree)); tick++ }) { Texte("+10", taille = 14, gras = FontWeight.Bold) }
+                        if (!direct) Rond("Reculer de 10 secondes", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { sauter(-10_000); tick++ }) { Texte("−10", taille = 14, gras = FontWeight.Bold) }
+                        if (!attend || !player.playWhenReady) Rond(if (enLecture) "Pause" else "Lecture", taille = 66.dp, fond = Paille, onClick = { if (fini) { player.seekTo(0); fini = false }; if (player.playWhenReady && enLecture) player.pause() else if (direct && !enLecture && !tampon) relance++ else player.play(); tick++ }) { Dessin(if (enLecture) Signe.PAUSE else Signe.LECTURE, Nuit, 24.dp) } else Spacer(Modifier.size(66.dp))
+                        if (!direct) Rond("Avancer de 10 secondes", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { sauter(10_000); tick++ }) { Texte("+10", taille = 14, gras = FontWeight.Bold) }
                         if (direct && gs.size > 1 && i >= 0) Rond("Chaîne suivante", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { zapper(gs[(i + 1) % gs.size].primary.id) }) { Dessin(Signe.SUIVANT, Craie, 18.dp) }
                     }
                     Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (direct) { val now = System.currentTimeMillis() / 1000; val p = epg.firstOrNull { now in it.start until it.stop }
-                            Box(Modifier.size(8.dp).background(LucarneColors.Live, CircleShape)); Texte(p?.let { hhmm(it.start) } ?: "En direct", Modifier.padding(horizontal = 9.dp), taille = 13)
-                            if (p != null) { Barre((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1), Modifier.weight(1f)); Texte(hhmm(p.stop), Modifier.padding(horizontal = 9.dp), taille = 13) } else Spacer(Modifier.weight(1f))
+                        if (direct) { val now = System.currentTimeMillis() / 1000; val vu = now - retard / 1000; val p = epg.firstOrNull { vu in it.start until it.stop }; val loin = tampon && retard >= 10_000
+                            if (rec != null) { Box(Modifier.size(9.dp).background(LucarneColors.Live, RoundedCornerShape(2.dp))); Texte("REC", Modifier.padding(start = 5.dp, end = 10.dp), taille = 12, gras = FontWeight.Bold) }
+                            Row(Modifier.heightIn(min = 40.dp).touche(if (loin) "Revenir au direct" else "En direct") { if (loin) { auDirect(); tick++ } }, verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(if (loin) Brume else LucarneColors.Live, CircleShape)); Texte(if (loin) "−" + msToClock(retard) else p?.let { hhmm(it.start) } ?: "En direct", Modifier.padding(horizontal = 9.dp), taille = 13, gras = if (loin) FontWeight.Bold else FontWeight.SemiBold) }
+                            if (p != null) { val d = (p.stop - p.start).coerceAtLeast(1); val ici = (if (vise >= 0) vise / 1000 else vu) - p.start
+                                if (tampon) Curseur(ici.toFloat() / d, Modifier.weight(1f), { vise = (p.start + (it * d).toLong()) * 1000 }) { val v = vise; vise = -1; if (v >= 0) allerDirect(v); tick++ } else Barre(ici.toFloat() / d, Modifier.weight(1f)); Texte(hhmm(p.stop), Modifier.padding(horizontal = 9.dp), taille = 13) } else Spacer(Modifier.weight(1f))
+                        } else if (cible is PlayerTarget.Timeshift) {
+                            val fin = cible.startSec + cible.durationMin * 60L; val total = (maxOf(fin, base + pos / 1000) - cible.startSec).coerceAtLeast(60); val ici = if (vise >= 0) vise / 1000 else base + pos / 1000
+                            Texte(hhmm(ici), taille = 13, gras = FontWeight.SemiBold); Curseur((ici - cible.startSec).toFloat() / total, Modifier.weight(1f).padding(horizontal = 10.dp), { vise = (cible.startSec + (it * total).toLong()) * 1000 }) { val v = vise; vise = -1; if (v >= 0) allerReplay(v / 1000); tick++ }; Texte(hhmm(cible.startSec + total), taille = 13, gras = FontWeight.SemiBold)
                         } else {
                             val ici = if (vise >= 0) vise else pos
                             Texte(msToClock(ici), taille = 13, gras = FontWeight.SemiBold)
@@ -366,7 +483,7 @@ private fun SuiteTitre(titre: String, sous: String, eps: List<Episode>, id: Int,
 
 /** La barre d'un film : on la touche ou on la glisse, le saut part quand on lâche. */
 @Composable
-private fun Curseur(v: Float, modifier: Modifier, onChange: (Float) -> Unit, onFin: () -> Unit) {
+fun Curseur(v: Float, modifier: Modifier, onChange: (Float) -> Unit, onFin: () -> Unit) {
     var w by remember { mutableIntStateOf(1) }; val fin by rememberUpdatedState(onFin); val change by rememberUpdatedState(onChange)
     Box(modifier.height(44.dp).onSizeChanged { w = it.width.coerceAtLeast(1) }
         .pointerInput(Unit) { detectTapGestures { change((it.x / w).coerceIn(0f, 1f)); fin() } }

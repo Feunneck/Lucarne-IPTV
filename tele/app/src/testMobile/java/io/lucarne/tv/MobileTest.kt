@@ -12,6 +12,9 @@ import com.android.resources.Density
 import com.android.resources.ScreenOrientation
 import io.lucarne.tv.data.*
 import io.lucarne.tv.mobile.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.*
+import io.lucarne.tv.mobile.cast.*
 import io.lucarne.tv.ui.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -32,7 +35,7 @@ class MobileTest(private val pose: String) {
         theme = "android:Theme.Material.NoActionBar", maxPercentDifference = 100.0, snapshotHandler = LastFrame(File("build/ecrans")),
     )
     private val banc = Banc { paparazzi.context }
-    private val rien = Actions({}, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {})
+    private val rien = Actions({}, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
     private fun photo(nom: String, c: @Composable (Repository) -> Unit) {
         val r = banc.repo(); r.injectForPreview(banc.catalog, Account("http://exemple.tld", "u", "p")); UiMode.preview = true; UiMode.focus = null; DataMode.offline = true
         lecteurDeBanc = { LecteurFactice() }
@@ -54,8 +57,20 @@ class MobileTest(private val pose: String) {
     @Test fun ficheSerie() = photo("ficheSerie") { r -> r.injectSeriesInfo(501, SeriesInfo("Un retour au pays, une promesse oubliée et une nuit qui change tout.", null, "Drame", null, null, mapOf(1 to (1..6).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, "Elle pensait passer trois jours au calme.", "00:49:00") }, 2 to listOf(Episode(7100, "Retour", 2, 1, "mkv", null, null, null))))); FicheSerie(r, banc.catalog, 501, rien) {} }
     @Test fun reglages() = photo("reglages") { Reglages(null, it, banc.catalog, {}, {}, {}) {} }
     @Test fun connexion() = photo("connexion") { Connexion(it.prefs, it, false, {}) {} }
-    @Test fun lecteurDirect() = photo("lecteurDirect") { Lecteur(it, PlayerTarget.Live(9000, CAT_ALL), {}) {} }
-    @Test fun lecteurSerie() = photo("lecteurSerie") { r -> r.injectSeriesInfo(501, SeriesInfo(null, null, null, null, null, mapOf(1 to (1..9).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, null, "00:49:00") }))); Lecteur(r, PlayerTarget.Episode(501, 7003), {}) {} }
+    @Test fun lecteurDirect() = photo("lecteurDirect") { Lecteur(it, PlayerTarget.Live(9000, CAT_ALL), {}, null) {} }
+    @Test fun lecteurSerie() = photo("lecteurSerie") { r -> r.injectSeriesInfo(501, SeriesInfo(null, null, null, null, null, mapOf(1 to (1..9).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, null, "00:49:00") }))); Lecteur(r, PlayerTarget.Episode(501, 7003), {}, null) {} }
+    private val go = 1L shl 30
+    @Test fun telechargements() = photo("telechargements") { val t = System.currentTimeMillis()
+        EcranTelechargements(listOf(Telecharge("ep:501:7003", "", "Les Marées", "S1 E3 · La digue", "demo://affiche/3", "mkv", t, go / 3, go, EtatTelechargement.ENCOURS), Telecharge("vod:101", "", "Lune Froide", "FHD · MULTI", "demo://affiche/1", "mkv", t, 5 * go, 5 * go, EtatTelechargement.FINI),
+            Telecharge("ep:501:7004", "", "Les Marées", "S1 E4 · La digue", "demo://affiche/3", "mkv", t, go, go, EtatTelechargement.FINI, auto = true), Telecharge("vod:104", "", "Minuit à Lisbonne", "", "demo://affiche/4", "mp4", t, 0, 0, EtatTelechargement.ERREUR, "Accès refusé par le serveur")), 14_200_000,
+            listOf(Recording("1", "Le grand direct", "Canal Lune", null, t - 86_400_000, 5_400_000, 2 * go)), null, {}, {}, {}) {} }
+    @Test fun telecommande() = photo("telecommande") { Tele.montrerPourCapture(EtatTele(true, "Salon", MediaTele(PlayerTarget.Vod(103), null, "Sable et Silence", "FHD · MULTI", "demo://affiche/3", false, "vod:103"), position = 2_520_000, duree = 6_780_000, volume = 0.6f, sons = listOf(PisteTele(1, "Français", "fr", true), PisteTele(2, "Anglais", "en", false)), textes = listOf(PisteTele(3, "Français", "fr", false)))); Telecommande {} }
+    @Test fun miniTele() { Tele.montrerPourCapture(EtatTele(true, "Salon", MediaTele(PlayerTarget.Vod(103), null, "Sable et Silence", "", "demo://affiche/3", false, "vod:103"))); onglet("miniTele", 2); Tele.montrerPourCapture(EtatTele()) }
+    @Test fun widgets() = photo("widgets") { Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        for ((nom, h, l) in listOf(Triple("Reprendre", 180, listOf(Triple("Les Marées", "S1 E3 · La digue · Reste 36:29", 250), Triple("La Traversée du Nord", "Reste 1:11:00", 400))), Triple("En direct", 240, listOf(Triple("Horizons lointains", "Aurore 1 · jusqu'à 00:32", 480), Triple("Le grand direct", "Canal Lune · jusqu'à 23:50", 800), Triple("Midi 7", "En direct", -1)))))
+            androidx.compose.ui.viewinterop.AndroidView({ c -> android.view.LayoutInflater.from(c).inflate(R.layout.widget, null).apply { findViewById<android.widget.TextView>(R.id.titre).text = nom
+                val v = listOf(listOf(R.id.l1, R.id.t1, R.id.s1, R.id.b1), listOf(R.id.l2, R.id.t2, R.id.s2, R.id.b2), listOf(R.id.l3, R.id.t3, R.id.s3, R.id.b3))
+                l.forEachIndexed { i, (a, b, p) -> findViewById<android.view.View>(v[i][0]).visibility = 0; findViewById<android.widget.TextView>(v[i][1]).text = a; findViewById<android.widget.TextView>(v[i][2]).text = b; findViewById<android.widget.ProgressBar>(v[i][3]).apply { progress = p; if (p < 0) visibility = 8 } } } }, Modifier.width(350.dp).height(h.dp)) } }
     @Test fun feuille() = photo("feuille") { r -> val f = LocalFeuille.current; androidx.compose.runtime.LaunchedEffect(Unit) { f.spec = MenuSpec("Aurore 1", "Horizons lointains · 19:00 – 20:30", listOf(MenuAction("Regarder") {}, MenuAction("Depuis le début", "Horizons lointains") {}, MenuAction("Ajouter aux favoris") {})) }; Onglets(r, banc.catalog, rien, 1) }
 
     /** Le découpage en deux colonnes ne tient qu'à la largeur. */

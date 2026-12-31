@@ -1,5 +1,20 @@
 # Nouveautés
 
+## Galaxy Fold 2.9 (1er janvier 2027)
+
+[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/34290ca49c94a8566bd09dfb517b590a58cf5beb/Lucarne-Fold.apk)
+
+Le Fold rattrape l'iPhone et la télé.
+
+* Chromecast : films, séries, chaînes, replay et téléchargements, avec télécommande, langues et sous-titres
+* Téléchargement d'un film, d'un épisode ou d'une saison ; les prochains épisodes d'une série en cours se préparent en Wi-Fi
+* Pause, retour en arrière et enregistrement du direct ; qualité qui s'adapte au réseau
+* Sous-titres français cherchés en ligne, avec une clé OpenSubtitles gratuite
+* Widgets « Reprendre » et « En direct », raccourcis en appui long sur l'icône
+* Sauvegarde des préférences, transfert vers un autre appareil, état du service, liste des rappels, calendrier sportif
+
+Les autres appareils restent en 2.8 et 2.4 : rien ne change pour eux.
+
 ## Android 2.8 et iPhone, iPad 2.4 (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-Fold.apk)

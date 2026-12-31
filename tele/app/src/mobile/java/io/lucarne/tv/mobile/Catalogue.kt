@@ -99,7 +99,7 @@ fun Recherche(repo: Repository, catalog: Repository.Catalog, a: Actions, initial
         if (!UiMode.preview) delay(180); value = bg { catalog.search(q) }
     }
     fun retenir() { if (q.trim().length > 1) scope.launch { repo.prefs.addRecentSearch(q.trim()) } }
-    val garde = remember(a) { Actions({ retenir(); a.film(it) }, { retenir(); a.serie(it) }, { retenir(); a.chaine(it) }, a.lireFilm, a.lireEpisode, a.replay, a.personne, a.reglages, a.sport, a.tout) }
+    val garde = remember(a) { Actions({ retenir(); a.film(it) }, { retenir(); a.serie(it) }, { retenir(); a.chaine(it) }, a.lireFilm, a.lireEpisode, a.replay, a.personne, a.reglages, a.telechargements, a.enregistrement, a.sport, a.tout) }
     val ouvrir = ouvreur(repo, garde); val menu = menus(repo, catalog, a)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Champ(q, { q = it }, "Chaîne, film ou série", Modifier.padding(horizontal = marge(), vertical = 10.dp), loupe = true, clavier = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { clavier.clearFocus(); retenir() }))
