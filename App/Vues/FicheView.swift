@@ -50,6 +50,7 @@ struct FicheView: View {
                 RangeeOeuvres(titre: proches.count >= 4 ? "Tu aimeras aussi" : "Dans le même rayon", oeuvres: proches.count >= 4 ? proches : voisins).padding(.top, 6)
             }.padding(.bottom, 32)
         }
+        .enColonnes()
         .ignoresSafeArea(edges: .top).scrollIndicators(.hidden)
         .background { LinearGradient(colors: [teinte, .nuit, .nuit], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
         .navigationBarTitleDisplayMode(.inline)
@@ -235,7 +236,7 @@ struct FicheView: View {
                     RangeeFiltres(actif: n, marge: 18) { ForEach(saisons, id: \.self) { x in Pastille(texte: x == 0 ? "Bonus" : "Saison \(x)", active: x == n) { withAnimation(.snappy) { saison = x } }.id(x) } }
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 26, alignment: .top)], spacing: 16) { ForEach(d.episodes.filter { $0.saison == n }) { e in ligne(s, e) } }.padding(.horizontal, 18)
+            LazyVStack(spacing: 16) { EnColonnes(liste: d.episodes.filter { $0.saison == n }, espace: 26) { e in ligne(s, e) } }.padding(.horizontal, 18)
         }
     }
     private func ligne(_ s: Serie, _ e: Episode) -> some View {

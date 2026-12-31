@@ -405,9 +405,10 @@ private struct PanneauDirect: View {
                 }
                 }
                 Text("Autres chaînes").titreSection().padding(.top, 12)
-                LazyVGrid(columns: .cartes, spacing: 10) { ForEach(Self.liste(magasin, poste).filter { $0.id != poste.id }) { p in LignePoste(poste: p) { autre = p } } }
+                EnColonnes(liste: Self.liste(magasin, poste).filter { $0.id != poste.id }) { p in LignePoste(poste: p) { autre = p } }
             }.padding(14)
         }
+        .enColonnes()
         .background(Color.nuit).sheet(item: $autre) { ChaineView(poste: $0) }
     }
 }

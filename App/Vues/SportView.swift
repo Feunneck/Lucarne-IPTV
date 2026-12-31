@@ -17,14 +17,15 @@ struct SportView: View {
                     Pastille(texte: "Tous", active: filtre == "tous") { filtre = "tous" }.id("tous")
                     ForEach(Discipline.allCases, id: \.self) { d in Pastille(texte: d.nom, icone: d.icone, active: filtre == d.rawValue) { filtre = d.rawValue }.id(d.rawValue) }
                 }
-                if !direct.isEmpty { Section { LazyVGrid(columns: .cartes, spacing: 10) { ForEach(direct) { carte($0) } }.padding(.horizontal, 14) } header: { titre("En direct", point: true) } }
-                ForEach(jours, id: \.key) { j, m in Section { LazyVGrid(columns: .cartes, spacing: 10) { ForEach(m) { carte($0) } }.padding(.horizontal, 14) } header: { titre(nom(j)) } }
+                if !direct.isEmpty { Section { EnColonnes(liste: direct) { carte($0) }.padding(.horizontal, 14) } header: { titre("En direct", point: true) } }
+                ForEach(jours, id: \.key) { j, m in Section { EnColonnes(liste: m) { carte($0) }.padding(.horizontal, 14) } header: { titre(nom(j)) } }
                 if l.isEmpty {
                     if sport.charge || !sport.muet && sport.matchs.isEmpty { ProgressView("Chargement du calendrier…").frame(maxWidth: .infinity).padding(60) }
                     else { Vide(icone: "sportscourt", titre: sport.muet ? "Calendrier injoignable" : "Pas de match prévu", texte: sport.muet ? "Vérifie ta connexion, puis tire vers le bas." : "Rien d'annoncé dans les prochains jours.") }
                 }
             }.padding(.bottom, 24)
         }
+        .enColonnes()
         .refreshable { await sport.actualiser(); await sport.ouvrir(magasin) }
         .task {
             await sport.ouvrir(magasin)

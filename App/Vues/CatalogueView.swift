@@ -140,7 +140,7 @@ struct RechercheView: View {
                         // Paresseux : une ligne interroge le guide dès qu'elle existe.
                         LazyVStack(alignment: .leading, spacing: 10) {
                             Text("Chaînes").titreSection().padding(.horizontal, 4)
-                            LazyVGrid(columns: .cartes, spacing: 10) { ForEach(trouve.postes.prefix(genre == .chaines ? 300 : 6)) { p in LignePoste(poste: p) { fiche = p } } }
+                            EnColonnes(liste: Array(trouve.postes.prefix(genre == .chaines ? 300 : 6))) { p in LignePoste(poste: p) { fiche = p } }
                             suite(.chaines, 6, trouve.nbPostes, "chaînes")
                         }.padding(.horizontal, 14)
                     }
@@ -155,12 +155,13 @@ struct RechercheView: View {
                     if !emissions.isEmpty, genre == .tout || genre == .chaines {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("À la télé").titreSection().padding(.horizontal, 4)
-                            LazyVGrid(columns: .cartes, spacing: 10) { ForEach(emissions.prefix(20)) { LigneEmission(emission: $0) { fiche = $0 } } }
+                            EnColonnes(liste: Array(emissions.prefix(20))) { LigneEmission(emission: $0) { fiche = $0 } }
                         }.padding(.horizontal, 14)
                     }
                 }
             }.padding(.vertical, 12)
         }
+        .enColonnes()
         .onChange(of: texte) { if texte.isEmpty { genre = .tout } }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Recherche")

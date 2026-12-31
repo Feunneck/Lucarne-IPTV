@@ -19,9 +19,37 @@ extension View {
     func titreSection() -> some View { font(.custom(Font.nomTitre, size: 21, relativeTo: .title3)).foregroundStyle(Color.craie) }
 }
 
-extension [GridItem] {
-    /// Des cartes d'au moins 340 points : une par ligne sur l'iPhone, deux ou trois sur l'iPad.
-    static var cartes: [GridItem] { [GridItem(.adaptive(minimum: 340), spacing: 10, alignment: .top)] }
+/// Des cartes d'au moins 340 points : une par ligne sur l'iPhone, deux ou trois sur l'iPad.
+/// Des rangées simples plutôt qu'une grille : une grille dans une liste à en-tête collant se remesure sans fin.
+struct EnColonnes<E: Identifiable, Carte: View>: View {
+    let liste: [E]
+    var espace: CGFloat = 10
+    @ViewBuilder let carte: (E) -> Carte
+    @Environment(\.colonnes) private var n
+    private struct Rang: Identifiable { let id: E.ID; let l: [E] }
+    var body: some View {
+        if n < 2 { ForEach(liste) { carte($0) } }
+        else {
+            ForEach(stride(from: 0, to: liste.count, by: n).map { Rang(id: liste[$0].id, l: Array(liste[$0..<min($0 + n, liste.count)])) }) { r in
+                HStack(alignment: .top, spacing: espace) {
+                    ForEach(r.l) { carte($0).frame(maxWidth: .infinity) }
+                    ForEach(r.l.count..<n, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                }
+            }
+        }
+    }
+}
+private struct CleColonnes: EnvironmentKey { static let defaultValue = 1 }
+extension EnvironmentValues { var colonnes: Int { get { self[CleColonnes.self] } set { self[CleColonnes.self] = newValue } } }
+private struct CompteColonnes: ViewModifier {
+    @State private var n = 1
+    func body(content: Content) -> some View {
+        content.environment(\.colonnes, n).onGeometryChange(for: Int.self) { max(1, Int(($0.size.width - 18) / 350)) } action: { n = $0 }
+    }
+}
+extension View {
+    /// À poser sur l'écran qui défile : sa largeur décide du nombre de colonnes.
+    func enColonnes() -> some View { modifier(CompteColonnes()) }
 }
 
 private struct BarrePleine: ViewModifier {
