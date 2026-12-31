@@ -14,7 +14,13 @@ final class ParcoursTests: XCTestCase {
         if !a.tabBars.buttons[n].firstMatch.exists { a.swipeDown(); sleep(1) }
         // Une machine de test très lente peut perdre l'appui : on vérifie que l'onglet a bien changé.
         let b = a.tabBars.buttons[n].firstMatch
-        for essai in 1...3 { b.tap(); sleep(2); if b.isSelected { return }; print("ONGLET \(n) pas ouvert à l'essai \(essai)") }
+        for essai in 1...3 {
+            b.tap(); sleep(2)
+            // La loupe laisse sa place au champ de recherche : l'onglet est ouvert.
+            if n == "Recherche", a.searchFields.firstMatch.exists { return }
+            if b.exists, b.isSelected { return }
+            print("ONGLET \(n) pas ouvert à l'essai \(essai)")
+        }
         XCTAssertTrue(b.isSelected, "L'onglet \(n) ne s'ouvre pas")
     }
     /// Attend qu'un bouton disparaisse, sans imposer la vitesse de la machine.
