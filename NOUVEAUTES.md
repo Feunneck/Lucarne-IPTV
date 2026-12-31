@@ -1,6 +1,8 @@
 # Nouveautés
 
-## Android 2.8 et iPhone, iPad 2.4 (1er janvier 2027)
+## Android 2.8 et iPhone, iPad 2.4 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-Fold.apk)
 
 Une version par appareil.
 

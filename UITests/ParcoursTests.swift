@@ -118,7 +118,9 @@ final class ParcoursTests: XCTestCase {
         onglet(app, "Séries"); app.buttons["serie-500"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["titre-fiche"].waitForExistence(timeout: 10)); sleep(2); photo("13-serie")
         app.buttons["lecture"].firstMatch.tap(); XCTAssertTrue(app.buttons["passer"].waitForExistence(timeout: 65)); photo("27-generique")
-        app.buttons["Options"].firstMatch.tap(); app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2)
+        // Les commandes s'effacent seules : on les rappelle jusqu'à ce que le menu soit ouvert.
+        for _ in 0..<4 where !app.buttons["Chercher des sous-titres"].firstMatch.exists { reveiller(app, "Options"); if app.buttons["Options"].firstMatch.exists { app.buttons["Options"].firstMatch.tap() }; _ = app.buttons["Chercher des sous-titres"].firstMatch.waitForExistence(timeout: 4) }
+        app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2)
         // Le premier appui tombe parfois pendant l'ouverture du menu.
         if !app.staticTexts["Démonstration.FR"].firstMatch.exists, app.buttons["Chercher des sous-titres"].firstMatch.exists { app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2) }
         photo("28-sous-titres")

@@ -63,6 +63,11 @@ Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien ver
 * Siri et Raccourcis : « Mets France 2 sur la télé avec Lucarne »
 * Affiches, notes et tendances via TMDB (clé gratuite à ajouter dans les réglages)
 
+<p align="center">
+  <img src="docs/ipad-accueil.webp" width="36%" alt="Accueil sur l'iPad">
+  <img src="docs/ipad-serie.webp" width="36%" alt="Fiche d'une série sur l'iPad">
+</p>
+
 ## Sur la télé
 
 * Accueil avec « Reprendre » et les nouveautés, films, séries, favoris et recherche, tout à la télécommande
