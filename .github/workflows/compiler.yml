@@ -1,7 +1,7 @@
 name: Compiler
 on:
   push:
-    branches-ignore: [resultats]
+    branches-ignore: [resultats, essais]
     paths-ignore: ["**.md", "tele/**", "docs/**"]
   workflow_dispatch:
 concurrency: {group: "lucarne-${{ github.ref }}", cancel-in-progress: true}
@@ -69,14 +69,17 @@ jobs:
           # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet] ou au lancement à la main.
           LEGER: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[complet]')) && ' ' || '-skip-testing:LucarneUITests' }}
           MESSAGE: ${{ github.event.head_commit.message }}
+          # « [ipad] » : les mêmes essais, sur un iPad Pro.
+          MODE: ${{ contains(github.event.head_commit.message, '[ipad]') && '[ipad]' || '' }}
         run: |
           set -o pipefail
           # « [seul:test4Series] » dans le message : ce parcours et les essais du modèle, rien d'autre.
           SEUL=$(printf '%s' "$MESSAGE" | sed -nE 's/.*\[seul:([A-Za-z0-9]+)\].*/\1/p' | head -1); [ -n "$SEUL" ] && LEGER="-only-testing:LucarneTests -only-testing:LucarneUITests/ParcoursTests/$SEUL"
           ID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
-          d=json.load(sys.stdin)['devices'];l=[(r,x['name'],x['udid']) for r in d for x in d[r] if 'iOS' in r and 'iPhone' in x['name']]
-          l.sort(key=lambda t:([int(n) for n in t[0].split('iOS-')[1].split('-')],'Pro Max' in t[1],t[1]));print(l[-1][2]);print(l[-1],file=sys.stderr)")
+          d=json.load(sys.stdin)['devices'];ipad='[ipad]' in '''$MODE'''
+          l=[(r,x['name'],x['udid']) for r in d for x in d[r] if 'iOS' in r and ('iPad Pro' if ipad else 'iPhone') in x['name']]
+          l.sort(key=lambda t:([int(n) for n in t[0].split('iOS-')[1].split('-')],('13' if ipad else 'Pro Max') in t[1],t[1]));print(l[-1][2]);print(l[-1],file=sys.stderr)")
           xcodebuild -project Lucarne.xcodeproj -scheme Lucarne -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER test > sortie/tests.txt 2>&1
       - name: Rassembler les résultats
         if: always()
@@ -99,7 +102,10 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: {name: sortie, path: sortie}
       - name: Déposer les résultats
-        env: {JETON: "${{ github.token }}"}
+        env:
+          JETON: "${{ github.token }}"
+          # La page de téléchargement ne reçoit que la version de main.
+          CIBLE: ${{ github.ref_name == 'main' && 'resultats' || 'essais' }}
         run: |
-          cd sortie && git init -q -b resultats && git add -A && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Résultats ${{ github.run_number }}"
-          git push -qf "https://x-access-token:${JETON}@github.com/${{ github.repository }}.git" resultats
+          cd sortie && git init -q -b "$CIBLE" && git add -A && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Résultats ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${JETON}@github.com/${{ github.repository }}.git" "$CIBLE"

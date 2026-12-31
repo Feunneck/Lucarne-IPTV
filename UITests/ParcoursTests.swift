@@ -182,4 +182,21 @@ final class ParcoursTests: XCTestCase {
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
         accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.1, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8))); sleep(3); photo("56-verrou-telechargement")
     }
+    /// Le tour de l'appli sur iPad, couché puis debout.
+    @MainActor func test9Tablette() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        for (sens, nom) in [(UIDeviceOrientation.landscapeLeft, "couche"), (.portrait, "debout")] {
+            XCUIDevice.shared.orientation = sens
+            let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40)); sleep(3); photo("t-\(nom)-1-accueil")
+            app.swipeUp(); sleep(2); photo("t-\(nom)-2-accueil-bas")
+            app.buttons["Films"].firstMatch.tap(); sleep(2); photo("t-\(nom)-3-films")
+            app.buttons["film-100"].firstMatch.tap(); sleep(3); photo("t-\(nom)-4-fiche")
+            app.buttons["Séries"].firstMatch.tap(); sleep(2); app.buttons["serie-500"].firstMatch.tap(); sleep(3); photo("t-\(nom)-5-serie")
+            app.buttons["Direct"].firstMatch.tap(); sleep(3); photo("t-\(nom)-6-direct")
+            app.buttons["vue-Guide"].firstMatch.tap(); sleep(3); photo("t-\(nom)-7-guide")
+            app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("t-\(nom)-8-sport")
+            app.buttons["vue-Chaînes"].firstMatch.tap(); sleep(2); app.buttons["chaine-9002"].firstMatch.tap(); XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 30)); sleep(14); photo("t-\(nom)-9-lecteur")
+            app.terminate()
+        }
+    }
 }

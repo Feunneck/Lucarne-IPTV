@@ -38,6 +38,8 @@ targets:
         UILaunchScreen: {UIColorName: Fond}
         UIAppFonts: [YoungSerif-Regular.ttf]
         UIUserInterfaceStyle: Dark
+        # Animations jusqu'à 120 images par seconde sur les écrans ProMotion.
+        CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio, fetch]
         NSSupportsLiveActivities: true
         BGTaskSchedulerPermittedIdentifiers: [io.aura.lecteur.actualiser]
