@@ -4,7 +4,7 @@
 
 <h1 align="center">Lucarne-IPTV</h1>
 
-<p align="center">Lecteur IPTV pour iPhone et Android TV, compatible Xtream Codes.</p>
+<p align="center">Lecteur IPTV pour iPhone, iPad, Android TV et Galaxy Fold, compatible Xtream Codes.</p>
 
 <p align="center">
   <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml/badge.svg" alt="iPhone"></a>
@@ -12,10 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa">iPhone (IPA)</a> ·
-  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk">Google TV (APK)</a> ·
-  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-SHIELD.apk">SHIELD (APK)</a> ·
-  <a href="https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk">Menu télé (APK)</a> ·
+  <a href="#télécharger">Télécharger</a> ·
   <a href="#installation">Installation</a> ·
   <a href="NOUVEAUTES.md">Nouveautés</a> ·
   <a href="#compiler">Compiler</a> ·
@@ -37,7 +34,20 @@
 > [!NOTE]
 > Lucarne est un lecteur. Il n'y a ni chaîne, ni playlist, ni abonnement dedans : il faut le tien.
 
-## Sur l'iPhone
+## Télécharger
+
+| Appareil | Fichier | Réglée pour |
+|---|---|---|
+| iPhone et iPad | [Lucarne.ipa](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa) | iOS 18 et iPadOS 18. Essayée sur les tailles iPhone Pro Max et iPad Pro 13 pouces |
+| Google TV Streamer, Chromecast | [Lucarne-GoogleTV.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk) | 4 Go de mémoire, 128 Mo d'avance pour les films en 4K |
+| SHIELD TV, modèle tube | [Lucarne-SHIELD.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-SHIELD.apk) | 2 Go de mémoire, sans décodage AV1 |
+| Freebox Pop | [Lucarne-FreeboxPop.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-FreeboxPop.apk) | 2 Go de mémoire et une puce modeste : moins d'effets, plus de fluidité |
+| Galaxy Z Fold 8 Ultra | [Lucarne-Fold.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Fold.apk) | l'écran fermé au pouce, l'écran ouvert en deux colonnes |
+| Menu pour la télé, facultatif | [Lucarne-Menu.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk) | Google TV et Android TV |
+
+Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien vers les anciens fichiers.
+
+## Sur l'iPhone et l'iPad
 
 * Une seule entrée par chaîne, même si le fournisseur la propose en SD, HD, FHD et 4K. La qualité se change dans le lecteur.
 * Guide des programmes, replay, pause et enregistrement du direct
@@ -49,6 +59,7 @@
 * Calendrier foot, rugby, basket et F1 avec la chaîne de diffusion, et rappels
 * Plusieurs comptes, chacun avec ses favoris et ses reprises
 * Widgets pour l'écran d'accueil et l'écran verrouillé
+* Sur l'iPad, chaînes, matchs et épisodes en colonnes, fiches avec affiche
 * Siri et Raccourcis : « Mets France 2 sur la télé avec Lucarne »
 * Affiches, notes et tendances via TMDB (clé gratuite à ajouter dans les réglages)
 
@@ -58,20 +69,36 @@
 * Guide en grille, replay, pause et enregistrement du direct
 * Sous-titres OpenSubtitles et saut du générique
 * Mêmes regroupements de qualités que sur l'iPhone
+* Minuterie et vitesse de lecture
 * Calendrier sportif et rappels
 * Plusieurs comptes
 * Reprises dans « Continuer à regarder » de Google TV
 
-Il y a deux versions, réglées pour leur boîtier :
+Il y a trois versions, réglées pour leur boîtier :
 
-| | Google TV | SHIELD |
-|---|---|---|
-| Pensée pour | Google TV Streamer 4K | SHIELD TV 2019, modèle tube |
-| Avance de lecture | 128 Mo, pour les films en 4K | 80 Mo, pour ménager les 2 Go de mémoire |
-| Pause du direct | jusqu'à 4 Go | jusqu'à 1,2 Go |
-| AV1 | si la puce le lit | ces versions passent en dernier |
+| | Google TV | SHIELD | Freebox Pop |
+|---|---|---|---|
+| Pensée pour | Google TV Streamer 4K | SHIELD TV 2019, modèle tube | Player Pop |
+| Avance de lecture | 128 Mo | 80 Mo | 56 Mo |
+| Pause du direct | jusqu'à 4 Go | jusqu'à 1,2 Go | jusqu'à 1,8 Go |
+| AV1 | si la puce le lit | ces versions passent en dernier | si la puce le lit |
+| Effets | tous | tous | réduits |
 
 Un Chromecast 4K prend la version Google TV, une SHIELD Pro la version SHIELD : l'appli s'adapte à leur mémoire.
+
+## Sur le Galaxy Fold
+
+<p align="center">
+  <img src="docs/fold-ferme.webp" width="24%" alt="Accueil, écran fermé">
+  <img src="docs/fold-ouvert.webp" width="48%" alt="Accueil, écran ouvert">
+</p>
+
+* Une appli faite pour le doigt : onglets sous le pouce écran fermé, menu sur le côté écran ouvert
+* La vidéo en haut, les autres chaînes ou les épisodes dessous ; plein écran en tournant le téléphone
+* Deux appuis pour avancer ou reculer de dix secondes, fenêtre flottante quand tu quittes l'appli
+* Guide, replay, sport, rappels, minuterie, vitesse, langues et sous-titres du fichier
+
+Le Chromecast, l'enregistrement du direct et les téléchargements ne sont pas dans cette première version. Elle s'installe aussi sur un autre téléphone Android récent (64 bits, Android 8 ou plus).
 
 Le code est dans [`tele/`](tele). L'appli est en Kotlin, avec Compose pour TV et Media3.
 
@@ -118,9 +145,9 @@ Titres et chaînes inventés sur toutes les captures.
 
 ## Installation
 
-### iPhone
+### iPhone et iPad
 
-iOS 18 minimum. L'appli n'est pas sur l'App Store, elle s'installe avec [AltStore](https://altstore.io) :
+iOS 18 ou iPadOS 18 minimum : iPad Pro de 2018 et suivants. L'appli n'est pas sur l'App Store, elle s'installe avec [AltStore](https://altstore.io) :
 
 1. Télécharge [Lucarne.ipa](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa).
 2. Dans AltStore, va dans *My Apps*, touche *+* et ouvre le fichier.
@@ -133,16 +160,22 @@ Avec un compte Apple gratuit, la signature expire au bout de 7 jours et AltStore
 Android 8 minimum, sur Google TV ou Android TV.
 
 1. Sur la télé, installe *Downloader* et autorise-le à installer des applis inconnues.
-2. Ouvre `github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk` dedans, ou `Lucarne-SHIELD.apk` sur une SHIELD, puis *Installer*.
+2. Ouvre `github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk` dedans, `Lucarne-SHIELD.apk` sur une SHIELD ou `Lucarne-FreeboxPop.apk` sur une Freebox Pop, puis *Installer*.
 
 Ensuite, les mises à jour se font depuis *Réglages*, *Aide*. Si tu t'es trompé de version, la bonne y est proposée.
+
+Sur la Freebox Pop, la version Google TV d'avant marche encore : la version Freebox Pop s'installe par-dessus et garde tes réglages.
 
 Pour le menu, installe `Lucarne-Menu.apk` de la même façon, puis active *Menu Lucarne à l'accueil* dans les paramètres d'accessibilité de la télé. Google TV n'a pas d'autre moyen de changer d'accueil. Ce service est prévenu quand l'accueil de Google s'affiche, et c'est tout : il ne lit pas l'écran.
 
 > [!CAUTION]
 > Ne désactive jamais l'accueil de Google avec adb : le boîtier peut ne plus démarrer. Le menu passe devant, sans y toucher.
 
-Pas d'abonnement sous la main ? Les deux applis ont un mode démo sur l'écran de connexion.
+### Galaxy Fold
+
+Ouvre `Lucarne-Fold.apk` sur le téléphone, puis autorise ton navigateur à installer des applis quand il le demande.
+
+Pas d'abonnement sous la main ? Les applis ont un mode démo sur l'écran de connexion.
 
 ## Compiler
 
@@ -167,7 +200,7 @@ Sans Mac, fais un fork et active les Actions dessus : GitHub compile l'appli à 
 
 ```bash
 cd tele
-./gradlew :app:assembleGoogletvDebug   # ou :app:assembleShieldDebug
+./gradlew :app:assembleGoogletvDebug   # ou assembleShieldDebug, assembleFreeboxDebug, assembleMobileDebug
 ./gradlew :menu:assembleDebug
 ```
 
@@ -191,7 +224,7 @@ Deux limites à connaître :
 
 ## Licence
 
-L'appli Android TV et le menu (dossier [`tele/`](tele)) sont sous licence [GPL 3](tele/LICENSE) : tu peux les reprendre et les modifier, à condition de publier ton code sous la même licence.
+Les applis Android et le menu (dossier [`tele/`](tele)) sont sous licence [GPL 3](tele/LICENSE) : tu peux les reprendre et les modifier, à condition de publier ton code sous la même licence.
 
 ## Crédits
 

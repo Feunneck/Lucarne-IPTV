@@ -1,0 +1,46 @@
+package io.lucarne.tv.mobile
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+
+/** Les petits dessins de l'appli tactile, tracés : nets à toutes les tailles. */
+enum class Signe { LECTURE, PAUSE, PLUS, COCHE, CROIX, RETOUR, POINTS, PLEIN, REDUIRE, FENETRE, AVANT, SUIVANT, PRECEDENT, INFO, EPISODES, CADENAS, CHEVRON }
+
+@Composable
+fun Dessin(s: Signe, couleur: Color, taille: Dp, modifier: Modifier = Modifier) = Canvas(modifier.size(taille)) {
+    val w = size.width; val e = w * 0.12f
+    fun p(x: Float, y: Float) = Offset(w * x, w * y)
+    fun trait(a: Offset, b: Offset) = drawLine(couleur, a, b, e, StrokeCap.Round)
+    fun plein(o: List<Offset>) = drawPath(Path().apply { moveTo(o[0].x, o[0].y); o.drop(1).forEach { lineTo(it.x, it.y) }; close() }, couleur)
+    fun ligne(o: List<Offset>) = drawPath(Path().apply { moveTo(o[0].x, o[0].y); o.drop(1).forEach { lineTo(it.x, it.y) } }, couleur, style = Stroke(e, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    when (s) {
+        Signe.LECTURE -> plein(listOf(p(0.2f, 0.06f), p(0.94f, 0.5f), p(0.2f, 0.94f)))
+        Signe.PAUSE -> { for (x in listOf(0.16f, 0.58f)) drawRoundRect(couleur, p(x, 0.08f), Size(w * 0.26f, w * 0.84f), CornerRadius(w * 0.07f)) }
+        Signe.PLUS -> { trait(p(0.5f, 0.1f), p(0.5f, 0.9f)); trait(p(0.1f, 0.5f), p(0.9f, 0.5f)) }
+        Signe.COCHE -> ligne(listOf(p(0.1f, 0.55f), p(0.4f, 0.84f), p(0.92f, 0.2f)))
+        Signe.CROIX -> { trait(p(0.14f, 0.14f), p(0.86f, 0.86f)); trait(p(0.86f, 0.14f), p(0.14f, 0.86f)) }
+        Signe.RETOUR -> ligne(listOf(p(0.66f, 0.1f), p(0.28f, 0.5f), p(0.66f, 0.9f)))
+        Signe.CHEVRON -> ligne(listOf(p(0.34f, 0.1f), p(0.72f, 0.5f), p(0.34f, 0.9f)))
+        Signe.POINTS -> for (x in listOf(0.14f, 0.5f, 0.86f)) drawCircle(couleur, w * 0.095f, p(x, 0.5f))
+        Signe.PLEIN -> { ligne(listOf(p(0.6f, 0.08f), p(0.92f, 0.08f), p(0.92f, 0.4f))); ligne(listOf(p(0.4f, 0.92f), p(0.08f, 0.92f), p(0.08f, 0.6f))) }
+        Signe.REDUIRE -> { ligne(listOf(p(0.58f, 0.1f), p(0.58f, 0.42f), p(0.9f, 0.42f))); ligne(listOf(p(0.42f, 0.9f), p(0.42f, 0.58f), p(0.1f, 0.58f))) }
+        Signe.FENETRE -> { drawRoundRect(couleur, p(0.06f, 0.16f), Size(w * 0.88f, w * 0.68f), CornerRadius(w * 0.12f), style = Stroke(e)); drawRoundRect(couleur, p(0.5f, 0.48f), Size(w * 0.32f, w * 0.24f), CornerRadius(w * 0.05f)) }
+        Signe.AVANT -> { plein(listOf(p(0.06f, 0.14f), p(0.5f, 0.5f), p(0.06f, 0.86f))); plein(listOf(p(0.5f, 0.14f), p(0.94f, 0.5f), p(0.5f, 0.86f))) }
+        Signe.SUIVANT -> { plein(listOf(p(0.1f, 0.1f), p(0.74f, 0.5f), p(0.1f, 0.9f))); trait(p(0.88f, 0.14f), p(0.88f, 0.86f)) }
+        Signe.PRECEDENT -> { plein(listOf(p(0.9f, 0.1f), p(0.26f, 0.5f), p(0.9f, 0.9f))); trait(p(0.12f, 0.14f), p(0.12f, 0.86f)) }
+        Signe.INFO -> { drawCircle(couleur, w * 0.43f, p(0.5f, 0.5f), style = Stroke(e * 0.8f)); drawCircle(couleur, w * 0.065f, p(0.5f, 0.29f)); trait(p(0.5f, 0.47f), p(0.5f, 0.72f)) }
+        Signe.EPISODES -> { drawRoundRect(couleur, p(0.08f, 0.4f), Size(w * 0.84f, w * 0.52f), CornerRadius(w * 0.1f)); trait(p(0.2f, 0.25f), p(0.8f, 0.25f)); trait(p(0.32f, 0.09f), p(0.68f, 0.09f)) }
+        Signe.CADENAS -> { drawRoundRect(couleur, p(0.16f, 0.44f), Size(w * 0.68f, w * 0.48f), CornerRadius(w * 0.1f)); drawArc(couleur, 180f, 180f, false, p(0.28f, 0.1f), Size(w * 0.44f, w * 0.6f), style = Stroke(e)) }
+    }
+}

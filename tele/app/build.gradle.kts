@@ -16,8 +16,8 @@ android {
         applicationId = "io.lucarne.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.7"
+        versionCode = 9
+        versionName = "2.8"
         // Clés facultatives : ~/.gradle/gradle.properties ou -P. Sans elles, l'appli marche ; chacun saisit la sienne dans les Réglages.
         fun key(name: String) = "\"" + (project.findProperty(name) as String? ?: "").trim() + "\""
         buildConfigField("String", "TMDB_API_KEY", key("tmdbKey"))
@@ -43,7 +43,26 @@ android {
             buildConfigField("boolean", "LIGHT", "false")
             buildConfigField("String", "DEVICE", "\"googletv\"")
         }
+        create("freebox") {
+            dimension = "boitier"
+            versionNameSuffix = " Freebox Pop"
+            // Android y tourne en 32 bits : un seul jeu de bibliothèques, un fichier plus léger.
+            ndk { abiFilters += "armeabi-v7a" }
+            buildConfigField("boolean", "LIGHT", "false")
+            buildConfigField("String", "DEVICE", "\"freebox\"")
+        }
+        // Téléphones et pliants : même moteur, autre interface (src/mobile).
+        create("mobile") {
+            dimension = "boitier"
+            versionNameSuffix = " Fold"
+            ndk { abiFilters += "arm64-v8a" }
+            buildConfigField("boolean", "LIGHT", "false")
+            buildConfigField("String", "DEVICE", "\"mobile\"")
+        }
     }
+
+    // Ce que les trois boîtiers ont en commun et que le téléphone remplace : la racine de l'interface.
+    for (b in listOf("shield", "googletv", "freebox")) sourceSets.getByName(b).java.srcDir("src/tele/java")
 
     // Clé de signature hors du dépôt : lucarneStore, lucarneStorePassword. Sans elle, l'APK est signé avec la clé de débogage.
     val store = (project.findProperty("lucarneStore") as String?)?.let { File(it) }?.takeIf { it.exists() }

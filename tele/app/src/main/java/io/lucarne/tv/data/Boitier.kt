@@ -29,13 +29,17 @@ object Boitier {
     private val GOOGLE_TV = Profil(images = 150, imagesDisque = 500, tampon = 128, tamponMs = 60_000, recul = 12_000, differe = 4000, onglets = 4, halo = false)
     /** Google TV de 2 Go (Chromecast 4K, Freebox Pop…) : la mémoire d'une SHIELD, sans sa puce. */
     private val GOOGLE_TV_2GO = Profil(images = 72, imagesDisque = 200, tampon = 56, tamponMs = 40_000, recul = 10_000, differe = 1200, onglets = 3, halo = false, sobre = true)
+    /** Freebox Pop : quatre petits cœurs et 2 Go. Moins d'onglets gardés qu'ailleurs : la mémoire va aux affiches et à la vidéo. */
+    private val FREEBOX_POP = Profil(images = 64, imagesDisque = 300, tampon = 56, tamponMs = 45_000, recul = 8_000, differe = 1800, onglets = 2, halo = false, sobre = true)
+    /** Téléphone ou pliant récent : beaucoup de mémoire, écran très fin. */
+    private val TELEPHONE = Profil(images = 220, imagesDisque = 600, tampon = 128, tamponMs = 60_000, recul = 12_000, differe = 2000, onglets = 4, halo = true)
     /** SHIELD Pro : 3 Go et 16 Go. */
     private val SHIELD_PRO = Profil(images = 110, imagesDisque = 400, tampon = 96, tamponMs = 50_000, recul = 12_000, differe = 2500, onglets = 4, halo = true)
 
     /** [memoire] : mémoire totale en Mo, comme Android l'annonce (toujours un peu moins que sur la boîte). [tas] : ce que l'appli peut occuper. */
     fun choisir(version: String, memoire: Long, tas: Long, nvidia: Boolean = version == "shield"): Profil {
         // une version SHIELD posée sur un autre boîtier garde les réglages de ce boîtier
-        val p = if (version == "shield" && nvidia) (if (memoire > 2300) SHIELD_PRO else SHIELD) else if (memoire > 2900) GOOGLE_TV else GOOGLE_TV_2GO
+        val p = if (version == "mobile") TELEPHONE else if (version == "freebox" && memoire <= 2900) FREEBOX_POP else if (version == "shield" && nvidia) (if (memoire > 2300) SHIELD_PRO else SHIELD) else if (memoire > 2900) GOOGLE_TV else GOOGLE_TV_2GO
         // La réserve de vidéo vit dans le tas de l'appli : jamais plus d'un quart.
         val t = minOf(p.tampon.toLong(), maxOf(24L, tas / 4)).toInt()
         return if (t == p.tampon) p else Profil(p.images, p.imagesDisque, t, p.tamponMs, p.recul, p.differe, p.onglets, p.halo, p.sobre)
@@ -52,9 +56,12 @@ object Boitier {
     }
 
     /** La version faite pour cet appareil, quelle que soit celle installée. */
-    fun version(fabricant: String?): String = if (fabricant.orEmpty().equals("NVIDIA", ignoreCase = true)) "shield" else "googletv"
-    val conseillee: String get() = version(Build.MANUFACTURER)
-    fun nom(version: String): String = if (version == "shield") "SHIELD" else "Google TV"
+    fun version(fabricant: String?, reste: String = ""): String = if (fabricant.orEmpty().equals("NVIDIA", ignoreCase = true)) "shield"
+        else if (listOf(fabricant.orEmpty(), reste).any { "freebox" in it.lowercase() || "nicepool" in it.lowercase() || "fbx8" in it.lowercase() }) "freebox" else "googletv"
+    /** Le téléphone garde la sienne ; la version Freebox aussi, posée à la main sur un boîtier que l'on n'a pas su reconnaître. */
+    val conseillee: String get() = if (BuildConfig.DEVICE == "mobile") "mobile"
+        else version(Build.MANUFACTURER, "${Build.BRAND} ${Build.MODEL} ${Build.DEVICE}").let { if (it == "googletv" && BuildConfig.DEVICE == "freebox") "freebox" else it }
+    fun nom(version: String): String = when (version) { "shield" -> "SHIELD"; "freebox" -> "Freebox Pop"; "mobile" -> "Fold"; else -> "Google TV" }
 
     /** L'appareil lit-il l'AV1 avec sa puce ? Pas les SHIELD : au processeur, un film en 4K saccade. */
     val av1: Boolean by lazy {

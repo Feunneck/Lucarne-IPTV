@@ -18,7 +18,7 @@ class LucarneRenderersFactory(context: Context) : DefaultRenderersFactory(contex
     override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
         enableDecoderFallback: Boolean, eventHandler: Handler, eventListener: VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: ArrayList<Renderer>) {
         super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, out)
-        if (io.lucarne.tv.BuildConfig.DEVICE != "googletv") return
+        if (io.lucarne.tv.BuildConfig.DEVICE != "googletv" && io.lucarne.tv.BuildConfig.DEVICE != "freebox") return
         // le rendu vidéo d'origine (premier de la liste) est remplacé par le nôtre
         val i = out.indexOfFirst { it is MediaCodecVideoRenderer }
         val ours = object : MediaCodecVideoRenderer(context, mediaCodecSelector, allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler, eventListener, 50) {

@@ -4,12 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import android.content.Intent
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import io.lucarne.tv.ui.AppNav
 import io.lucarne.tv.ui.DeepLink
 import io.lucarne.tv.ui.LucarneTheme
 import kotlinx.coroutines.launch
@@ -19,18 +13,11 @@ class MainActivity : ComponentActivity() {
         if (createdAt == 0L) createdAt = android.os.SystemClock.elapsedRealtime()
         super.onCreate(savedInstanceState)
         val app = application as LucarneApp
-        DeepLink.recevoir(intent?.data)
+        // rouverte depuis les applis récentes ou recréée : le lien d'un ancien rappel ne rejoue pas
+        if (savedInstanceState == null && (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) DeepLink.recevoir(intent?.data)
         setContent {
             LucarneTheme {
-                // marge d'écran (réglage) : la télé qui rogne les bords ne coupe plus l'interface ; 0 = plein écran, sans calque en plus
-                val margin by app.prefs.screenMargin.collectAsState(initial = 0)
-                if (margin <= 0) AppNav(prefs = app.prefs, repo = app.repo)
-                else androidx.compose.foundation.layout.BoxWithConstraints(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-                    val f = (margin + 1) / 100f
-                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(horizontal = maxWidth * f, vertical = maxHeight * f)) {
-                        AppNav(prefs = app.prefs, repo = app.repo)
-                    }
-                }
+                Racine(app)
             }
         }
         window.setBackgroundDrawable(null)

@@ -1,6 +1,35 @@
 # Nouveautés
 
+## Android 2.8 et iPhone, iPad 2.4 (1er janvier 2027)
+
+Une version par appareil.
+
+**Freebox Pop**
+
+* Un fichier à son nom, réglé pour sa puce et ses 2 Go de mémoire
+
+**Galaxy Z Fold 8 Ultra**
+
+* Première version, faite pour le doigt : écran fermé au pouce, écran ouvert en deux colonnes
+* Lecteur avec gestes, fenêtre flottante, verrouillage, reprise, épisode suivant et passage du générique
+* Chaînes, guide, replay, sport, films, séries, recherche, rappels et réglages
+
+**iPad**
+
+* Chaînes, matchs et épisodes en deux ou trois colonnes
+* Fiches avec affiche, boutons et textes à la bonne largeur ; affiches plus grandes partout
+
+**iPhone**
+
+* Animations jusqu'à 120 images par seconde sur les écrans ProMotion
+
+**Android TV**
+
+* Un ancien rappel ne rouvre plus sa chaîne quand l'appli revient des applis récentes
+
 ## Télé 2.7 et iPhone 2.3 (31 décembre 2026)
+
+[Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/e1336cc17489678fc6b9572e03cf53441583aef8/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/e1336cc17489678fc6b9572e03cf53441583aef8/Lucarne-SHIELD.apk)
 
 **Les deux applis, alignées**
 

@@ -1,0 +1,119 @@
+package io.lucarne.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.lucarne.tv.data.ReminderBus
+import io.lucarne.tv.data.Repository
+import io.lucarne.tv.mobile.*
+import io.lucarne.tv.ui.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** L'interface tactile : un pouce sur l'écran fermé, deux colonnes sur le pliant ouvert. */
+@Composable
+fun Racine(app: LucarneApp) {
+    val act = LocalContext.current as? androidx.activity.ComponentActivity
+    LaunchedEffect(Unit) { act?.enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)) }
+    val nav = rememberNavController(); val repo = app.repo; val prefs = app.prefs; val scope = rememberCoroutineScope()
+    val etat by repo.state.collectAsState(); val lien by DeepLink.pending.collectAsState()
+    val ici by nav.currentBackStackEntryAsState(); val onglet by DeepLink.homeTab.collectAsState()
+    LaunchedEffect(onglet) { if (onglet == TAB_SEARCH) { DeepLink.homeTab.value = null; Onglets.demande.value = 4 to 0 } }
+    LaunchedEffect(lien, etat, ici?.destination?.route) { val r = lien ?: return@LaunchedEffect; if (etat !is Repository.State.Ready || nav.currentDestination?.route.let { it == null || it == "debut" || it.startsWith("compte") }) return@LaunchedEffect; DeepLink.pending.value = null; nav.popBackStack("accueil", false); nav.navigate(r) }
+    fun accueil() { repo.reset(); nav.navigate("accueil") { popUpTo(0) { inclusive = true } } }
+    val a = remember(nav) { Actions({ nav.navigate(Routes.vod(it)) }, { nav.navigate(Routes.series(it)) }, { id -> scope.launch { val c = repo.catalog; val g = c?.liveGroupById?.get(id); val caches = prefs.hiddenCats.first(); val fav = g?.variants?.any { it.id in prefs.favLive.first() } == true
+        nav.navigate(Routes.playLive(if (c != null && g != null) rememberedLiveId(repo, c, g) else id, if (fav) CAT_FAV else g?.categoryIds?.firstOrNull()?.let { k -> c.liveColumn.firstOrNull { it.id == k && "live:$k" !in caches }?.id } ?: CAT_ALL)) } }, { nav.navigate(Routes.playVod(it)) }, { s, e -> nav.navigate(Routes.playEp(s, e)) },
+        { c, d, m -> nav.navigate(Routes.playTs(c, d, m)) }, { nav.navigate(Routes.person(it)) }, { nav.navigate("reglages") }, { Onglets.demande.value = 1 to 2 }, { if (it == "direct") Onglets.demande.value = 1 to 0 }) }
+    HoteFeuille {
+        NavHost(nav, "debut", Modifier.fillMaxSize().background(Nuit), enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(140)) }, popEnterTransition = { fadeIn(tween(180)) }, popExitTransition = { fadeOut(tween(140)) }) {
+            composable("debut") { LaunchedEffect(Unit) { nav.navigate(if (prefs.account.first() == null) "compte/false" else "accueil") { popUpTo("debut") { inclusive = true } } }; Attente(Modifier.fillMaxSize()) }
+            composable("compte/{ajout}", listOf(navArgument("ajout") { type = NavType.BoolType })) { Connexion(prefs, repo, it.arguments!!.getBoolean("ajout"), { nav.popBackStack() }) { accueil() } }
+            composable("accueil") { AvecCatalogue(repo, { nav.navigate("compte/true") }) { c -> Onglets(repo, c, a) } }
+            composable("reglages") { AvecCatalogue(repo, {}) { c -> Reglages(app, repo, c, { nav.popBackStack() }, { nav.navigate("compte/true") }, { accueil() }) { repo.reset(); nav.navigate("compte/false") { popUpTo(0) { inclusive = true } } } } }
+            val n = { c: String -> navArgument(c) { type = NavType.IntType } }
+            composable(Routes.VOD_DETAIL, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> FicheFilm(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
+            composable(Routes.SERIES_DETAIL, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> FicheSerie(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
+            composable(Routes.PERSON, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> Personne(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
+            val lire: @Composable (PlayerTarget) -> Unit = { t -> AvecCatalogue(repo, {}) { _ -> Lecteur(repo, t, { s -> nav.popBackStack(); nav.navigate(when (s) { is PlayerTarget.Live -> Routes.playLive(s.id, s.cat); is PlayerTarget.Timeshift -> Routes.playTs(s.channelId, s.startSec, s.durationMin); is PlayerTarget.Vod -> Routes.playVod(s.id); is PlayerTarget.Episode -> Routes.playEp(s.seriesId, s.epId) }) }) { nav.popBackStack() } } }
+            composable(Routes.PLAYER_LIVE, listOf(n("id"), navArgument("cat") { type = NavType.StringType; defaultValue = CAT_ALL })) { lire(PlayerTarget.Live(it.arguments!!.getInt("id"), it.arguments!!.getString("cat") ?: CAT_ALL)) }
+            composable(Routes.PLAYER_VOD, listOf(n("id"))) { lire(PlayerTarget.Vod(it.arguments!!.getInt("id"))) }
+            composable(Routes.PLAYER_EP, listOf(n("seriesId"), n("epId"))) { lire(PlayerTarget.Episode(it.arguments!!.getInt("seriesId"), it.arguments!!.getInt("epId"))) }
+            composable(Routes.PLAYER_TS, listOf(n("id"), navArgument("start") { type = NavType.IntType }, n("duration"))) { lire(PlayerTarget.Timeshift(it.arguments!!.getInt("id"), it.arguments!!.getInt("start").toLong(), it.arguments!!.getInt("duration"))) }
+        }
+        Rappel { nav.navigate(Routes.playLive(it, CAT_ALL)) }
+    }
+}
+
+/** Un rappel arrive pendant qu'on est dans l'appli : une carte en haut, vingt secondes. */
+@Composable
+private fun Rappel(onVoir: (Int) -> Unit) {
+    val r = ReminderBus.current.collectAsState().value
+    DisposableEffect(r != null) { ReminderFocus.inBanner = r != null; onDispose { ReminderFocus.inBanner = false } }
+    LaunchedEffect(r?.key) { if (r != null) { delay(20_000); if (ReminderBus.current.value?.key == r.key) ReminderBus.current.value = null } }
+    if (r != null) Column(Modifier.statusBarsPadding().padding(12.dp).widthIn(max = 460.dp).fillMaxWidth().background(LucarneColors.Panel, RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Texte("Commence ${io.lucarne.tv.data.ReminderAlarms.soon(r)} · ${r.channel}", taille = 13, couleur = Paille); Texte(r.title, taille = 18, titre = true, lignes = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Bouton("Regarder", principal = true, icone = Signe.LECTURE) { ReminderBus.current.value = null; onVoir(r.channelId) }; Bouton("Plus tard") { ReminderBus.current.value = null } }
+    }
+}
+
+@Composable
+private fun AvecCatalogue(repo: Repository, onCompte: () -> Unit, contenu: @Composable (Repository.Catalog) -> Unit) {
+    val s by repo.state.collectAsState()
+    LaunchedEffect(s is Repository.State.Idle) { if (s is Repository.State.Idle) repo.load() }
+    when (val x = s) {
+        is Repository.State.Ready -> contenu(x.catalog)
+        is Repository.State.Error -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { Vide("Serveur injoignable", x.message); Bouton("Réessayer", principal = true) { repo.reloadAsync() }; Bouton("Autre compte", onClick = onCompte) }
+        else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { val l = x as? Repository.State.Loading; Attente(Modifier.size(90.dp)); Texte(l?.step ?: "Ouverture de ton catalogue", taille = 15, couleur = Brume); l?.progress?.let { Barre(it, Modifier.width(220.dp)) } }
+    }
+}
+
+object Onglets { val demande = kotlinx.coroutines.flow.MutableStateFlow<Pair<Int, Int>?>(null) }
+
+/** Les cinq onglets : en bas sous le pouce, ou sur le côté quand le pliant est ouvert. */
+@Composable
+fun Onglets(repo: Repository, catalog: Repository.Catalog, a: Actions, initial: Int = 0, vueDirect: Int = 0, recherche: String = "") {
+    var i by rememberSaveable { mutableIntStateOf(initial) }; var vue by rememberSaveable { mutableIntStateOf(vueDirect) }; val garde = rememberSaveableStateHolder()
+    val d by Onglets.demande.collectAsState(); LaunchedEffect(d) { d?.let { vue = it.second; if (it.first == 1) garde.removeState(1); i = it.first; Onglets.demande.value = null } }
+    BackHandler(i != 0) { i = 0 }
+    val l = listOf("Accueil" to EntryIcon.Home, "Direct" to EntryIcon.Live, "Films" to EntryIcon.Film, "Séries" to EntryIcon.Series, "Recherche" to EntryIcon.Search)
+    val page: @Composable () -> Unit = { garde.SaveableStateProvider(i) { when (i) { 0 -> Accueil(repo, catalog, a); 1 -> Direct(repo, catalog, a, vue); 2 -> Catalogue(repo, catalog, true, a); 3 -> Catalogue(repo, catalog, false, a); else -> Recherche(repo, catalog, a, recherche) } } }
+    if (large()) Row(Modifier.fillMaxSize().background(Nuit)) {
+        Column(Modifier.width(88.dp).fillMaxHeight().systemBarsPadding().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LucarneMark(size = 44.dp); Spacer(Modifier.height(14.dp)); l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.fillMaxWidth()) { i = k } }
+        }
+        Box(Modifier.weight(1f)) { page() }
+    } else Box(Modifier.fillMaxSize().background(Nuit)) {
+        page()
+        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().background(LucarneColors.Panel.copy(alpha = 0.97f), RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 5.dp)) { l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.weight(1f)) { i = k } } }
+    }
+}
+
+@Composable
+private fun Onglet(n: String, ic: EntryIcon, actif: Boolean, m: Modifier, onClick: () -> Unit) {
+    Column(m.heightIn(min = 54.dp).touche(n, onClick = onClick).background(if (actif) Color.White.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(24.dp)).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        LucarneIcon(ic, if (actif) Paille else Craie.copy(alpha = 0.7f), size = 22.dp); Texte(n, taille = 11, gras = FontWeight.SemiBold, couleur = if (actif) Paille else Craie.copy(alpha = 0.7f))
+    }
+}

@@ -62,10 +62,12 @@ class PhoneLink(private val ctx: Context, private val prefs: Prefs) {
     fun forget(id: String) = synchronized(lock) { save(entries.filter { public(it).id != id }) }
 
     /** Affiche un code pendant cinq minutes ; cinq erreurs l'annulent. */
-    fun openPairing(): String { val p = PhoneProtocol.Pairing((1000 + SecureRandom().nextInt(9000)).toString(), System.currentTimeMillis() + 5 * 60_000); pairing = p; _state.value = _state.value.copy(justPaired = null); return p.code }
+    fun openPairing(): String { val p = PhoneProtocol.Pairing((1000 + SecureRandom().nextInt(9000)).toString(), System.currentTimeMillis() + 5 * 60_000); pairing = p; start(); _state.value = _state.value.copy(justPaired = null); return p.code }
     fun closePairing() { pairing = null }
 
     fun start() {
+        // un téléphone sort de la maison : il ne s'annonce sur le réseau que s'il a un iPhone relié, ou un code à l'écran
+        if (io.lucarne.tv.BuildConfig.DEVICE == "mobile" && entries.isEmpty() && pairing == null) return
         val mine = synchronized(lock) { if (turn % 2 == 1) return; ++turn }
         thread(name = "lucarne-iphone", isDaemon = true) {
             val s = runCatching { ServerSocket(PORT) }.getOrElse { runCatching { ServerSocket(0) }.getOrNull() } ?: return@thread

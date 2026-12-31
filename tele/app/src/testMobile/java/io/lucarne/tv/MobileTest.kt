@@ -1,0 +1,73 @@
+package io.lucarne.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import io.lucarne.tv.data.*
+import io.lucarne.tv.mobile.*
+import io.lucarne.tv.ui.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+import java.io.File
+
+/** L'appli tactile sur le Galaxy Z Fold 8 Ultra : l'écran de couverture (21:9) et le grand écran, presque carré. */
+@RunWith(Parameterized::class)
+class MobileTest(private val pose: String) {
+    companion object { @JvmStatic @Parameterized.Parameters(name = "{0}") fun poses() = listOf("ferme", "ouvert") }
+    private val ouvert = pose == "ouvert"
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = if (ouvert) DeviceConfig.NEXUS_5.copy(screenWidth = 1504, screenHeight = 1670, xdpi = 320, ydpi = 320, density = Density.XHIGH, orientation = ScreenOrientation.PORTRAIT, softButtons = false)
+            else DeviceConfig.NEXUS_5.copy(screenWidth = 772, screenHeight = 1800, xdpi = 320, ydpi = 320, density = Density.XHIGH, orientation = ScreenOrientation.PORTRAIT, softButtons = false),
+        theme = "android:Theme.Material.NoActionBar", maxPercentDifference = 100.0, snapshotHandler = LastFrame(File("build/ecrans")),
+    )
+    private val banc = Banc { paparazzi.context }
+    private val rien = Actions({}, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {})
+    private fun photo(nom: String, c: @Composable (Repository) -> Unit) {
+        val r = banc.repo(); r.injectForPreview(banc.catalog, Account("http://exemple.tld", "u", "p")); UiMode.preview = true; UiMode.focus = null; DataMode.offline = true
+        lecteurDeBanc = { LecteurFactice() }
+        val v = androidx.compose.ui.platform.ComposeView(paparazzi.context).apply {
+            setContent { LucarneTheme { CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides banc.contexte, LocalImages provides banc::image, androidx.activity.compose.LocalActivityResultRegistryOwner provides banc.registre) { HoteFeuille { Box(Modifier.fillMaxSize().background(LucarneColors.Bg)) { c(r) } } } } }
+        }
+        paparazzi.gif(v, name = "$pose-$nom", start = 0L, end = 3500L, fps = 2)
+    }
+    private fun onglet(nom: String, i: Int, vue: Int = 0, q: String = "") = photo(nom) { Onglets(it, banc.catalog, rien, i, vue, q) }
+
+    @Test fun accueil() = onglet("accueil", 0)
+    @Test fun direct() = onglet("direct", 1)
+    @Test fun guide() = onglet("guide", 1, 1)
+    @Test fun sport() = onglet("sport", 1, 2)
+    @Test fun films() = onglet("films", 2)
+    @Test fun recherche() = onglet("recherche", 4, q = "le")
+    @Test fun grille() = photo("grille") { Catalogue(it, banc.catalog, true, rien, CAT_ALL) }
+    @Test fun ficheFilm() = photo("ficheFilm") { FicheFilm(it, banc.catalog, 103, rien) {} }
+    @Test fun ficheSerie() = photo("ficheSerie") { r -> r.injectSeriesInfo(501, SeriesInfo("Un retour au pays, une promesse oubliée et une nuit qui change tout.", null, "Drame", null, null, mapOf(1 to (1..6).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, "Elle pensait passer trois jours au calme.", "00:49:00") }, 2 to listOf(Episode(7100, "Retour", 2, 1, "mkv", null, null, null))))); FicheSerie(r, banc.catalog, 501, rien) {} }
+    @Test fun reglages() = photo("reglages") { Reglages(null, it, banc.catalog, {}, {}, {}) {} }
+    @Test fun connexion() = photo("connexion") { Connexion(it.prefs, it, false, {}) {} }
+    @Test fun lecteurDirect() = photo("lecteurDirect") { Lecteur(it, PlayerTarget.Live(9000, CAT_ALL), {}) {} }
+    @Test fun lecteurSerie() = photo("lecteurSerie") { r -> r.injectSeriesInfo(501, SeriesInfo(null, null, null, null, null, mapOf(1 to (1..9).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, null, "00:49:00") }))); Lecteur(r, PlayerTarget.Episode(501, 7003), {}) {} }
+    @Test fun feuille() = photo("feuille") { r -> val f = LocalFeuille.current; androidx.compose.runtime.LaunchedEffect(Unit) { f.spec = MenuSpec("Aurore 1", "Horizons lointains · 19:00 – 20:30", listOf(MenuAction("Regarder") {}, MenuAction("Depuis le début", "Horizons lointains") {}, MenuAction("Ajouter aux favoris") {})) }; Onglets(r, banc.catalog, rien, 1) }
+
+    /** Le découpage en deux colonnes ne tient qu'à la largeur. */
+    @Test fun jours() { org.junit.Assert.assertEquals("Aujourd'hui", jourNom(System.currentTimeMillis() / 1000)); org.junit.Assert.assertEquals("Demain", jourNom(System.currentTimeMillis() / 1000 + 86_400)) }
+}
+
+/** Un épisode en cours, à la douzième minute sur quarante-neuf. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class LecteurFactice : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+    override fun getState(): State = State.Builder()
+        .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().addAll(androidx.media3.common.Player.COMMAND_GET_CURRENT_MEDIA_ITEM, androidx.media3.common.Player.COMMAND_GET_TIMELINE, androidx.media3.common.Player.COMMAND_RELEASE).build())
+        .setPlaylist(listOf(MediaItemData.Builder("a").setDurationUs(2_940_000_000).setIsSeekable(true).build())).setCurrentMediaItemIndex(0).setContentPositionMs(747_000)
+        .setPlayWhenReady(true, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setPlaybackState(androidx.media3.common.Player.STATE_READY).build()
+    override fun handleRelease() = com.google.common.util.concurrent.Futures.immediateVoidFuture()
+}

@@ -26,6 +26,8 @@ class BoitierTest {
     }
     @Test fun `chaque appareil recoit sa version`() {
         assertEquals("shield", Boitier.version("NVIDIA")); assertEquals("googletv", Boitier.version("Google")); assertEquals("googletv", Boitier.version(null))
+        assertEquals("freebox", Boitier.version("Freebox")); assertEquals("freebox", Boitier.version("SEI Robotics", "Free Freebox Player POP nicepool")); assertEquals("googletv", Boitier.version("Xiaomi", "mibox4"))
+        assertTrue(Boitier.choisir("freebox", 1900, 512).sobre); assertEquals(2, Boitier.choisir("freebox", 1900, 512).onglets); assertFalse(Boitier.choisir("mobile", 11000, 512).sobre)
         assertNotEquals(Updates.apk("shield"), Updates.apk("googletv")); assertNotEquals(Updates.fiche("shield"), Updates.fiche("googletv"))
         assertTrue(Updates.utile(4, 3, "shield", "shield")); assertFalse(Updates.utile(3, 3, "shield", "shield"))
         assertTrue("mauvaise version installée", Updates.utile(3, 3, "googletv", "shield")); assertFalse(Updates.utile(2, 3, "googletv", "shield"))

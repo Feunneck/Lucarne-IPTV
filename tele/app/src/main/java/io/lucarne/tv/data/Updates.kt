@@ -69,8 +69,8 @@ class Updates(private val ctx: Context, private val installed: Int) {
         const val BASE = "https://github.com/Feunneck/Lucarne-IPTV/raw/apk/"
         private val http by lazy { Http.shared.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS).readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build() }
         /** Une version par boîtier, chacune avec sa fiche. */
-        fun apk(version: String) = if (version == "shield") "Lucarne-SHIELD.apk" else "Lucarne-GoogleTV.apk"
-        fun fiche(version: String) = if (version == "shield") "version-shield.json" else "version-googletv.json"
+        fun apk(version: String) = when (version) { "shield" -> "Lucarne-SHIELD.apk"; "freebox" -> "Lucarne-FreeboxPop.apk"; "mobile" -> "Lucarne-Fold.apk"; else -> "Lucarne-GoogleTV.apk" }
+        fun fiche(version: String) = when (version) { "shield", "freebox", "mobile" -> "version-$version.json"; else -> "version-googletv.json" }
         /** Plus récente, ou faite pour cet appareil alors que l'autre est installée. */
         fun utile(code: Int, installe: Int, version: String, conseillee: String) = code > installe || (code == installe && version != conseillee)
         fun parse(t: String): Version? = runCatching { JSONObject(t).let { o -> Version(o.getInt("code"), o.getString("nom"), o.optString("notes"), o.getString("sha256").lowercase()) } }.getOrNull()?.takeIf { it.sha256.length == 64 }

@@ -131,7 +131,7 @@ object ReminderAlarms {
         val b = (if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(ctx, CHANNEL) else android.app.Notification.Builder(ctx).setPriority(android.app.Notification.PRIORITY_HIGH))
             .setSmallIcon(io.lucarne.tv.R.drawable.ic_rail_live)
             .setContentTitle("${r.title} commence ${soon(r)}")
-            .setContentText("Sur ${r.channel} · OK pour regarder")
+            .setContentText("Sur ${r.channel}" + if (io.lucarne.tv.BuildConfig.DEVICE == "mobile") "" else " · OK pour regarder")
             .setContentIntent(open).setAutoCancel(true)
             .setCategory(android.app.Notification.CATEGORY_REMINDER)
         runCatching { nm.notify(r.key.hashCode(), b.build()) }
