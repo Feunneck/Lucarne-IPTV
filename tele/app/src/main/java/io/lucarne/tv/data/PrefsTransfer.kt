@@ -44,7 +44,7 @@ object PrefsTransfer {
             val s = runCatching { ServerSocket(PORT) }.getOrElse { runCatching { ServerSocket(0) }.getOrNull() } ?: return false
             server = s; port = s.localPort
             thread(name = "lucarne-envoi-prefs", isDaemon = true) {
-                serve(s, code, stopAt, body = { kotlinx.coroutines.runBlocking { PrefsCodec.encode(prefs.exportValues()) } }) { status ->
+                serve(s, code, stopAt, body = { kotlinx.coroutines.runBlocking { prefs.exporter() } }) { status ->
                     when (status) {
                         200 -> onEvent("Préférences envoyées")
                         403 -> if (++wrong >= 5) onEvent("Trop de codes faux : envoi arrêté")
@@ -103,11 +103,12 @@ object PrefsTransfer {
     }
 
     /** Téléchargement seul (sans Android, testé) : les valeurs, ou un message clair en cas d'échec. */
-    fun fetch(host: String, port: Int, code: String): Result<Map<String, Any>> = try {
+    fun fetch(host: String, port: Int, code: String): Result<Map<String, Any>> = fetchText(host, port, code).map { PrefsCodec.decode(it)!! }
+    private fun fetchText(host: String, port: Int, code: String): Result<String> = try {
         val c = URL("http://$host:$port/prefs?code=$code").openConnection() as HttpURLConnection
         c.connectTimeout = 5_000; c.readTimeout = 10_000
         when (c.responseCode) {
-            200 -> PrefsCodec.decode(c.inputStream.use { it.readBytes().decodeToString() })?.let { Result.success(it) }
+            200 -> c.inputStream.use { it.readBytes().decodeToString() }.takeIf { PrefsCodec.decode(it) != null }?.let { Result.success(it) }
                 ?: Result.failure(IllegalStateException("Réponse illisible"))
             403 -> Result.failure(IllegalStateException("Code faux"))
             else -> Result.failure(IllegalStateException("L'autre appareil ne répond pas comme prévu (${c.responseCode})"))
@@ -118,10 +119,10 @@ object PrefsTransfer {
 
     /** Télécharge et importe. Renvoie null si tout va bien, sinon un message clair. */
     suspend fun receive(ctx: Context, prefs: Prefs, host: String, port: Int, code: String): String? = withContext(Dispatchers.IO) {
-        fetch(host, port, code).fold(
+        fetchText(host, port, code).fold(
             onSuccess = { v ->
                 PrefsBackup(ctx, prefs).saveNow()   // l'état actuel est gardé avant d'être remplacé
-                prefs.importValues(v)
+                prefs.importer(v)
                 null
             },
             onFailure = { it.message ?: "Réception impossible" },

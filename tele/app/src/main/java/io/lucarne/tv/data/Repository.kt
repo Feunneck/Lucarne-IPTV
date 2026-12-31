@@ -58,11 +58,13 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
          */
         val liveCatMerge: Map<String, String> by lazy {
             val m = HashMap<String, String>()
-            for (grp in liveCategories.groupBy { Grouping.categoryKey(it.name) }.values) for (c in grp) m[c.id] = grp.first().id
+            for (grp in liveCategories.groupBy(::mergeKey).values) for (c in grp) m[c.id] = grp.first().id
             m
         }
+        /** « 4K » ou « FULL HD » tout court : rien ne reste une fois la qualité ôtée, la catégorie garde alors son identité. */
+        private fun mergeKey(c: Category) = Grouping.categoryKey(c.name).ifEmpty { "#" + c.id }
         val liveCategoriesMerged: List<Category> by lazy {
-            liveCategories.groupBy { Grouping.categoryKey(it.name) }.values.map { grp ->
+            liveCategories.groupBy(::mergeKey).values.map { grp ->
                 if (grp.size == 1) grp.first()
                 else Category(grp.first().id, Grouping.categoryTitle((grp.firstOrNull { c -> c.name.any { it.isLowerCase() } } ?: grp.first()).name))
             }
@@ -74,9 +76,23 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         /** Colonne du Direct : sections d'abord (Généralistes, Sport, puis le reste du découpage), puis les catégories restantes. */
         val liveColumn: List<Category> by lazy {
             val s = liveSections
-            if (s.sections.isEmpty()) liveCategoriesMerged
-            else s.sections.map { Category(it.id, it.title) } + liveCategoriesMerged.filter { it.id !in s.absorbed }
+            val left = liveCategoriesMerged.filter { (liveCatCount[it.id] ?: 0) > 0 }   // un titre de rubrique sans chaîne n'est pas une catégorie
+            if (s.sections.isEmpty()) left
+            else s.sections.map { Category(it.id, it.title) } + left.filter { it.id !in s.absorbed }
         }
+        /** Colonne du Guide : à gauche, ce qui est montré ; à droite, ce qui va dans « Chaînes du monde ». Sans découpage français, tout est montré, dans l'ordre du fournisseur. */
+        val guideColumn: Pair<List<Category>, List<Category>> by lazy {
+            if (liveSections.sections.isEmpty()) liveColumn to emptyList()
+            else liveColumn.groupBy { c -> if (LiveSections.isSection(c.id)) (if (c.id == LiveSections.SPORT) 1 else 0) else LiveSections.kind(c.name) }.let { k -> k[0].orEmpty() + k[1].orEmpty() to k[2].orEmpty() }
+        }
+        /** Grandes chaînes françaises : la section, sinon « FR TV », sinon les catégories françaises hors sport du fournisseur. */
+        val liveFrench: List<LiveGroup> by lazy {
+            liveSections.groups(LiveSections.GENERAL)
+                ?: liveCategoriesMerged.firstOrNull { Search.norm(it.name).startsWith("fr tv") }?.let { liveGroupsByCat[it.id] }
+                ?: liveColumn.filter { LiveSections.isFrench(it.name) && !Sport.isSportCategory(it.name) && !Grouping.isAdult(it.name) }.flatMap { liveGroupsByCat[it.id].orEmpty() }.distinctBy { it.key }
+        }
+        val vodColumn: List<Category> by lazy { vodCategories.filter { (vodCatCount[it.id] ?: 0) > 0 } }
+        val seriesColumn: List<Category> by lazy { seriesCategories.filter { (seriesCatCount[it.id] ?: 0) > 0 } }
         /** Cartes d'une catégorie ou d'une section. */
         fun liveGroupsIn(cat: String): List<LiveGroup> = liveSections.groups(cat) ?: liveGroupsByCat[cat].orEmpty()
         /** Qualités d'une carte à proposer dans cette catégorie (toutes, pour une section). */
@@ -177,9 +193,14 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         val seriesRecentCategory: Category? by lazy {
             seriesCategories.firstOrNull { c -> Search.norm(c.name).let { n -> "recemment ajout" in n || "recently added" in n || "derniers ajout" in n } }
         }
+        /** Rien de réservé aux adultes sur l'accueil de la télé : cela reste dans sa catégorie. */
+        private fun <G> horsAdulte(l: List<G>, cats: List<Category>, de: (G) -> Set<String>): List<G> {
+            val a = cats.filter { Grouping.isAdult(it.name) }.map { it.id }.toSet()
+            return if (a.isEmpty()) l else l.filter { g -> de(g).none { it in a } }
+        }
         /** « Nouveautés » des séries : la catégorie du fournisseur (récentes d'abord), sinon les séries mises à jour. */
         val homeRecentSeries: List<SeriesGroup> by lazy {
-            seriesRecentCategory?.let { c -> seriesGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: seriesByModified
+            seriesRecentCategory?.let { c -> seriesGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: horsAdulte(seriesByModified, seriesCategories) { it.categoryIds }
         }
 
         /** Catégorie « Films récemment ajoutés » du fournisseur, si elle existe. */
@@ -188,7 +209,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         }
         /** Films de l'accueil : la catégorie du fournisseur, dans le même ordre que dans Films ; à défaut, les derniers ajoutés. */
         val homeRecentVod: List<VodGroup> by lazy {
-            vodRecentCategory?.let { c -> vodGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: vodByAdded
+            vodRecentCategory?.let { c -> vodGroupsByCat[c.id] }?.takeIf { it.isNotEmpty() } ?: horsAdulte(vodByAdded, vodCategories) { it.categoryIds }
         }
         /** Rang A→Z de chaque film / série (ordre français : accents et casse ignorés), calculé une fois en arrière-plan :
          *  trier une catégorie revient ensuite à comparer des entiers (avant : lowercase() à chaque comparaison, pendant l'affichage). */

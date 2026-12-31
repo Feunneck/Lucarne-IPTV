@@ -376,10 +376,9 @@ private fun LiveFeatured(repo: Repository, catalog: Repository.Catalog, shown: L
                          header: @Composable (Boolean, FocusRequester) -> Unit, onFocusGroup: (LiveGroup) -> Unit, onPlay: (LiveGroup) -> Unit,
                          onMenu: (LiveGroup, FocusRequester) -> Unit) {
     val rows = remember(catalog, favs) {
-        val frTvGroups = catalog.liveSections.groups(LiveSections.GENERAL) ?: catalog.liveCategoriesMerged.firstOrNull { c -> Search.norm(c.name).let { it.startsWith("fr tv") || it == "fr tv france" } }?.let { catalog.liveGroupsByCat[it.id] }
         listOfNotNull(
             catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }.takeIf { it.isNotEmpty() }?.let { "Favoris" to it.take(30) },
-            frTvGroups?.takeIf { it.isNotEmpty() }?.let { "En ce moment sur FR TV" to it.take(40) },
+            catalog.liveFrench.takeIf { it.isNotEmpty() }?.let { (if (catalog.liveSections.sections.isEmpty()) "Chaînes françaises" else "En ce moment sur FR TV") to it.take(40) },
             catalog.sportGroups.takeIf { it.isNotEmpty() }?.let { "Sport" to it.take(30) },
         )
     }
@@ -647,12 +646,3 @@ private fun Modifier.fadeMask(top: androidx.compose.ui.unit.Dp?, bottom: android
 private val PanelColor = LucarneColors.Panel
 
 
-fun liveCatKind(name: String): Int {
-    val n = io.lucarne.tv.data.Search.norm(name)
-    val sport = listOf("sport", "dazn", "bein", "nba", "mls", "league", "liga", "serie a", "dstv", "infinity", "paramount", "stc", "ligue 1")
-    return when {
-        n.startsWith("fr ") || n.startsWith("fr-") || "(france)" in n || n.startsWith("canalsat") || n.startsWith("pluto") || n.startsWith("rakuten") -> if (sport.any { it in n }) 1 else 0
-        sport.any { it in n } -> 1
-        else -> 2
-    }
-}

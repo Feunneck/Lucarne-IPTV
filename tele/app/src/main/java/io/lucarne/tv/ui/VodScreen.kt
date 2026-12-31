@@ -102,7 +102,7 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
         items = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { compute() }
     }
     val favCount = remember(catalog, favs) { catalog.vodGroups.count { g -> g.variants.any { it.id in favs } } }
-    val otherCats = remember(catalog) { catalog.vodCategories.filter { it.id != recentCat?.id } }
+    val otherCats = remember(catalog) { catalog.vodColumn.filter { it.id != recentCat?.id } }
     val title = when (cat) {
         "recent" -> "Ajouts récents"; CAT_ALL -> "Tous les films"; CAT_FAV -> "Favoris"
         recentCat?.id -> "Récemment ajoutés"

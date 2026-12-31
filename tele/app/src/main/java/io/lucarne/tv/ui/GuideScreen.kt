@@ -113,12 +113,11 @@ fun GuideScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
                 (seen && nav.focusRow(nav.lastRow)) || nav.focusRow(r) || nav.focusRow(rows.firstVisibleItemIndex) || nav.focusChannel(r)
             }
         }) {
-        val kinds = remember(catalog) { catalog.liveColumn.groupBy { c -> if (LiveSections.isSection(c.id)) (if (c.id == LiveSections.SPORT) 1 else 0) else liveCatKind(c.name) } }
+        val (mainCats, allWorld) = catalog.guideColumn
         val hiddenCats by repo.prefs.hiddenCats.collectAsState(initial = emptySet())
         val showHiddenCats by repo.prefs.showHidden.collectAsState(initial = false)
-        val worldCats = remember(kinds, hiddenCats, showHiddenCats) { if (showHiddenCats) kinds[2].orEmpty() else kinds[2].orEmpty().filter { "live:${it.id}" !in hiddenCats } }
+        val worldCats = remember(allWorld, hiddenCats, showHiddenCats) { if (showHiddenCats) allWorld else allWorld.filter { "live:${it.id}" !in hiddenCats } }
         val worldReq = remember { FocusRequester() }
-        val mainCats = remember(kinds) { kinds[0].orEmpty() + kinds[1].orEmpty() }
         val inWorld = worldCats.any { it.id == cat }
         CategoryColumn(repo, "live", mainCats, cat, catalog.liveColumnCount, title = if (inLive) "Direct" else "Guide", width = COL_W, header = { sel ->
             LiveFixedEntries(catalog, favs, cat, sel) { cat = it }

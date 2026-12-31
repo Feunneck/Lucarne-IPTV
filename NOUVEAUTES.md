@@ -1,5 +1,11 @@
 # Nouveautés
 
+## Télé 2.3 (31 décembre 2026)
+
+* Toutes les catégories du fournisseur sont affichées, dans son ordre, en Direct comme en Films et Séries
+* Chaque profil a ses favoris, ses reprises, ses épisodes vus, ses rappels et ses catégories masquées
+* La sauvegarde et l'envoi vers une autre télé gardent les données de chaque profil
+
 ## Télé 2.2 et menu 1.0 (28 décembre 2026)
 
 * Deux versions de l'appli télé : une pour le Google TV Streamer 4K, une pour la SHIELD tube

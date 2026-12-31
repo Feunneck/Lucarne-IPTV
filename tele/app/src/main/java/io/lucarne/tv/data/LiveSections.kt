@@ -13,6 +13,18 @@ object LiveSections {
     const val GENERAL = "s_fr_general"
     const val CINEMA = "s_fr_cinema"
     fun isSection(id: String) = id.startsWith("s_")
+    private val FRENCH = Regex("^(fr|france|french|francais|francaises?)\\b|\\b(france|francaises?|francais|french|tnt)\\b")
+    fun isFrench(cat: String) = FRENCH.containsMatchIn(Search.norm(cat))
+    /** 0 : France ; 1 : sport ; 2 : reste du monde. */
+    fun kind(name: String): Int {
+        val n = Search.norm(name)
+        val sport = listOf("sport", "dazn", "bein", "nba", "mls", "league", "liga", "serie a", "dstv", "infinity", "paramount", "stc", "ligue 1")
+        return when {
+            n.startsWith("fr ") || n.startsWith("fr-") || "(france)" in n || n.startsWith("canalsat") || n.startsWith("pluto") || n.startsWith("rakuten") -> if (sport.any { it in n }) 1 else 0
+            sport.any { it in n } -> 1
+            else -> 2
+        }
+    }
 
     class Section(val id: String, val title: String, val groups: List<LiveGroup>)
     class Result(

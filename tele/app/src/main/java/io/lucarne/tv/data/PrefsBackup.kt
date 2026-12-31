@@ -15,14 +15,18 @@ import java.util.Locale
 object PrefsCodec {
     const val FORMAT = "aura-tv-prefs"
     /** Clés jamais sauvegardées ni restaurées : le compte actif et la liste des profils. */
-    val EXCLUDED = setOf("host", "user", "pass", "name", "accounts")
+    val EXCLUDED = setOf("host", "user", "pass", "name", "accounts", ParCompte.MARQUE)
     fun isUserData(key: String) = key == "continue" || key == ReminderCodec.KEY || key == "watched" || key == "hidden_cats" || key.startsWith("fav_") || key.startsWith("q:")
 
     fun hasUserData(values: Map<String, Any>) = values.any { (k, v) ->
         isUserData(k) && when (v) { is String -> v.isNotBlank() && v != "{}"; is Set<*> -> v.isNotEmpty(); else -> true }
     }
 
-    fun encode(values: Map<String, Any>, date: Long = System.currentTimeMillis()): String {
+    fun encode(values: Map<String, Any>, date: Long = System.currentTimeMillis(), profil: String? = null, autres: Map<String, Map<String, Any>> = emptyMap()): String =
+        JsonObject(mapOf("format" to JsonPrimitive(FORMAT), "version" to JsonPrimitive(1), "date" to JsonPrimitive(date), "values" to objet(values)) +
+            (if (profil == null) emptyMap() else mapOf("profil" to JsonPrimitive(profil))) +
+            (if (autres.isEmpty()) emptyMap() else mapOf("autres" to JsonObject(autres.mapValues { objet(it.value) })))).toString()
+    private fun objet(values: Map<String, Any>): JsonObject {
         val out = values.filterKeys { it !in EXCLUDED }.mapNotNull { (k, v) ->
             val e: JsonObject? = when (v) {
                 is String -> obj("s", JsonPrimitive(v))
@@ -36,8 +40,7 @@ object PrefsCodec {
             }
             e?.let { k to it }
         }.toMap()
-        return JsonObject(mapOf("format" to JsonPrimitive(FORMAT), "version" to JsonPrimitive(1), "date" to JsonPrimitive(date),
-            "values" to JsonObject(out))).toString()
+        return JsonObject(out)
     }
 
     private fun obj(t: String, v: JsonElement) = JsonObject(mapOf("t" to JsonPrimitive(t), "v" to v))
@@ -46,7 +49,10 @@ object PrefsCodec {
     fun decode(text: String): Map<String, Any>? = runCatching {
         val root = Json.parseToJsonElement(text).jsonObject
         if (root["format"]?.jsonPrimitive?.content != FORMAT) return null
-        root["values"]!!.jsonObject.mapNotNull { (k, e) ->
+        lire(root["values"]!!.jsonObject)
+    }.getOrNull()
+    private fun lire(o: JsonObject): Map<String, Any> =
+        o.mapNotNull { (k, e) ->
             if (k in EXCLUDED) return@mapNotNull null
             runCatching {
                 val o = e.jsonObject; val v = o["v"]!!
@@ -62,26 +68,37 @@ object PrefsCodec {
                 }
             }.getOrNull()
         }.toMap()
-    }.getOrNull()
+    /** À quel profil sont les données, et celles des autres (depuis la 2.3) ; un nom de fichier en dépend : que des empreintes. */
+    private val EMPREINTE = Regex("[0-9a-f]{16}(\\.[0-9a-f]{16})?")
+    fun profil(text: String): String? = runCatching { Json.parseToJsonElement(text).jsonObject["profil"]?.jsonPrimitive?.content }.getOrNull()?.takeIf(EMPREINTE::matches)
+    fun autres(text: String): Map<String, Map<String, Any>> =
+        runCatching { Json.parseToJsonElement(text).jsonObject["autres"]?.jsonObject?.filterKeys(EMPREINTE::matches)?.mapValues { lire(it.value.jsonObject) } }.getOrNull().orEmpty()
 
     fun date(text: String): Long = runCatching { Json.parseToJsonElement(text).jsonObject["date"]!!.jsonPrimitive.long }.getOrDefault(0L)
 }
 
 class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
-    private val dir = File(ctx.filesDir, "sauvegardes").apply { mkdirs() }
-    private val marker = File(dir, ".restauree")
+    private val racine = File(ctx.filesDir, "sauvegardes")
+    private val marker = File(racine, ".restauree")
     private val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-    fun list(): List<File> = dir.listFiles { f -> f.name.startsWith("prefs-") && f.name.endsWith(".json") }.orEmpty().sortedByDescending { it.name }
+    private fun dossier(marque: String?) = (marque?.let { File(racine, ParCompte.service(it)) } ?: racine).apply { mkdirs() }
+    private fun copies(d: File) = d.listFiles { f -> f.name.startsWith("prefs-") && f.name.endsWith(".json") }.orEmpty().sortedByDescending { it.name }
+    /** Copies du profil en service : celles d'un autre fournisseur parleraient d'autres chaînes. */
+    fun list(): List<File> = copies(dossier(prefs.marqueNow.value))
 
     suspend fun atStartup(): String? {
         if (prefs.inDemo()) return null   // rien à garder d'une démo
-        val current = prefs.exportValues()
-        if (!PrefsCodec.hasUserData(current) || Prefs.wasCorrupted) {
-            val b = list().firstOrNull { f -> PrefsCodec.decode(f.readText())?.let(PrefsCodec::hasUserData) == true }
-            if (b != null && marker.takeIf { it.exists() }?.readText() != b.name) {
-                prefs.importValues(PrefsCodec.decode(b.readText())!!)
-                marker.writeText(b.name)
+        prefs.separerComptes()
+        val perdu = Prefs.wasCorrupted
+        if (perdu || !PrefsCodec.hasUserData(prefs.exportValues())) {
+            // fichier illisible : on ne sait plus quel profil servait ; la copie le dit, quel que soit son dossier
+            val l = if (perdu) (listOf(racine) + racine.listFiles { f -> f.isDirectory }.orEmpty()).flatMap(::copies).sortedByDescending { it.lastModified() } else copies(dossier(prefs.marqueEnPlace()))
+            val b = l.firstOrNull { f -> PrefsCodec.decode(f.readText())?.let(PrefsCodec::hasUserData) == true }
+            val nom = b?.relativeTo(racine)?.path
+            if (b != null && marker.takeIf { it.exists() }?.readText() != nom) {
+                prefs.importer(b.readText())
+                marker.writeText(nom!!)
                 Log.i(TAG, "Préférences vides ou illisibles : restaurées depuis ${b.name}")
                 return "Préférences restaurées depuis la sauvegarde du ${b.name.removePrefix("prefs-").removeSuffix(".json")}"
             }
@@ -96,21 +113,18 @@ class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
         if (prefs.inDemo()) return
         val current = prefs.exportValues()
         if (!PrefsCodec.hasUserData(current)) return
-        File(dir, "prefs-${day.format(Date())}.json").writeText(PrefsCodec.encode(current))
-        list().drop(7).forEach { it.delete() }
+        val m = prefs.marqueEnPlace(); val d = dossier(m)
+        File(d, "prefs-${day.format(Date())}.json").writeText(PrefsCodec.encode(current, profil = m))
+        copies(d).drop(7).forEach { it.delete() }
     }
 
-    suspend fun restoreLatest(): Boolean {
-        val b = list().firstOrNull() ?: return false
-        val v = PrefsCodec.decode(b.readText()) ?: return false
-        prefs.importValues(v); return true
-    }
+    suspend fun restoreLatest(): Boolean = list().firstOrNull()?.let { prefs.importer(it.readText()) } ?: false
 
     // ---------- export / import ----------
 
     /** Où l'export est écrit (dans l'ordre) ; renvoie les emplacements réussis. */
     suspend fun export(): List<String> {
-        val text = PrefsCodec.encode(prefs.exportValues())
+        val text = prefs.exporter()
         val done = ArrayList<String>()
         // 1) dossier de l'appli sur le stockage partagé : toujours possible, lisible par adb
         runCatching { ctx.getExternalFilesDir(null)?.let { File(it, FILE).writeText(text); done += "dossier de Lucarne › $FILE" } }
@@ -139,9 +153,9 @@ class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
             ctx.getExternalFilesDir(null)?.let { add(File(it, FILE)) }
         }
         for (f in candidates) {
-            val v = runCatching { PrefsCodec.decode(f.readText()) }.getOrNull() ?: continue
+            val t = runCatching { f.readText() }.getOrNull()?.takeIf { PrefsCodec.decode(it) != null } ?: continue
             saveNow()   // l'état actuel est gardé avant d'être remplacé
-            prefs.importValues(v)
+            prefs.importer(t)
             return if (f.parentFile?.name == Environment.DIRECTORY_DOWNLOADS) "Téléchargements › $FILE" else "dossier de Lucarne › $FILE"
         }
         if (Build.VERSION.SDK_INT >= 29) runCatching {
@@ -149,8 +163,8 @@ class PrefsBackup(private val ctx: Context, private val prefs: Prefs) {
                 "${MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(FILE), null)?.use { c ->
                 if (c.moveToFirst()) {
                     val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0))
-                    val v = PrefsCodec.decode(ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
-                    if (v != null) { saveNow(); prefs.importValues(v); return "Téléchargements › $FILE" }
+                    val t = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    if (PrefsCodec.decode(t) != null) { saveNow(); prefs.importer(t); return "Téléchargements › $FILE" }
                 }
             }
         }

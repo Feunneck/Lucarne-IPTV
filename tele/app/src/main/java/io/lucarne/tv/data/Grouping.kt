@@ -65,6 +65,9 @@ object Grouping {
         return s.replace("( ", "(").replace(" )", ")")
     }
 
+    private val adult = Regex("""\b(xxx|adultes?|adults?(?! swim)|porn\w*)\b|\+\s*18|18\s*\+""", RegexOption.IGNORE_CASE)
+    fun isAdult(cat: String) = adult.containsMatchIn(cat)
+
     /** Entrées "■ FR ■ CANAL+ ■" : en-têtes décoratifs du fournisseur, pas des chaînes. */
     fun isSeparator(name: String): Boolean = separatorRegex.containsMatchIn(name)
 

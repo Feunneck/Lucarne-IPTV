@@ -16,7 +16,9 @@ import kotlinx.serialization.json.*
 private val Context.store: DataStore<Preferences> by preferencesDataStore("lucarne",
     corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { Prefs.wasCorrupted = true; emptyPreferences() })
 
-class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = ctx.store) {
+class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = ctx.store, rangement: java.io.File? = null) {
+    /** Données des profils en sommeil (voir [ParCompte]). */
+    private val rangement by lazy { rangement ?: ctx.noBackupFilesDir }
     private object K {
         val HOST = stringPreferencesKey("host")
         val USER = stringPreferencesKey("user")
@@ -97,23 +99,26 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     /** Toutes les valeurs, sauf les comptes. */
     suspend fun exportValues(): Map<String, Any> =
         ds.data.first().asMap().mapKeys { it.key.name }.filterKeys { it !in PrefsCodec.EXCLUDED }
+    private fun poser(p: MutablePreferences, v: Map<String, Any>) {
+        for ((k, x) in v) {
+            if (k in PrefsCodec.EXCLUDED) continue
+            @Suppress("UNCHECKED_CAST")
+            when (x) {
+                is String -> p[stringPreferencesKey(k)] = x
+                is Boolean -> p[booleanPreferencesKey(k)] = x
+                is Int -> p[intPreferencesKey(k)] = x
+                is Long -> p[longPreferencesKey(k)] = x
+                is Float -> p[floatPreferencesKey(k)] = x
+                is Double -> p[doublePreferencesKey(k)] = x
+                is Set<*> -> p[stringSetPreferencesKey(k)] = x as Set<String>
+            }
+        }
+    }
     /** Remplace toutes les préférences d'usage par [v] (les comptes ne sont pas touchés). */
     suspend fun importValues(v: Map<String, Any>) {
         ds.edit { p ->
             p.asMap().keys.filter { it.name !in PrefsCodec.EXCLUDED }.forEach { p.remove(it) }
-            for ((k, x) in v) {
-                if (k in PrefsCodec.EXCLUDED) continue
-                @Suppress("UNCHECKED_CAST")
-                when (x) {
-                    is String -> p[stringPreferencesKey(k)] = x
-                    is Boolean -> p[booleanPreferencesKey(k)] = x
-                    is Int -> p[intPreferencesKey(k)] = x
-                    is Long -> p[longPreferencesKey(k)] = x
-                    is Float -> p[floatPreferencesKey(k)] = x
-                    is Double -> p[doublePreferencesKey(k)] = x
-                    is Set<*> -> p[stringSetPreferencesKey(k)] = x as Set<String>
-                }
-            }
+            poser(p, v)
         }
         wasCorrupted = false
         pushWatchNext()
@@ -167,6 +172,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     suspend fun inDemo() = Demo.isDemo(account.first())
     /** La démo part d'une page blanche ; ce que l'utilisateur avait est mis de côté et lui revient ensuite. */
     suspend fun enterDemo() {
+        separerComptes()
         if (!inDemo()) { beforeDemo.writeText(PrefsCodec.encode(exportValues())); importValues(exportValues().filterKeys { !PrefsCodec.isUserData(it) }) }
         switchAccount(Demo.account)
     }
@@ -176,26 +182,89 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         beforeDemo.delete()
     }
 
+    private val MARQUE = stringPreferencesKey(ParCompte.MARQUE)
+    private fun actif(p: Preferences) = p[K.HOST]?.takeIf { it.isNotBlank() }?.let { Account(it, p[K.USER].orEmpty(), "") }
+    /** Données encore communes à tous les profils (avant la 2.3) : une copie pour chacun. */
+    private fun separer(p: MutablePreferences) {
+        if (p[MARQUE] != null) return
+        val tous = parseAccounts(p[K.ACCOUNTS])
+        // déconnecté, ou au sortir de la démo : tout était au plus ancien, faute de mieux
+        val a = actif(p)?.takeIf { !Demo.isDemo(it) } ?: tous.firstOrNull() ?: return
+        // les copies automatiques d'avant la séparation vont avec lui aussi
+        val copies = java.io.File(ctx.filesDir, "sauvegardes"); val chez = java.io.File(copies, ParCompte.service(ParCompte.marque(tous.firstOrNull() ?: a)))
+        copies.listFiles { f -> f.name.startsWith("prefs-") }?.takeIf { it.isNotEmpty() }?.let { l -> chez.mkdirs(); l.forEach { it.renameTo(java.io.File(chez, it.name)) } }
+        if (!ParCompte.separer(rangement, a, tous, p.asMap().mapKeys { it.key.name })) p.remove(K.HIDDEN_CATS)
+        p[MARQUE] = ParCompte.marque(a)
+    }
+    /** [a] devient le profil actif : ses favoris, reprises, vus et catégories masquées prennent la place de ceux du profil quitté. */
+    private fun activer(p: MutablePreferences, a: Account) {
+        if (!Demo.isDemo(a)) {
+            separer(p)
+            val avant = p[MARQUE]; val ici = ParCompte.marque(a)
+            if (avant != null && !ParCompte.memeService(avant, ici)) {
+                ParCompte.ranger(rangement, avant, p.asMap().mapKeys { it.key.name })
+                // jamais vu, mais même nom d'utilisateur : le même abonnement à une nouvelle adresse, il garde tout
+                if (ParCompte.fichier(rangement, ici).exists() || !ParCompte.memeNom(avant, ici)) {
+                    p.asMap().keys.filter { ParCompte.estLie(it.name) }.forEach { p.remove(it) }
+                    poser(p, ParCompte.retrouver(rangement, ici))
+                }
+            }
+            p[MARQUE] = ici
+        }
+        p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
+    }
+    /** Le profil dont les données sont en place, lisible tout de suite. */
+    val marqueNow: kotlinx.coroutines.flow.StateFlow<String?> = ds.data.map { it[MARQUE] }
+        .stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    suspend fun marqueEnPlace(): String? = ds.data.first()[MARQUE]
+    /** Sauvegarde complète : les réglages, les données du profil en place et celles des autres. */
+    suspend fun exporter(): String = marqueEnPlace().let { m -> PrefsCodec.encode(exportValues(), profil = m, autres = if (m == null) emptyMap() else ParCompte.autres(rangement, m)) }
+    /** [exporter] relu ici : chaque profil retrouve les siennes, celles d'un autre fournisseur ne prennent jamais la place de celui en service. */
+    suspend fun importer(t: String): Boolean {
+        val v = PrefsCodec.decode(t) ?: return false
+        val de = PrefsCodec.profil(t); val ici = marqueEnPlace()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PrefsCodec.autres(t).forEach { (m, x) -> if (ici == null || !ParCompte.memeService(m, ici)) ParCompte.ranger(rangement, m, x) } }
+        if (de == null || ici == null || ParCompte.memeService(de, ici)) { importValues(v); if (ici == null && de != null) ds.edit { it[MARQUE] = de }; return true }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ParCompte.ranger(rangement, de, v) }
+        val mien = PrefsCodec.autres(t).entries.firstOrNull { ParCompte.memeService(it.key, ici) }?.value ?: exportValues().filterKeys(ParCompte::estLie)
+        importValues(v.filterKeys { !ParCompte.estLie(it) } + mien)
+        return true
+    }
+    private suspend fun changer(edit: (MutablePreferences) -> Unit) {
+        val avant = remindersNow()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // stockage plein : le profil ne change pas, rien n'est perdu
+            runCatching { ds.edit { edit(it) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.w("Lucarne", "changement de profil impossible : $it") }
+        }
+        val restent = remindersNow().map { it.key }.toSet()
+        avant.filter { it.key !in restent }.forEach { ReminderAlarms.cancel(ctx, it) }   // sinon l'alarme ouvrirait une autre chaîne
+        pushWatchNext(); tidyReminders()
+    }
+    /** Au démarrage : une seule fois, voir [ParCompte.separer]. */
+    suspend fun separerComptes() { if (ds.data.first()[MARQUE] == null && !inDemo()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ds.edit { separer(it) } } }
+
     suspend fun saveAccount(a: Account) { leaveDemo(); storeAccount(a) }
-    private suspend fun storeAccount(a: Account) = ds.edit { p ->
+    private suspend fun storeAccount(a: Account) = changer { p ->
+        separer(p)   // avant d'ajouter le nouveau : lui part d'une page blanche
         val list = parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key } + a
         p[K.ACCOUNTS] = encodeAccounts(list)
-        p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
+        activer(p, a)
     }
 
     suspend fun switchAccount(a: Account) { if (!Demo.isDemo(a)) leaveDemo(); useAccount(a) }
-    private suspend fun useAccount(a: Account) = ds.edit { p ->
-        p[K.HOST] = a.host; p[K.USER] = a.user; p[K.PASS] = Secret.seal(a.pass); p[K.NAME] = a.name
-    }
+    private suspend fun useAccount(a: Account) = changer { p -> activer(p, a) }
 
-    suspend fun removeAccount(a: Account) = ds.edit { p ->
+    suspend fun removeAccount(a: Account) = changer { p ->
+        if (actif(p)?.let(Demo::isDemo) != true) separer(p)
         val list = parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key }
         p[K.ACCOUNTS] = encodeAccounts(list)
         if (p[K.HOST] == a.host && p[K.USER] == a.user) {
             val next = list.firstOrNull()
             if (next == null) { p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
-            else { p[K.HOST] = next.host; p[K.USER] = next.user; p[K.PASS] = Secret.seal(next.pass); p[K.NAME] = next.name }
+            else activer(p, next)
         }
+        val m = ParCompte.marque(a)
+        if (list.none { ParCompte.memeService(ParCompte.marque(it), m) }) ParCompte.fichier(rangement, m).delete()
     }
 
     suspend fun migrateSecrets(): Int {

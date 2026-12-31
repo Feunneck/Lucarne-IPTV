@@ -71,8 +71,7 @@ fun SearchScreen(
     var tvGuide by remember { mutableStateOf<List<Pair<LiveGroup, io.lucarne.tv.data.EpgEntry>>>(emptyList()) }
     LaunchedEffect(catalog, favs) {
         val fav = catalog.liveGroups.filter { g -> g.variants.any { it.id in favs } }
-        val fr = (catalog.liveSections.groups(io.lucarne.tv.data.LiveSections.GENERAL) ?: catalog.liveCategoriesMerged.firstOrNull { c -> io.lucarne.tv.data.Search.norm(c.name).startsWith("fr tv") }
-            ?.let { c -> catalog.liveGroupsByCat[c.id] }).orEmpty().take(40)
+        val fr = catalog.liveFrench.take(40)
         val chans = (fav + fr).distinctBy { it.key }.filter { g -> g.variants.any { it.epgId != null } }.take(50)
         val sem = kotlinx.coroutines.sync.Semaphore(4)
         // guide déjà connu (mémoire ou disque, partagé avec Sport) réutilisé tant qu'il couvre encore les 2 prochaines heures :

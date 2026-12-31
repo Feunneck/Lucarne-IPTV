@@ -49,6 +49,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         repo.tmdb = io.lucarne.tv.data.TmdbClient(filesDir, { io.lucarne.tv.data.TmdbKey.get(this) }, prefs.lightDevice)
         scope.launch { runCatching { prefs.tidyReminders() } }
         // compte Xtream : mots de passe en clair des anciennes versions chiffrés (Secret) ; jamais de valeur dans le journal
+        scope.launch { runCatching { prefs.separerComptes() }.onFailure { runCatching { android.util.Log.w("Lucarne", "données par profil : $it") } } }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { prefs.migrateSecrets() }.onSuccess { n -> if (n > 0) runCatching { android.util.Log.i("Lucarne", "compte : $n mot(s) de passe chiffré(s)") } } }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             val note = runCatching { io.lucarne.tv.data.PrefsBackup(this@LucarneApp, prefs).atStartup() }

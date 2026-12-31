@@ -144,7 +144,40 @@ class EcransTest {
         val recs = listOf("Le grand direct" to "Aurore 1", "Horizons lointains" to "Planète Bleue", "Le journal" to "Info Continu").mapIndexed { i, (t, c) -> io.lucarne.tv.data.Recording("$i", t, c, null, System.currentTimeMillis() - i * 86_400_000L, 5_400_000, 2_400_000_000, if (i == 0) 1_800_000 else 0) }
         shot("enregistrements", null) { CompositionLocalProvider(LocalRailInset provides SafeH) { io.lucarne.tv.v2.AccueilAffiche(io.lucarne.tv.v2.AccueilData.rails(catalog, cont, emptySet(), order = HomeRows.DEFAULT, recordings = recs).drop(1), io.lucarne.tv.v2.AccueilActions(), Modifier) } }
     }
+    @Test fun profilsSepares() = runBlocking {
+        UiMode.preview = true
+        val p = Prefs(paparazzi.context, PreferenceDataStoreFactory.create(produceFile = { File.createTempFile("profils", ".preferences_pb").also { it.delete() } }), java.nio.file.Files.createTempDirectory("profils").toFile())
+        val a = Account("http://un.invalid", "anne", "x", "Un"); val b = Account("http://deux.invalid", "bob", "y", "Deux")
+        p.saveAccount(a); p.toggleFavLive(1); p.toggleHiddenCat("live", "5")
+        p.saveAccount(b)
+        org.junit.Assert.assertTrue(p.favLive.first().isEmpty()); org.junit.Assert.assertTrue(p.hiddenCats.first().isEmpty())
+        p.toggleFavLive(2); p.enterDemo(); org.junit.Assert.assertTrue(p.favLive.first().isEmpty())
+        p.switchAccount(b); org.junit.Assert.assertEquals(setOf(2), p.favLive.first())
+        p.switchAccount(a); org.junit.Assert.assertEquals(setOf(1), p.favLive.first()); org.junit.Assert.assertEquals(setOf("live:5"), p.hiddenCats.first())
+        p.clearActiveAccount(); p.saveAccount(b); org.junit.Assert.assertEquals(setOf(2), p.favLive.first())
+        p.removeAccount(b); org.junit.Assert.assertEquals(setOf(1), p.favLive.first()); org.junit.Assert.assertEquals("anne", p.account.first()?.user)
+        // renouvelé à une autre adresse : tout suit
+        p.saveAccount(a.copy(host = "http://trois.invalid")); org.junit.Assert.assertEquals(setOf(1), p.favLive.first())
+        // une copie d'un autre fournisseur va dans son profil, pas dans celui en service
+        val t = p.exporter(); p.saveAccount(b); p.toggleFavLive(9); p.importer(t); org.junit.Assert.assertEquals(setOf(9), p.favLive.first())
+        p.switchAccount(a); org.junit.Assert.assertEquals(setOf(1), p.favLive.first())
+        // venant de la 2.2, déconnecté : chacun garde une copie
+        p.importValues(mapOf("fav_live" to setOf("4"))); org.junit.Assert.assertEquals(setOf(4), p.favLive.first())
+    }
     @Test fun guide() = home("guide", TAB_LIVE, "guide:0:now")
+    /** Mise à jour depuis la 2.2 faite déconnecté : les deux profils gardent leurs favoris. */
+    @Test fun miseAJourDeconnecte() = runBlocking {
+        val d = java.nio.file.Files.createTempDirectory("profils").toFile()
+        val ds = PreferenceDataStoreFactory.create(produceFile = { File.createTempFile("maj", ".preferences_pb").also { it.delete() } }); val p = Prefs(paparazzi.context, ds, d)
+        val a = Account("http://un.invalid", "anne", "x"); val b = Account("http://deux.invalid", "bob", "y")
+        p.saveAccount(a); p.saveAccount(b); p.clearActiveAccount()
+        ds.updateData { it.toMutablePreferences().apply { remove(androidx.datastore.preferences.core.stringPreferencesKey(ParCompte.MARQUE)) } }; d.listFiles()!!.forEach { it.delete() }
+        p.toggleFavLive(3); p.toggleHiddenCat("live", "5")
+        p.saveAccount(b); org.junit.Assert.assertEquals(setOf(3), p.favLive.first()); org.junit.Assert.assertTrue(p.hiddenCats.first().isEmpty())
+        p.switchAccount(a); org.junit.Assert.assertEquals(setOf(3), p.favLive.first()); org.junit.Assert.assertEquals(setOf("live:5"), p.hiddenCats.first())
+    }
+    /** La colonne du Guide avec un fournisseur sans « FR TV » : toutes ses catégories, dans son ordre. */
+    @Test fun guideCategories() = home("guideCategories", TAB_LIVE, "cat:3")
     @Test fun films() = home("films", TAB_VOD, null)
     @Test fun series() = home("series", TAB_SERIES, null)
     @Test fun favoris() = home("favoris", 6, "row:0:0")

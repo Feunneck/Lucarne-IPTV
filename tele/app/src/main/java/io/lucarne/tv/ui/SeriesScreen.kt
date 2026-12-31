@@ -98,7 +98,7 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
     LaunchedEffect(toTop) { if (toTop > 0) gridState.scrollToItem(0) }
     var reopen by rememberSaveable { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxSize()) {
-        CategoryColumn(repo, "series", catalog.seriesCategories, cat, catalog.seriesCatCount, toRight = gridReq, header = { sel ->
+        CategoryColumn(repo, "series", catalog.seriesColumn, cat, catalog.seriesCatCount, toRight = gridReq, header = { sel ->
             ListRow("Mises à jour récentes", modifier = if (cat == "recent") Modifier.safeFocus(sel) else Modifier, selected = cat == "recent") { cat = "recent"; toTop++ }
             ListRow("Toutes les séries", modifier = if (cat == CAT_ALL) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(catalog.seriesGroups.size) }, selected = cat == CAT_ALL) { cat = CAT_ALL; toTop++ }
             ListRow("$FAV_ON Favoris", modifier = if (cat == CAT_FAV) Modifier.safeFocus(sel) else Modifier, trailing = { CountText(favCount) }, selected = cat == CAT_FAV) { cat = CAT_FAV; toTop++ }
