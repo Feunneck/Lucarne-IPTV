@@ -10,6 +10,8 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(a.buttons["mini-fermer"].waitForExistence(timeout: 8)); sleep(1); a.buttons["mini-fermer"].tap(); sleep(2)
     }
     @MainActor func onglet(_ a: XCUIApplication, _ n: String) {
+        // Sur iPad, les onglets sont en haut, hors de la barre du bas.
+        if UIDevice.current.userInterfaceIdiom == .pad { a.buttons[n].firstMatch.tap(); sleep(2); return }
         // En défilant, la barre d'onglets se réduit : un petit geste vers le bas la redéploie.
         if !a.tabBars.buttons[n].firstMatch.exists { a.swipeDown(); sleep(1) }
         // Une machine de test très lente peut perdre l'appui : on vérifie que l'onglet a bien changé.
