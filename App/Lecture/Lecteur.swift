@@ -716,7 +716,7 @@ final class Lecteur {
         let c = MPRemoteCommandCenter.shared()
         func lier(_ k: MPRemoteCommand, _ f: @escaping @MainActor (Lecteur) -> Void) {
             k.addTarget { [weak self] _ in
-                guard let self, MainActor.assumeIsolated({ self.media != nil }) else { return .noActionableNowPlayingItem }
+                guard let self, MainActor.assumeIsolated({ self.media != nil && !self.discret }) else { return .noActionableNowPlayingItem }
                 MainActor.assumeIsolated { f(self) }
                 return .success
             }
