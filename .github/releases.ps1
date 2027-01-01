@@ -22,7 +22,8 @@ $versions = @(
     @{ tag = 'v2.10'; commit = '23258fb9d65c38bfdb57579fcc3f38aeedabedf1'; titre = 'Galaxy Fold 2.10'; fichiers = @('6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk', '5ad28b6987240f039ca99fc8788b825011d8f7ab/Lucarne.ipa') },
     @{ tag = 'v3.0'; commit = '0353aee1954550ed1dcb14d970d289fabbb8ec79'; titre = '3.0,'; fichiers = @('d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Menu.apk', '0075361e4b4cadd012fd80c43e75d89afbec7f2a/Lucarne.ipa'); derniere = $true },
     @{ tag = 'fold-3.0.1'; commit = '6130ea3d86d478e67f94b9480810faa8992ed4ea'; titre = 'Galaxy Fold 3.0.1'; fichiers = @('e2dbb25391fa92feed602276fba3f86f60f87cd0/Lucarne-Fold.apk') },
-    @{ tag = 'windows-3.0'; commit = '513a936'; titre = 'Windows 3.0'; fichiers = @('aa46f922e77ad90dcaab976dc046cf340107f77a/Lucarne-Windows.exe') }
+    @{ tag = 'windows-3.0'; commit = '513a936'; titre = 'Windows 3.0'; fichiers = @('aa46f922e77ad90dcaab976dc046cf340107f77a/Lucarne-Windows.exe') },
+    @{ tag = 'menu-2.0'; commit = '3326819a1f20f6ff1a64b290c578252c58083fc2'; titre = 'Menu 2.0'; fichiers = @('1fb267508efb760a1ff06d36b1f955f47a2515c3/Lucarne-Menu.apk') }
 )
 
 $dossier = Join-Path ([IO.Path]::GetTempPath()) ('lucarne-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
