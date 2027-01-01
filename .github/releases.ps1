@@ -53,7 +53,12 @@ foreach ($v in $versions) {
         $options = @('release', 'create', $v.tag, '--repo', $depot, '--target', $v.commit, '--title', $titre, '--notes-file', $note)
         if ($v.derniere) { $options += '--latest' } else { $options += '--latest=false' }
         gh @options @joints
-        if ($LASTEXITCODE -ne 0) { throw 'GitHub a refusé la création' }
+        if ($LASTEXITCODE -ne 0) {
+            # Le jeton d'Actions ne peut pas étiqueter un ancien code dont les fichiers d'automatisation ont changé depuis : l'étiquette va alors sur la version actuelle.
+            $i = [array]::IndexOf($options, '--target'); $sans = $options[0..($i - 1)] + $options[($i + 2)..($options.Count - 1)]
+            gh @sans @joints
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub a refusé la création' }
+        }
         Write-Host "$($v.tag) : créée ($($joints.Count) fichier(s))" -ForegroundColor Green
     } catch { $rates++; Write-Host "$($v.tag) : $($_.Exception.Message)" -ForegroundColor Red }
 }
