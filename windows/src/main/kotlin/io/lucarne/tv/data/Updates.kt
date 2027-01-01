@@ -24,7 +24,11 @@ class Updates(private val ctx: Context, private val installed: Int = BuildConfig
         sp.edit().putLong("vu", System.currentTimeMillis()).apply(); _state.value = if (v.code > installed) State.Available(v) else State.None
         if (v.code <= installed || sp.getInt("annoncee", 0) == v.code) null else { sp.edit().putInt("annoncee", v.code).apply(); v }
     }
-    /** Télécharge, vérifie, lance l'installateur, puis ferme Lucarne pour lui laisser la place. */
+    /** Télécharge, vérifie, puis ferme Lucarne pour laisser la place à l'installateur. */
+    private var pret: File? = null
+    init { ctx.cacheDir.listFiles { f -> f.name.startsWith("Lucarne") && f.name.endsWith(".exe") }?.forEach { it.delete() } }
+    /** En tout dernier, une fois les enregistrements écrits : l'installateur remplace Lucarne puis le rouvre. */
+    fun lancer() { pret?.let { runCatching { ProcessBuilder(it.path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART").start() } } }
     suspend fun install(v: Version, quitter: () -> Unit) = withContext(Dispatchers.IO) {
         if (_state.value is State.Loading) return@withContext; _state.value = State.Loading(v, 0); val f = File(ctx.cacheDir, v.fichier)
         try {
@@ -32,7 +36,7 @@ class Updates(private val ctx: Context, private val installed: Int = BuildConfig
             get(v.fichier).use { r -> check(r.isSuccessful) { "Le fichier n'est pas disponible" }; val n = r.body!!.contentLength(); var lu = 0L
                 f.outputStream().use { o -> r.body!!.byteStream().use { e -> val b = ByteArray(1 shl 16); while (true) { val k = e.read(b); if (k < 0) break; o.write(b, 0, k); d.update(b, 0, k); lu += k; if (n > 0) { val p = (lu * 100 / n).toInt(); if ((_state.value as? State.Loading)?.percent != p) _state.value = State.Loading(v, p) } } } } }
             check(d.digest().joinToString("") { "%02x".format(it) } == v.sha256) { "Le fichier reçu n'est pas le bon" }
-            ProcessBuilder(f.path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART").start(); _state.value = State.None; quitter()
+            pret = f; _state.value = State.None; quitter()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { f.delete(); _state.value = State.Failed(v, e.message ?: "Téléchargement impossible") }
     }
     companion object { const val BASE = "https://github.com/Feunneck/Lucarne-IPTV/raw/apk/"

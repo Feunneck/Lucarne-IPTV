@@ -33,10 +33,10 @@ jobs:
           ./gradlew --no-daemon test
       - name: Dans sa vraie fenêtre
         if: always()
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")"
-          ./gradlew --no-daemon essaiReel
+          ./gradlew --no-daemon essaiReel && REDUIT=1 ./gradlew --no-daemon essaiReel
       - name: Installateur
         if: always()
         run: |

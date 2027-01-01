@@ -48,10 +48,12 @@ import javax.imageio.ImageIO
 import kotlin.concurrent.thread
 
 /** Une seule Lucarne à la fois : la deuxième réveille la première, puis s'en va. */
-private object Unique { var reveil: () -> Unit = {}
+private object Unique { var reveil: () -> Unit = {}; @Volatile var finit = false
+    private fun demander(moi: InetAddress, f: File) = runCatching { Socket(moi, f.readText().trim().toInt()).use { it.soTimeout = 1500; it.getOutputStream().write("lucarne\n".toByteArray()); it.getInputStream().bufferedReader().readLine() } }.getOrNull()
     fun prendre(d: File): Boolean { val f = File(d, "fenetre.txt"); d.mkdirs(); val moi = InetAddress.getLoopbackAddress()
-        if (runCatching { Socket(moi, f.readText().trim().toInt()).use { it.soTimeout = 1500; it.getOutputStream().write("lucarne\n".toByteArray()); it.getInputStream().bufferedReader().readLine() == "oui" } }.getOrDefault(false)) return false
-        runCatching { val s = ServerSocket(0, 5, moi); f.writeText("${s.localPort}"); thread(isDaemon = true, name = "une-seule") { while (true) runCatching { s.accept().use { c -> c.soTimeout = 1500; if (c.getInputStream().bufferedReader().readLine() == "lucarne") { c.getOutputStream().write("oui\n".toByteArray()); reveil() } } } } }; return true } }
+        // celle d'avant finit d'écrire un enregistrement : on attend qu'elle ait terminé
+        while (true) when (demander(moi, f)) { "oui" -> return false; "attends" -> Thread.sleep(500); else -> break }
+        runCatching { val s = ServerSocket(0, 5, moi); f.writeText("${s.localPort}"); thread(isDaemon = true, name = "une-seule") { while (true) runCatching { s.accept().use { c -> c.soTimeout = 1500; if (c.getInputStream().bufferedReader().readLine() == "lucarne") { c.getOutputStream().write((if (finit) "attends\n" else "oui\n").toByteArray()); if (!finit) reveil() } } } } }; return true } }
 
 private interface Dwm : com.sun.jna.Library { fun DwmSetWindowAttribute(h: com.sun.jna.Pointer, n: Int, v: com.sun.jna.ptr.IntByReference, t: Int): Int }
 /** La barre de titre prend la couleur de l'appli (Windows 11), ou du moins le thème sombre (Windows 10). */
@@ -75,8 +77,8 @@ internal fun lancer(args: Array<String>) {
     SingletonImageLoader.setSafe { x -> coil3.ImageLoader.Builder(x).components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.shared })); add(coil3.map.Mapper<String, String> { u, _ -> PetiteAffiche.small(u).takeIf { it != u } }) }.memoryCache { MemoryCache.Builder().maxSizeBytes(Boitier.profil.images.toLong() shl 20).build() }.diskCache { DiskCache.Builder().directory(File(c, "img").toOkioPath()).maxSizeBytes(Boitier.profil.imagesDisque.toLong() shl 20).build() }.crossfade(150).build() }
     val image = ImageIO.read(app.javaClass.getResource("/icone.png")); val icone = BitmapPainter(image.toComposeImageBitmap())
     application(exitProcessOnExit = false) {
-        val sp = remember { reglagesPc(app) }; val ecran = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }; val e = rememberWindowState(if (sp.getBoolean("grand", false)) WindowPlacement.Maximized else WindowPlacement.Floating, size = DpSize(sp.getInt("l", 1320).coerceIn(820, 4000).coerceAtMost(ecran.width).dp, sp.getInt("h", 840).coerceIn(560, 3000).coerceAtMost(ecran.height).dp), position = place(sp))
-        var montree by remember { mutableStateOf(!reduit) }; var avant by remember { mutableStateOf(e.placement) }; val tray = rememberTrayState(); val j = app.joueur; val lecteur = remember { EtatLecteur() }
+        val sp = remember { reglagesPc(app) }; val ecran = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }; val e = rememberWindowState(if (sp.getBoolean("grand", false)) WindowPlacement.Maximized else WindowPlacement.Floating, size = DpSize(sp.getInt("l", 1320).coerceIn(820, 4000).coerceAtMost(ecran.width).dp, sp.getInt("h", 840).coerceIn(560, 3000).coerceAtMost(ecran.height).dp), position = place(sp), isMinimized = reduit)
+        var montree by remember { mutableStateOf(true) }; var avant by remember { mutableStateOf(e.placement) }; val tray = rememberTrayState(); val j = app.joueur; val lecteur = remember { EtatLecteur() }
         var bord by remember { mutableStateOf<PleinEcran?>(null) }; var pleinWin by remember { mutableStateOf(false) }; val plein = pleinWin || e.placement == WindowPlacement.Fullscreen
         fun pleinEcran() { val b = bord; if (b != null) { if (b.actif) { b.sortir(); pleinWin = false } else { b.entrer(); pleinWin = true } } else if (plein) e.placement = avant else { avant = e.placement; e.placement = WindowPlacement.Fullscreen } }
         LaunchedEffect(pleinWin) { if (pleinWin) for (t in listOf(60L, 150L, 400L, 1000L)) { delay(t); bord?.tenir() } }
@@ -85,13 +87,13 @@ internal fun lancer(args: Array<String>) {
         fun flotter() { val g = garde; if (g != null) { garde = null; lecteur.flotte = false; Presence.fenetre?.minimumSize = java.awt.Dimension(820, 560); e.size = g.second; e.position = g.third; e.placement = g.first }
             else { if (plein) pleinEcran(); garde = Triple(e.placement, e.size, e.position); lecteur.flotte = true; Presence.fenetre?.minimumSize = java.awt.Dimension(360, 230); e.placement = WindowPlacement.Floating; e.size = DpSize(520.dp, 325.dp); e.position = WindowPosition((ecran.x + ecran.width - 540).dp, (ecran.y + ecran.height - 345).dp) } }
         SideEffect { lecteur.basculerFlottante = ::flotter }; LaunchedEffect(j.ouvert, j.taille) { if (garde != null && !(j.ouvert && j.taille == Taille.GRAND)) flotter() }
-        fun quitter() { if (garde != null) flotter(); if (!plein && e.position is WindowPosition.Absolute) sp.edit().putInt("x", e.position.x.value.toInt()).putInt("y", e.position.y.value.toInt()).apply(); if (!plein) sp.edit().putInt("l", e.size.width.value.toInt()).putInt("h", e.size.height.value.toInt()).putBoolean("grand", e.placement == WindowPlacement.Maximized).apply(); j.fermer(true); j.sansFenetre(); app.phone.stop(); exitApplication() }
+        fun quitter() { Unique.finit = true; if (garde != null) flotter(); if (!plein && e.position is WindowPosition.Absolute) sp.edit().putInt("x", e.position.x.value.toInt()).putInt("y", e.position.y.value.toInt()).apply(); if (!plein) sp.edit().putInt("l", e.size.width.value.toInt()).putInt("h", e.size.height.value.toInt()).putBoolean("grand", e.placement == WindowPlacement.Maximized).apply(); j.fermer(true); j.sansFenetre(); app.phone.stop(); exitApplication() }
         /** Un enregistrement ou un rappel est prévu : la fenêtre se range près de l'horloge au lieu de tout arrêter. */
         fun fermer() { val t = System.currentTimeMillis() / 1000; val attend = j.rec.value != null || Programmes.liste(app).value.isNotEmpty() || app.rappels.any { it.start > t }; if (!attend) { quitter(); return }; if (plein) pleinEcran(); j.fermer(); montree = false; tray.sendNotification(Notification("Lucarne reste ouvert", "Un enregistrement ou un rappel est prévu. Pour tout arrêter : clic droit sur l'icône près de l'horloge, Quitter.")) }
         LaunchedEffect(Unit) { Presence.quitter = { app.scope.launch { quitter() } }; Unique.reveil = { app.scope.launch { montree = true; e.isMinimized = false; Presence.fenetre?.toFront() } }; Avis.montrer = { a, b -> app.scope.launch { if (Presence.active) Dire.mot.value = "$a : $b" else tray.sendNotification(Notification(a, b)) } }
             ReminderAlarms.sonner = { r -> app.scope.launch { ReminderBus.current.value = r; if (!Presence.active) tray.sendNotification(Notification(r.title, "${r.channel}, à ${io.lucarne.tv.ui.hhmm(r.start)}")) } }
             launch { Programmes.veiller(app) }; if (app.phone.state.value.paired.isNotEmpty()) app.phone.start(); delay(8_000); while (true) { app.updates.check()?.let { Dire.mot.value = "Lucarne ${it.name} est disponible : Réglages, Aide" }; delay(6 * 3600_000L) } }
-        if (isTraySupported) Tray(icone, tray, "Lucarne", { montree = true }) { Item("Ouvrir Lucarne") { montree = true }; j.rec.collectAsState().value?.let { Item("Arrêter l'enregistrement de « ${it.titre} »") { j.arreterEnregistrement() } }; Separator(); Item("Quitter") { quitter() } }
+        if (isTraySupported) Tray(icone, tray, "Lucarne", { montree = true; e.isMinimized = false }) { Item("Ouvrir Lucarne") { montree = true; e.isMinimized = false }; j.rec.collectAsState().value?.let { Item("Arrêter l'enregistrement de « ${it.titre} »") { j.arreterEnregistrement() } }; Separator(); Item("Quitter") { quitter() } }
         Window(::fermer, e, montree, "Lucarne", icone, alwaysOnTop = lecteur.flotte, onKeyEvent = { touchesAppli(it, ::pleinEcran) { if (plein) pleinEcran() } }) {
             LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(820, 560); Presence.fenetre = window; sombre(window); if (Platform.isWindows()) bord = runCatching { PleinEcran(window) }.getOrNull(); EssaiReel.detail = { "$bord" }; EssaiReel.lancer(app, window, lecteur, ::quitter) }
             val info = LocalWindowInfo.current; LaunchedEffect(info.isWindowFocused, montree, e.isMinimized) { Presence.active = montree && !e.isMinimized }
@@ -103,13 +105,14 @@ internal fun lancer(args: Array<String>) {
                     // la même vidéo, du plein cadre au coin : la fenêtre de mpv ne fait que changer de taille
                     val toile = remember { Canvas().apply { background = java.awt.Color.BLACK; isFocusable = false; addMouseListener(object : java.awt.event.MouseAdapter() { override fun mouseClicked(x: java.awt.event.MouseEvent) { if (j.taille == Taille.PETIT) j.agrandir() } }) } }
                     SwingPanel(Color.Black, { toile }, if (grand) Modifier.fillMaxSize() else if (petit) Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 80.dp).size(l, l * 9 / 16) else Modifier.align(Alignment.BottomEnd).size(1.dp))
-                    LaunchedEffect(Unit) { while (!toile.isDisplayable) delay(30); delay(50); j.fenetre(Native.getComponentID(toile)) }; SideEffect { toile.isVisible = grand || petit }
+                    LaunchedEffect(Unit) { while (!toile.isDisplayable) delay(30); delay(50); j.fenetre(Native.getComponentID(toile)); if (reduit && e.isMinimized) montree = false };   // la fenêtre a existé un instant : sans elle, la vidéo ne pourrait pas s'enregistrer
+                    SideEffect { toile.isVisible = grand || petit }
                 }
             }
             if (j.ouvert && j.taille == Taille.GRAND && montree && !e.isMinimized) Commandes(app, window, lecteur, plein, ::pleinEcran)
         }
     }
-    app.recordings.attendre()
+    app.recordings.attendre(); app.updates.lancer()
 }
 
 /** Une vitre sans bord, posée exactement sur la vidéo : Windows n'accepte pas de dessiner sur l'image elle-même. */

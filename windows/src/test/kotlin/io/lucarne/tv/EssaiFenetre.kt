@@ -19,6 +19,7 @@ import kotlin.system.exitProcess
 fun main() {
     val s = Serveur(); val d = dossierEssai(); System.setProperty("lucarne.dossier", d.path); val t0 = System.currentTimeMillis(); val rates = ArrayList<String>()
     EssaiReel.avant = { app -> runBlocking { app.prefs.saveAccount(s.compte) } }
+    val reduit = System.getenv("REDUIT") != null
     EssaiReel.scenario = label@{ app, w, _, quitter -> val r = Robot().apply { autoDelay = 40 }; val j = app.joueur
         fun dire(x: String) { println("[%6.1f] %s".format((System.currentTimeMillis() - t0) / 1000.0, x)) }
         fun verif(n: String, ok: Boolean) { dire((if (ok) "ok     " else "RATÉ   ") + n); if (!ok) rates += n }
@@ -27,6 +28,8 @@ fun main() {
         suspend fun touche(k: Int, avec: Int? = null) = withContext(Dispatchers.IO) { avec?.let { r.keyPress(it) }; r.keyPress(k); r.keyRelease(k); avec?.let { r.keyRelease(it) }; delay(500) }
         suspend fun souris(x: Double, y: Double, clic: Int? = null) { val b = w.bounds; val px = b.x + (b.width * x).toInt(); val py = b.y + (b.height * y).toInt(); withContext(Dispatchers.IO) { r.mouseMove(px - 6, py); r.mouseMove(px, py); clic?.let { r.mousePress(it); r.mouseRelease(it) }; delay(450) } }
         suspend fun attendre(n: String, ms: Long = 20_000, c: () -> Boolean) = verif(n, withTimeoutOrNull(ms) { while (!c()) delay(50); true } == true)
+        if (reduit) { attendre("catalogue") { app.repo.state.value is Repository.State.Ready }; delay(3_000); verif("rien à l'écran", !w.isVisible); photo("20-reduit"); j.ouvrir(PlayerTarget.Live(app.repo.catalog!!.liveGroups[0].primary.id, CAT_ALL), t = Taille.CACHE); attendre("la chaîne s'ouvre sans fenêtre") { j.image }; j.enregistrer("Réduit", 0); delay(27_000); verif("toujours caché", !w.isVisible)
+            Thread { println("RÉSULTAT réduit ${if (rates.isEmpty()) "tout est bon" else "raté : $rates"}") }.start(); quitter(); return@label }
         try {
             attendre("catalogue") { app.repo.state.value is Repository.State.Ready }; delay(2_500); dire("fenêtre ${w.bounds}"); w.toFront(); photo("1-accueil"); souris(0.35, 0.82); photo("2-survol")
             val l = app.repo.catalog!!.liveGroups; val t = System.currentTimeMillis(); j.ouvrir(PlayerTarget.Live(l[0].primary.id, CAT_ALL)); attendre("le direct s'affiche") { j.image }; dire("première image en ${System.currentTimeMillis() - t} ms"); souris(0.5, 0.6); delay(600); photo("3-direct"); dire("infos ${j.infos}")
@@ -47,5 +50,5 @@ fun main() {
         } catch (e: Throwable) { rates += "$e"; e.printStackTrace() }
         println("RÉSULTAT ${if (rates.isEmpty()) "tout est bon" else "raté : $rates"}"); Thread { Thread.sleep(8_000); println("RÉSULTAT l'appli ne s'est pas fermée"); Runtime.getRuntime().halt(3) }.apply { isDaemon = true }.start(); quitter() }
     Thread { Thread.sleep(240_000); println("RÉSULTAT trop long"); Runtime.getRuntime().halt(2) }.apply { isDaemon = true }.start()
-    lancer(emptyArray()); exitProcess(if (rates.isEmpty()) 0 else 1)
+    lancer(if (reduit) arrayOf("--reduit") else emptyArray()); val f = File(d, "videos/Lucarne").listFiles().orEmpty(); println("RÉSULTAT à la sortie : ${f.joinToString { "${it.name} ${it.length()}" }}"); if (reduit && f.none { it.length() > 200_000 }) rates += "fichier"; exitProcess(if (rates.isEmpty()) 0 else 1)
 }
