@@ -103,7 +103,7 @@ object Grouping {
     }
 
     private val adult = Regex("""\b(xxx|adultes?|adults?(?! swim)|porn\w*)\b|\+\s*18|18\s*\+""", RegexOption.IGNORE_CASE)
-    private val jeunesse = Regex("""\b(enfants?|jeunesse|kids?|child(ren)?|junior|dessins?[ -]anim\w*|cartoons?|famil\w+|disney( ?\+)?|pixar|nickelodeon|anim[eé]s? enfants?|animation)\b""", RegexOption.IGNORE_CASE)
+    private val jeunesse = Regex("""\b(enfants?|jeunesse|kids?|child(ren)?|junior|dessins?[ -]anim\p{L}*|cartoons?|famil\w+|disney( ?\+)?|pixar|nickelodeon|anim[eé]s? enfants?|animation)\b""", RegexOption.IGNORE_CASE)
     fun isJeunesse(cat: String) = !isAdult(cat) && jeunesse.containsMatchIn(cat)
     fun isAdult(cat: String) = adult.containsMatchIn(cat)
 
