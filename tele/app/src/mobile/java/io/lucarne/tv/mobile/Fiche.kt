@@ -103,7 +103,7 @@ fun FicheFilm(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions
     val reprise = cont.firstOrNull { e -> !e.next && g.variants.any { e.key == "vod:${it.id}" } && e.positionMs > FinDeTitre.COUP_D_OEIL }
     val dedans = g.variants.filter { it.id in favs }
     val pres = proches(repo, catalog, true, tid, g.key, g.categoryIds); val ouvrir = ouvreur(repo, a); val menu = menus(repo, catalog, a)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (Lectures.enPetit) 80.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { Entete(t?.backdrop ?: info?.backdrop, g.icon ?: info?.poster, stripYear(g.title), listOfNotNull(g.rating?.let(::ratingChip), yearOf(g.title) ?: t?.year, prettyDuration(info?.duration) ?: t?.runtimeMin?.let { "${it / 60} h ${"%02d".format(it % 60)}" }, t?.genres?.take(2)?.joinToString(", ")?.ifBlank { null } ?: mainGenre(info?.genre), t?.age), retour) }
         item {
             Column(Modifier.padding(horizontal = marge()).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -151,7 +151,7 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
     LaunchedEffect(saison, tid) { if (tid > 0 && saison >= 0) stills = runCatching { repo.tmdb?.season(tid, saison) }.getOrNull().orEmpty().associateBy { it.number } }
     val dedans = g.variants.filter { it.id in favs }; val eps = info?.seasons?.get(saison).orEmpty()
     val pres = proches(repo, catalog, false, tid, g.key, g.categoryIds); val ouvrir = ouvreur(repo, a); val menu = menus(repo, catalog, a)
-    LazyVerticalGrid(GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(330.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (Lectures.enPetit) 80.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         fun large(cle: String, c: @Composable () -> Unit) = item(cle, span = { GridItemSpan(maxLineSpan) }) { c() }
         large("tete") { Entete(t?.backdrop ?: info?.backdrop, g.cover, stripYear(g.title), listOfNotNull(g.rating?.let(::ratingChip), g.primary.releaseDate?.take(4)?.takeIf { it.length == 4 } ?: t?.year, saisons.count { it > 0 }.takeIf { it > 0 }?.let { "$it saison" + if (it > 1) "s" else "" }, t?.status, t?.genres?.firstOrNull() ?: mainGenre(info?.genre)), retour) }
         large("boutons") {
@@ -193,7 +193,7 @@ fun Personne(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions,
     val p by produceState<Tmdb.PersonInfo?>(null, id) { value = runCatching { repo.tmdb?.person(id) }.getOrNull() }
     val l = remember(p, catalog) { p?.credits.orEmpty().mapNotNull { r -> if (r.type == "movie") catalog.vodGroupByTmdb[r.id]?.let { film(repo, it) } else catalog.seriesGroupByTmdb[r.id]?.let(::serie) }.distinctBy { it.id } }
     val ouvrir = ouvreur(repo, a); val menu = menus(repo, catalog, a)
-    LazyVerticalGrid(GridCells.Adaptive(if (large()) 128.dp else 106.dp), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = marge(), end = marge(), bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(if (large()) 128.dp else 106.dp), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = marge(), end = marge(), bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (Lectures.enPetit) 80.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { Rond("Retour", onClick = retour) { Dessin(Signe.RETOUR, Craie, 17.dp) } }
             Affiche(p?.photo, p?.name.orEmpty(), Modifier.size(140.dp), 70.dp, nom = false); Texte(p?.name.orEmpty(), taille = 28, titre = true, centre = true, lignes = 2); Texte(if (p == null) " " else if (l.isEmpty()) "Aucun de ses titres dans ton catalogue" else "${l.size} titre" + (if (l.size > 1) "s" else "") + " dans ton catalogue", taille = 14, couleur = Brume) } }

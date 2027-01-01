@@ -1,5 +1,20 @@
 # Nouveautés
 
+## Galaxy Fold 2.10 et iPhone, iPad 2.5 (1er janvier 2027)
+
+[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk), [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa)
+
+Galaxy Fold
+
+* Mini-lecteur : fermer la vidéo la garde en bas de l'écran pendant que tu parcours l'appli. Un appui ou un glissement vers le haut l'agrandit, vers le bas la ferme
+* Toucher la chaîne ou le film déjà en cours l'agrandit au lieu de le relancer
+* Réglages, Lecture : « Continuer en petit à la fermeture » pour s'en passer
+
+iPhone et iPad
+
+* Fermer le lecteur, ou le mini-lecteur, n'arrête plus un enregistrement. Une barre montre qu'il continue, permet de l'arrêter et ramène à la chaîne
+* La minuterie coupe l'image et le son, mais laisse l'enregistrement finir
+
 ## Galaxy Fold 2.9.1 (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/4e196e616170a1d813aae4c384853e7f251bf0d0/Lucarne-Fold.apk)

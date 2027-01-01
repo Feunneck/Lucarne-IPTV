@@ -80,16 +80,16 @@ private fun Activity.barres(cachees: Boolean) {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> Unit, enregistrement: String? = null, onExit: () -> Unit) {
+fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> Unit, enregistrement: String? = null, mini: Boolean = false, bas: androidx.compose.ui.unit.Dp = 12.dp, cote: androidx.compose.ui.unit.Dp = 0.dp, onReduire: ((Boolean) -> Unit)? = null, onExit: () -> Unit) {
     val ctx = LocalContext.current; val act = ctx as? Activity
-    val catalog = repo.catalog; val client = repo.client
+    val catalog = remember { repo.catalog }; val client = remember { repo.client }
     if (catalog == null || client == null) { Vide("Catalogue pas encore chargé", "Reviens dans un instant.", Modifier.statusBarsPadding()); return }
     val direct = cible is PlayerTarget.Live
     val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current
     val conf = LocalConfiguration.current
     val couche = conf.screenWidthDp > conf.screenHeightDp && conf.screenHeightDp < 520   // téléphone tenu à l'horizontale
     var plein by rememberSaveable { mutableStateOf(false) }
-    val seul = couche || plein || Flottant.actif.value
+    val petit = mini && !Flottant.actif.value; val seul = !petit && (couche || plein || Flottant.actif.value)
 
     // ---- ce qui joue ----
     var id by rememberSaveable { mutableIntStateOf(when (cible) { is PlayerTarget.Live -> cible.id; is PlayerTarget.Vod -> cible.id; is PlayerTarget.Episode -> cible.epId; is PlayerTarget.Timeshift -> cible.channelId }) }
@@ -145,6 +145,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     /** Replay : dans ce qui est chargé si c'est possible, sinon le serveur repart de cette minute. */
     fun allerReplay(sec: Long) { val t = (cible as? PlayerTarget.Timeshift) ?: return; val v = sec.coerceIn(t.startSec, System.currentTimeMillis() / 1000 - 60); val ici = (v - base) * 1000; if (ici >= 0 && player.isCurrentMediaItemSeekable && duree > ici) player.seekTo(ici) else { baseVoulue = v / 60 * 60; relance++ } }
     fun sauter(ms: Long) { if (direct) { if (tampon) allerDirect(debutSource + player.currentPosition + ms) } else if (cible is PlayerTarget.Timeshift) allerReplay(base + (player.currentPosition + ms) / 1000) else player.seekTo((player.currentPosition + ms).coerceIn(0, maxOf(0, player.duration))) }
+    if (onReduire != null) SideEffect { Lectures.cle = if (enregistrement != null) "rec:$enregistrement" else when (cible) { is PlayerTarget.Live -> "live:" + (catalog.liveGroupById[id]?.key ?: "$id"); is PlayerTarget.Timeshift -> "ts:${cible.channelId}:${cible.startSec}"; else -> cle() } }
     val episode = episodes.firstOrNull { it.id == id }; val suivant = if (cible is PlayerTarget.Episode) episodes.getOrNull(episodes.indexOfFirst { it.id == id }.let { if (it < 0) Int.MAX_VALUE else it + 1 }) else null
 
     /** Garde la position ; au bout de 94 %, le titre est vu et la suite se propose. */
@@ -335,7 +336,13 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     // déplié pendant le plein écran : le grand écran se tient dans le sens qu'on veut
     val deplie = minOf(conf.screenWidthDp, conf.screenHeightDp) >= 600
     LaunchedEffect(deplie) { if (deplie) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    BackHandler { if (verrou) { verrou = false; commandes = true } else if (plein && !Flottant.actif.value) pleinEcran(false) else onExit() }
+    /** Fermer garde la lecture en petit, sauf si elle est finie ou en panne. */
+    fun quitter() { if (onReduire != null && Lectures.voulu(ctx) && erreur == null && !fini) onReduire(true) else onExit() }
+    LaunchedEffect(petit) { if (petit) { plein = false; verrou = false; feuille.spec = null; act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED } else { commandes = true; tick++ } }
+    // Un mini-lecteur oublié garderait la seule connexion de l'abonnement.
+    LaunchedEffect(petit, enLecture, erreur, fini, rec == null) { if (!petit || enLecture || rec != null) return@LaunchedEffect
+        if (fini) { if (suivant == null) { delay(4_000); onExit() } } else { delay(if (erreur != null) 120_000L else if (direct && tampon) 5_400_000L else 600_000L); onExit() } }
+    BackHandler(!petit) { if (verrou) { verrou = false; commandes = true } else if (plein && !Flottant.actif.value) pleinEcran(false) else quitter() }
 
     // ---- les choix ----
     fun chercher() {
@@ -378,6 +385,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             val now = System.currentTimeMillis() / 1000; val p = epg.firstOrNull { now in it.start until it.stop }; val arch = if (direct) catalog.liveGroupById[id]?.variants?.firstOrNull { it.hasArchive } else null
             if (p != null && arch != null) add(MenuAction("Depuis le début", p.title) { onSwitch(PlayerTarget.Timeshift(arch.id, p.start, ((p.stop - p.start) / 60).toInt().coerceAtLeast(1))) })
             if (cible is PlayerTarget.Timeshift) add(MenuAction("Revenir au direct") { onSwitch(PlayerTarget.Live(id, CAT_ALL)) })
+            if (onReduire != null) add(MenuAction("Arrêter la lecture", if (rec != null) "L'enregistrement continue" else null) { onExit() })
             if (seul) add(MenuAction("Verrouiller l'écran", "Les appuis ne font plus rien, sauf Retour") { verrou = true; commandes = false })
         })
     }
@@ -400,7 +408,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             AnimatedVisibility(commandes && !verrou, enter = fadeIn(), exit = fadeOut()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.32f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.78f))).then(if (seul) Modifier.windowInsetsPadding(WindowInsets.displayCutout) else Modifier)) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Rond("Fermer", fond = Color.Black.copy(alpha = 0.35f), onClick = { if (plein) pleinEcran(false) else onExit() }) { Dessin(Signe.RETOUR, Craie, 16.dp) }
+                        Rond("Fermer", fond = Color.Black.copy(alpha = 0.35f), onClick = { if (plein) pleinEcran(false) else quitter() }) { Dessin(Signe.RETOUR, Craie, 16.dp) }
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) { Texte(titre, taille = 16, gras = FontWeight.Bold); val now = System.currentTimeMillis() / 1000; Texte(if (direct) epg.firstOrNull { now in it.start until it.stop }?.title ?: "En direct" else sous, taille = 13, couleur = Brume) }
                         BoutonTele(Color.Black.copy(alpha = 0.35f)); if (Tele.possible) Spacer(Modifier.width(8.dp))
                         Rond("Fenêtre flottante", fond = Color.Black.copy(alpha = 0.35f), onClick = { flotter() }) { Dessin(Signe.FENETRE, Craie, 18.dp) }
@@ -442,12 +450,17 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
         }
     }
 
-    if (seul) Box(Modifier.fillMaxSize().background(Color.Black)) { Video(Modifier.fillMaxSize()) }
+    if (petit) Box(Modifier.fillMaxSize().padding(start = cote)) {
+        val now = heure() - if (tampon) retard / 1000 else 0; val p = if (direct) epg.firstOrNull { now in it.start until it.stop } else null
+        MiniLecteur(player, ratio.toFloat(), p?.title ?: titre, erreur?.substringBefore('.') ?: if (fini && suivant != null && enchaine) "Épisode suivant dans $compte s" else if (rec != null) "Enregistrement · $titre" else if (direct) (if (!enLecture && !attend) "Direct en pause" else if (p == null) "En direct" else titre) else sous, direct && erreur == null, 
+            if (p != null) ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else if (!direct && duree > 0) pos.toFloat() / duree else null, enLecture || attend && player.playWhenReady, attend && player.playWhenReady, erreur != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = bas),
+            { if (erreur != null) { essais = 0; erreur = null; relance++ } else if (enLecture || attend && player.playWhenReady) player.pause() else if (direct && !tampon) relance++ else { if (fini) { player.seekTo(0); fini = false }; player.play() } }, { onExit() }) { onReduire?.invoke(false) }
+    } else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures {} }) { if (seul) Box(Modifier.fillMaxSize().background(Color.Black)) { Video(Modifier.fillMaxSize()) }
     else Column(Modifier.fillMaxSize().background(Nuit).statusBarsPadding()) {
         Video(Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = (conf.screenHeightDp * 0.62f).dp))
         if (direct) SuiteDirect(repo, catalog, (cible as PlayerTarget.Live).cat, id, titre, epg) { zapper(it) }
         else SuiteTitre(titre, sous, episodes, id, affiche) { aller(it) }
-    }
+    } }
 }
 
 @Composable

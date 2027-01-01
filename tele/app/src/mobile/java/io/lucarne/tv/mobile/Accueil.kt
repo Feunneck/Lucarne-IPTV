@@ -118,7 +118,7 @@ fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
 
 /** Place à laisser en bas d'une liste, sous la barre d'onglets ou la barre de gestes. */
 @Composable
-fun basEcran() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (large()) 0.dp else 74.dp
+fun basEcran() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (large()) 0.dp else 74.dp) + (if (Lectures.enPetit) 80.dp else 0.dp)
 
 /** Ce qu'ouvre une carte, d'après son identifiant. */
 @Composable
@@ -166,7 +166,7 @@ private fun Une(repo: Repository, catalog: Repository.Catalog, l: List<Item>, a:
     val vie = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(pages.settledPage, pages.isScrollInProgress, l.size) {
         if (pages.isScrollInProgress || l.size < 2 || UiMode.preview) return@LaunchedEffect
-        vie.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(8_000); pages.animateScrollToPage((pages.settledPage + 1) % l.size) }
+        vie.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(8_000); while (Lectures.enGrand) delay(1_000); pages.animateScrollToPage((pages.settledPage + 1) % l.size) }
     }
     val fv by repo.prefs.favVod.collectAsState(emptySet()); val fs by repo.prefs.favSeries.collectAsState(emptySet()); val scope = rememberCoroutineScope()
     val vaste = large()

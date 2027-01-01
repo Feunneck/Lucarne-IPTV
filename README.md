@@ -105,6 +105,7 @@ Un Chromecast 4K prend la version Google TV, une SHIELD Pro la version SHIELD : 
 * Chromecast, avec le téléphone comme télécommande
 * Téléchargements pour regarder hors ligne, et prochains épisodes préparés en Wi-Fi
 * Pause et retour en arrière du direct ; l'enregistrement continue écran verrouillé ou dans une autre appli
+* Mini-lecteur : la vidéo continue en bas de l'écran pendant qu'on parcourt l'appli
 * Widgets, raccourcis, sauvegarde et transfert des préférences
 
 L'appli s'installe aussi sur un autre téléphone Android récent (64 bits, Android 8 ou plus).

@@ -96,7 +96,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
     var envoi by remember { mutableStateOf<PrefsTransfer.Sender?>(null) }; var dit by remember { mutableStateOf<String?>(null) }; DisposableEffect(Unit) { onDispose { envoi?.stop() } }
     var recoit by remember { mutableStateOf(false) }
     val rappels by p.reminders.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (Lectures.enPetit) 80.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Rond("Retour", onClick = retour) { Dessin(Signe.RETOUR, Craie, 17.dp) }; Texte("Réglages", Modifier.padding(start = 14.dp), taille = 28, titre = true) } }
         groupe("Compte") {
             for (c in comptes) Ligne(c.label, if (c.key == compte?.key) listOfNotNull("Actif", infos?.expDate?.let { "jusqu'au ${dateFr(it)}" }, infos?.maxConnections?.let { "$it connexion" + if (it == "1") "" else "s" }).joinToString(" · ") else "Appuie pour passer sur ce compte") {
@@ -107,6 +107,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
         groupe("Lecture") {
             val noms = listOf("fr" to "Français", "en" to "Anglais", "auto" to "Celle du fichier"); Ligne("Langue", noms.firstOrNull { it.first == langue }?.second ?: "Français", chevron = true) { feuille.spec = MenuSpec("Langue", null, noms.map { (k, n) -> MenuAction((if (k == langue) "✓  " else "") + n) { scope.launch { p.setAudioLang(k) } } }) }
             val st = listOf("off" to "Aucun", "fr" to "Français", "en" to "Anglais", "auto" to "Ceux du fichier"); Ligne("Sous-titres", st.firstOrNull { it.first == sous }?.second ?: "Aucun", chevron = true) { feuille.spec = MenuSpec("Sous-titres", null, st.map { (k, n) -> MenuAction((if (k == sous) "✓  " else "") + n) { scope.launch { p.setSubLang(k) } } }) }
+            var mini by remember { mutableStateOf(UiMode.preview || Lectures.voulu(ctx)) }; Ligne("Continuer en petit à la fermeture", "La vidéo reste en bas de l'écran pendant que tu parcours l'appli", coche = mini) { mini = !mini; Telechargements.reglages(ctx).edit().putBoolean("mini", mini).apply() }
             Ligne("Épisode suivant automatique", coche = suite) { scope.launch { p.setAutoNext(!suite) } }
             Ligne("Passer les génériques tout seul", "Résumé et générique de début, quand ils sont connus", coche = saut) { scope.launch { p.setAutoSkip(!saut) } }
         }

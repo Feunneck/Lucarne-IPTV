@@ -58,6 +58,7 @@ class MobileTest(private val pose: String) {
     @Test fun reglages() = photo("reglages") { Reglages(null, it, banc.catalog, {}, {}, {}) {} }
     @Test fun connexion() = photo("connexion") { Connexion(it.prefs, it, false, {}) {} }
     @Test fun lecteurDirect() = photo("lecteurDirect") { Lecteur(it, PlayerTarget.Live(9000, CAT_ALL), {}, null) {} }
+    @Test fun miniLecteur() = photo("miniLecteur") { r -> Onglets(r, banc.catalog, rien, 2); Lecteur(r, PlayerTarget.Live(9000, CAT_ALL), {}, null, true, if (large()) 12.dp else 82.dp, if (large()) 88.dp else 0.dp, {}) {} }
     @Test fun lecteurSerie() = photo("lecteurSerie") { r -> r.injectSeriesInfo(501, SeriesInfo(null, null, null, null, null, mapOf(1 to (1..9).map { Episode(7000 + it, "Les Marées - S01E0$it - La digue", 1, it, "mkv", null, null, "00:49:00") }))); Lecteur(r, PlayerTarget.Episode(501, 7003), {}, null) {} }
     private val go = 1L shl 30
     @Test fun telechargements() = photo("telechargements") { val t = System.currentTimeMillis()

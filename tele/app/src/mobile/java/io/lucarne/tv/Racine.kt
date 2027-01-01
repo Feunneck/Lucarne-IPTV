@@ -48,8 +48,11 @@ fun Racine(app: LucarneApp) {
     val etat by repo.state.collectAsState(); val lien by DeepLink.pending.collectAsState()
     val ici by nav.currentBackStackEntryAsState(); val onglet by DeepLink.homeTab.collectAsState()
     LaunchedEffect(onglet) { if (onglet == TAB_SEARCH) { DeepLink.homeTab.value = null; Onglets.demande.value = 4 to 0 } }
-    LaunchedEffect(lien, etat, ici?.destination?.route) { val r = lien ?: return@LaunchedEffect; if (etat !is Repository.State.Ready || nav.currentDestination?.route.let { it == null || it == "debut" || it.startsWith("compte") }) return@LaunchedEffect; DeepLink.pending.value = null; nav.popBackStack("accueil", false); nav.navigate(r) }
-    fun accueil() { repo.reset(); nav.navigate("accueil") { popUpTo(0) { inclusive = true } } }
+    /** Une seule lecture à la fois, posée par-dessus la navigation : on peut la réduire et continuer à parcourir l'appli. */
+    fun lancer(t: PlayerTarget, enr: String? = null) = Lectures.ouvrir(t, enr, if (enr != null) "rec:$enr" else when (t) { is PlayerTarget.Live -> "live:" + (repo.catalog?.liveGroupById?.get(t.id)?.key ?: "${t.id}"); is PlayerTarget.Vod -> "vod:${t.id}"; is PlayerTarget.Episode -> "ep:${t.seriesId}:${t.epId}"; is PlayerTarget.Timeshift -> "ts:${t.channelId}:${t.startSec}" })
+    DisposableEffect(act) { onDispose { if (act?.isFinishing == true) Lectures.fermer() } }
+    LaunchedEffect(lien, etat, ici?.destination?.route) { val r = lien ?: return@LaunchedEffect; if (etat !is Repository.State.Ready || nav.currentDestination?.route.let { it == null || it == "debut" || it.startsWith("compte") }) return@LaunchedEffect; DeepLink.pending.value = null; if (!r.startsWith("play")) Lectures.reduite = Lectures.ouverte != null; nav.popBackStack("accueil", false); nav.navigate(r) }
+    fun accueil() { Lectures.fermer(); repo.reset(); nav.navigate("accueil") { popUpTo(0) { inclusive = true } } }
     val a = remember(nav) { Actions({ nav.navigate(Routes.vod(it)) }, { nav.navigate(Routes.series(it)) }, { id -> scope.launch { val c = repo.catalog; val g = c?.liveGroupById?.get(id); val caches = prefs.hiddenCats.first(); val fav = g?.variants?.any { it.id in prefs.favLive.first() } == true
         nav.navigate(Routes.playLive(if (c != null && g != null) rememberedLiveId(repo, c, g) else id, if (fav) CAT_FAV else g?.categoryIds?.firstOrNull()?.let { k -> c.liveColumn.firstOrNull { it.id == k && "live:$k" !in caches }?.id } ?: CAT_ALL)) } }, { nav.navigate(Routes.playVod(it)) }, { s, e -> nav.navigate(Routes.playEp(s, e)) },
         { c, d, m -> nav.navigate(Routes.playTs(c, d, m)) }, { nav.navigate(Routes.person(it)) }, { nav.navigate("reglages") }, { nav.navigate("telechargements") }, { nav.navigate("enregistrement/$it") }, { Onglets.demande.value = 1 to 2 }, { if (it == "direct") Onglets.demande.value = 1 to 0 }) }
@@ -69,19 +72,24 @@ fun Racine(app: LucarneApp) {
                 EcranTelechargements(file, v, enr, dl, { nav.popBackStack() }, { t -> nav.navigate(t.serie?.let { Routes.playEp(it, t.numeroMedia) } ?: Routes.playVod(t.numeroMedia)) }, { nav.navigate("enregistrement/$it") }) { r -> scope.launch(Dispatchers.IO) { app.recordings.delete(r) } }
             }
             composable("enregistrement/{id}") { x -> val r = x.arguments!!.getString("id").orEmpty(); val surTele = remember { tele.connecte }
-                if (surTele) LaunchedEffect(Unit) { app.recordings.list.value.firstOrNull { it.id == r }?.let { e -> Tele.envoyer(MediaTele(PlayerTarget.Vod(-1), r, e.title, e.channel, e.icon, false, null)) }; nav.popBackStack() }
-                else AvecCatalogue(repo, {}) { _ -> Lecteur(repo, PlayerTarget.Vod(-1), {}, r) { nav.popBackStack() } } }
-            composable("reglages") { AvecCatalogue(repo, {}) { c -> Reglages(app, repo, c, { nav.popBackStack() }, { nav.navigate("compte/true") }, { accueil() }) { repo.reset(); nav.navigate("compte/false") { popUpTo(0) { inclusive = true } } } } }
+                LaunchedEffect(Unit) { if (!surTele) lancer(PlayerTarget.Vod(-1), r) else app.recordings.list.value.firstOrNull { it.id == r }?.let { e -> Tele.envoyer(MediaTele(PlayerTarget.Vod(-1), r, e.title, e.channel, e.icon, false, null)) }; nav.popBackStack() }
+            }
+            composable("reglages") { AvecCatalogue(repo, {}) { c -> Reglages(app, repo, c, { nav.popBackStack() }, { nav.navigate("compte/true") }, { accueil() }) { Lectures.fermer(); repo.reset(); nav.navigate("compte/false") { popUpTo(0) { inclusive = true } } } } }
             val n = { c: String -> navArgument(c) { type = NavType.IntType } }
             composable(Routes.VOD_DETAIL, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> FicheFilm(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
             composable(Routes.SERIES_DETAIL, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> FicheSerie(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
             composable(Routes.PERSON, listOf(n("id"))) { x -> AvecCatalogue(repo, {}) { c -> Personne(repo, c, x.arguments!!.getInt("id"), a) { nav.popBackStack() } } }
-            val lire: @Composable (PlayerTarget) -> Unit = { t -> AvecCatalogue(repo, {}) { _ -> val surTele = remember { tele.connecte }; if (surTele) { LaunchedEffect(Unit) { envoyerTele(ctx, repo, t); nav.popBackStack() }; Attente(Modifier.fillMaxSize()) } else Lecteur(repo, t, { s -> nav.popBackStack(); nav.navigate(when (s) { is PlayerTarget.Live -> Routes.playLive(s.id, s.cat); is PlayerTarget.Timeshift -> Routes.playTs(s.channelId, s.startSec, s.durationMin); is PlayerTarget.Vod -> Routes.playVod(s.id); is PlayerTarget.Episode -> Routes.playEp(s.seriesId, s.epId) }) }) { nav.popBackStack() } } }
+            val lire: @Composable (PlayerTarget) -> Unit = { t -> AvecCatalogue(repo, {}) { _ -> LaunchedEffect(Unit) { if (tele.connecte) { Lectures.fermer(); envoyerTele(ctx, repo, t) } else lancer(t); nav.popBackStack() } } }
             composable(Routes.PLAYER_LIVE, listOf(n("id"), navArgument("cat") { type = NavType.StringType; defaultValue = CAT_ALL })) { lire(PlayerTarget.Live(it.arguments!!.getInt("id"), it.arguments!!.getString("cat") ?: CAT_ALL)) }
             composable(Routes.PLAYER_VOD, listOf(n("id"))) { lire(PlayerTarget.Vod(it.arguments!!.getInt("id"))) }
             composable(Routes.PLAYER_EP, listOf(n("seriesId"), n("epId"))) { lire(PlayerTarget.Episode(it.arguments!!.getInt("seriesId"), it.arguments!!.getInt("epId"))) }
             composable(Routes.PLAYER_TS, listOf(n("id"), navArgument("start") { type = NavType.IntType }, n("duration"))) { lire(PlayerTarget.Timeshift(it.arguments!!.getInt("id"), it.arguments!!.getInt("start").toLong(), it.arguments!!.getInt("duration"))) }
         }
+        Lectures.ouverte?.let { o -> key(o.n) {
+            val onglets = ici?.destination?.route == "accueil" && !large()
+            // sans attendre le catalogue : il est là quand une lecture commence, et son actualisation ne doit pas la couper
+            Lecteur(repo, o.cible, { Lectures.remplacer(it) }, o.enregistrement, Lectures.reduite, if (onglets) 82.dp else 12.dp, if (ici?.destination?.route == "accueil" && large()) 88.dp else 0.dp, { Lectures.reduite = it }) { if (Lectures.ouverte === o) Lectures.fermer() }
+        } }
         androidx.compose.animation.AnimatedVisibility(telecommande && tele.media != null, enter = androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.slideOutVertically { it }) { Telecommande { Tele.ouvrir.value = false } }
         Rappel { nav.navigate(Routes.playLive(it, CAT_ALL)) }
     }
@@ -124,17 +132,18 @@ object Onglets { val demande = kotlinx.coroutines.flow.MutableStateFlow<Pair<Int
 fun Onglets(repo: Repository, catalog: Repository.Catalog, a: Actions, initial: Int = 0, vueDirect: Int = 0, recherche: String = "") {
     var i by rememberSaveable { mutableIntStateOf(initial) }; var vue by rememberSaveable { mutableIntStateOf(vueDirect) }; val garde = rememberSaveableStateHolder()
     val d by Onglets.demande.collectAsState(); LaunchedEffect(d) { d?.let { vue = it.second; if (it.first == 1) garde.removeState(1); i = it.first; Onglets.demande.value = null } }
-    BackHandler(i != 0) { i = 0 }
+    val leve = if (Lectures.enPetit) 80.dp else 0.dp
+    BackHandler(i != 0 && !Lectures.enGrand) { i = 0 }
     val l = listOf("Accueil" to EntryIcon.Home, "Direct" to EntryIcon.Live, "Films" to EntryIcon.Film, "Séries" to EntryIcon.Series, "Recherche" to EntryIcon.Search)
     val page: @Composable () -> Unit = { garde.SaveableStateProvider(i) { when (i) { 0 -> Accueil(repo, catalog, a); 1 -> Direct(repo, catalog, a, vue); 2 -> Catalogue(repo, catalog, true, a); 3 -> Catalogue(repo, catalog, false, a); else -> Recherche(repo, catalog, a, recherche) } } }
     if (large()) Row(Modifier.fillMaxSize().background(Nuit)) {
         Column(Modifier.width(88.dp).fillMaxHeight().systemBarsPadding().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LucarneMark(size = 44.dp); Spacer(Modifier.height(14.dp)); l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.fillMaxWidth()) { i = k } }
         }
-        Box(Modifier.weight(1f)) { page(); MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 460.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 460.dp)) }
+        Box(Modifier.weight(1f)) { page(); MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + leve).widthIn(max = 460.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + leve).widthIn(max = 460.dp)) }
     } else Box(Modifier.fillMaxSize().background(Nuit)) {
         page()
-        MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp))
+        MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp + leve)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp + leve))
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().background(LucarneColors.Panel.copy(alpha = 0.97f), RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 5.dp)) { l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.weight(1f)) { i = k } } }
     }
 }
