@@ -50,9 +50,9 @@ class Souvenir {
 }
 
 /** Tout ce que l'accueil affiche. [films] null : l'appli Lucarne n'a rien donné. */
-class Etat(val heure: String, val ville: String?, val meteo: Meteo?, val ciel: Ciel, val films: List<Film>?, val applis: List<Appli>, val suivis: Suivis?, val coupe: Boolean = false, val etrangere: Boolean = false)
+class Etat(val heure: String, val ville: String?, val meteo: Meteo?, val ciel: Ciel, val films: List<Film>?, val applis: List<Appli>, val suivis: Suivis?, val coupe: Boolean = false, val etrangere: Boolean = false, val prises: Boolean = false, val sansLucarne: Boolean = false)
 class Actions(val film: (Film) -> Unit = {}, val appli: (Appli) -> Unit = {}, val appliLong: (Appli) -> Unit = {}, val toutes: () -> Unit = {}, val direct: (Direct) -> Unit = {}, val relier: () -> Unit = {},
-    val chercher: () -> Unit = {}, val regler: () -> Unit = {}, val veiller: () -> Unit = {}, val lucarne: () -> Unit = {})
+    val chercher: () -> Unit = {}, val regler: () -> Unit = {}, val veiller: () -> Unit = {}, val lucarne: () -> Unit = {}, val sources: () -> Unit = {})
 
 /** Une rangée ne glisse que si la carte choisie approche du bord ; on garde toujours la suivante en vue. */
 private class Bords(private val marge: Float, private val apercu: Float) : BringIntoViewSpec {
@@ -82,16 +82,17 @@ fun EcranAccueil(e: Etat, a: Actions, premier: FocusRequester = remember { Focus
             if (e.coupe) Mot("Pas de connexion", 26, couleur = Teinte.Paille)
             else if (e.meteo != null) { PictoMeteo(e.meteo.code, e.meteo.jour); Mot("${e.meteo.degres}°" + (e.ville?.let { " · $it" } ?: ""), 26, couleur = Color(0xFFD5D3C8)) }
         }
-        Row(Modifier.offset(1638.px, 44.px), Arrangement.spacedBy(12.px)) {
+        Row(Modifier.offset(if (e.prises) 1572.px else 1638.px, 44.px), Arrangement.spacedBy(12.px)) {
+            if (e.prises) Rond(Trace.PRISE, "Sources HDMI et antenne", ok = a.sources)
             Rond(Trace.LOUPE, "Rechercher dans Lucarne", ok = a.chercher); Rond(Trace.ROUE, "Réglages du menu", ok = a.regler); Rond(Trace.LUNE, "Écran de veille", ok = a.veiller)
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides bords, LocalPlace provides cible) {
             Mot("Nouveautés films", 30, Modifier.offset(96.px, 260.px), police = Titre)
             if (e.films == null) Box(Modifier.offset(96.px, 318.px)) {
-                Carte("Ouvrir Lucarne", a.lucarne, Modifier.size(676.px, 240.px).focusRequester(premier), zoom = 1.03f) {
+                Carte(if (e.sansLucarne) "Installer Lucarne" else "Ouvrir Lucarne", a.lucarne, Modifier.size(676.px, 240.px).focusRequester(premier), zoom = 1.03f) {
                     Column(Modifier.fillMaxSize().background(Teinte.Carte).padding(36.px), Arrangement.Center) {
                         Mot("Les derniers films s'afficheront ici", 30, police = Titre); Spacer(Modifier.height(12.px))
-                        Mot(if (e.etrangere) "Lucarne et ce menu ne viennent pas de la même source : réinstalle les deux depuis la même page." else "Ouvre Lucarne sur cette télé et connecte ton compte.", 24, couleur = Teinte.Doux, lignes = 2)
+                        Mot(if (e.etrangere) "Lucarne et ce menu ne viennent pas de la même source : réinstalle les deux depuis la même page." else if (e.sansLucarne) "Appuie sur OK pour installer l'appli Lucarne sur cette télé." else "Ouvre Lucarne sur cette télé et connecte ton compte.", 24, couleur = Teinte.Doux, lignes = 2)
                     }
                 }
             } else {

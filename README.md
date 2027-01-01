@@ -159,6 +159,7 @@ Un écran d'accueil à mettre à la place de celui du boîtier, facultatif :
 * La lucarne change avec l'heure et la météo de ta ville : nuit, aube, jour, soir, pluie, neige
 * Un écran de veille assorti
 * Ni pub, ni recommandations
+* Un **ménage** qui coupe, sans rien supprimer, les pubs, mesures et applis inutiles qui ralentissent la télé — directement depuis le canapé, sans PC ni clé USB, et réversible d'un appui. L'accueil, le Play Store, le son et les prises HDMI ne sont jamais touchés ; une coupure malheureuse se défait toute seule en une minute si la télé réagit mal. La liste des applis connues s'appuie sur les bases communautaires [cleanyourtv](https://github.com/gathin23/cleanyourtv) (MIT) et [Universal Android Debloater](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation) (GPL-3).
 
 ## Entre les deux
 

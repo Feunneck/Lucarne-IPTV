@@ -1,5 +1,17 @@
 # Nouveautés
 
+## Menu 2.0 (2 janvier 2027)
+
+[Menu pour la télé](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk)
+
+Le menu sait maintenant faire le ménage sur la télé, depuis le canapé, sans PC ni clé USB :
+
+* Il coupe, sans rien supprimer, les pubs, les mesures, les démos de magasin et les applis inutiles qui ralentissent la télé — chaque coupure se défait d'un appui
+* L'accueil de Google, le Play Store, le son et les prises HDMI ne sont jamais proposés ; une appli coupée par erreur revient toute seule au bout d'une minute si la télé réagit mal
+* Blocage des pubs et pisteurs par DNS, animations deux fois plus courtes, vidage des fichiers temporaires
+* Sur les télés à prises (Android TV intégré), un bouton pour les entrées HDMI et l'antenne
+* Le menu peut installer l'appli Lucarne, et se met à jour tout seul
+
 ## Windows 3.0 (1er janvier 2027)
 
 [Windows](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Windows.exe)

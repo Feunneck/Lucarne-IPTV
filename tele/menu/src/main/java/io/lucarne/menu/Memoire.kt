@@ -25,4 +25,8 @@ class Memoire(ctx: Context) {
     /** Dernière fenêtre de Google vue par la garde : affichée dans les réglages, pour savoir quoi corriger si Google change ses noms. */
     var fenetre: String? get() = lire("fenetre"); set(v) { if (v != lire("fenetre")) noter("fenetre", v) }
     var montrerTwitch: Boolean get() = sp.getBoolean("rangee_twitch", true); set(v) = sp.edit().putBoolean("rangee_twitch", v).apply()
+    /** Les applis coupées par le ménage : « Tout remettre » ne rallume que celles-là. */
+    var coupees: Set<String> get() = lire("coupees")?.split(" ")?.toSet().orEmpty(); set(v) = noter("coupees", v.joinToString(" "))
+    /** Dernière recherche d'une nouvelle version du menu. */
+    var vu: Long get() = sp.getLong("maj_vue", 0); set(v) = sp.edit().putLong("maj_vue", v).apply()
 }
