@@ -79,6 +79,10 @@ final class ParcoursTests: XCTestCase {
         app.buttons["Jusqu'à ce que j'arrête"].firstMatch.tap()
         for _ in 0..<40 where !app.buttons["enregistrement"].exists { sleep(1) }; sleep(20); reveiller(app, "enregistrement"); photo("53-enregistrement")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "On ne voit plus la chaîne pendant l'enregistrement")
+        // Fermer le lecteur, puis le mini-lecteur : l'enregistrement continue, sans image ; la barre ramène à la chaîne.
+        arreter(app); let barre = app.buttons["mini-enregistrement"]; XCTAssertTrue(barre.waitForExistence(timeout: 8), "L'enregistrement s'arrête avec le lecteur"); sleep(15); photo("53b-enregistre-ferme")
+        XCTAssertTrue(barre.exists); XCTAssertFalse(app.buttons["mini-pause"].exists); barre.tap(); XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10))
+        for _ in 0..<40 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(3); reveiller(app, "enregistrement"); photo("53c-rouvert"); XCTAssertTrue(app.buttons["enregistrement"].exists, "Rouvrir la chaîne perd l'enregistrement")
         app.buttons["enregistrement"].firstMatch.tap(); sleep(1); photo("54-arreter"); app.buttons["Arrêter et garder"].firstMatch.tap(); sleep(8)
         XCTAssertFalse(app.buttons["enregistrement"].exists)
         arreter(app); onglet(app, "Accueil"); app.buttons["Téléchargements"].firstMatch.tap(); sleep(2); photo("55-enregistre")

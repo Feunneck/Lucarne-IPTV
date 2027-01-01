@@ -43,7 +43,7 @@ struct RacineView: View {
             let limite: Double? = switch lecteur.etat { case .pause: lecteur.prise != nil ? nil : lecteur.enDiffere ? 5400 : 600; case .erreur: 120; default: nil }
             guard lecteur.mini, let limite else { return }
             try? await Task.sleep(for: .seconds(limite))
-            if !Task.isCancelled { lecteur.arreter() }
+            if !Task.isCancelled { lecteur.fermer() }
         }
         // Dans la fenêtre flottante aussi : l'épisode suivant part, ou la fenêtre se ferme.
         .task(id: !lecteur.presente && lecteur.etat == .fini) {

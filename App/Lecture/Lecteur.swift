@@ -34,6 +34,7 @@ final class Lecteur {
     private(set) var exterieur = false
     var mini: Bool { media != nil && !presente && !pip.actif }
     func reduire() { noterPosition(); moteur?.remplir(false); presente = false }
+    func rouvrir() { presente = true; if discret { reprendre() } }
     func agrandi() { ecran = true; moteur?.remplir(remplir) }
     @ObservationIgnored private var pleinAvant = true
     @ObservationIgnored private var rendue = false
@@ -166,6 +167,8 @@ final class Lecteur {
     struct Prise: Equatable { let titre: String; let debut: Date; let fin: Date? }
     /// On regarde ce que l'iPhone enregistre, à quelques secondes du direct : l'abonnement n'a souvent qu'une connexion.
     private(set) var prise: Prise?
+    /// Le lecteur est fermé, l'enregistrement continue sans image ni son. Le rouvrir ramène près du direct.
+    private(set) var discret = false
     /// Reçoit le dossier d'un enregistrement terminé, quelle que soit la façon dont il s'est arrêté.
     @ObservationIgnored var livrer: (URL) -> Void = { _ in }
     @ObservationIgnored private var reprisesDiffere = 0
@@ -188,7 +191,7 @@ final class Lecteur {
         // La petite fenêtre rend la lecture à l'endroit d'où elle vient : plein écran ou mini-lecteur.
         pip.ouverte = { [weak self] in if let s = self { s.pleinAvant = s.presente; s.rendue = false } }
         pip.restaurer = { [weak self] in if let s = self { s.rendue = true; if s.pleinAvant { s.presente = true } } }
-        pip.fermee = { [weak self] in if let s = self { if !s.presente, !s.rendue { s.arreter() }; s.rendue = false } }
+        pip.fermee = { [weak self] in if let s = self { if !s.presente, !s.rendue { s.fermer() }; s.rendue = false } }
         brancherTelecommande()
         ecouterTelephone()
     }
@@ -212,6 +215,7 @@ final class Lecteur {
             guard l.media != nil, let t = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             // L'appel a coupé le silence qui laisse l'enregistrement du direct continuer.
             if l.enDiffere, t == AVAudioSession.InterruptionType.ended.rawValue { l.veilleuse.eteindre(); l.veilleuse.allumer() }
+            if l.discret { return }
             if t == AVAudioSession.InterruptionType.began.rawValue { l.demande = 0; l.interrompu = l.etat == .lecture || l.etat == .attente
                 // Appel pendant le chargement : on coupe, sinon tous les secours s'épuisent pendant la conversation.
                 if l.aLu { l.moteur?.pause() } else { l.couper() }
@@ -265,6 +269,20 @@ final class Lecteur {
     }
     /// Même contenu, mieux connu : la suite des épisodes arrive après le début de la lecture.
     func completer(_ m: Media) { if media?.id == m.id, media != m { media = m; annoncer() } }
+    /// Ferme le lecteur. Un enregistrement en cours va jusqu'au bout : seules l'image et le son s'arrêtent.
+    func fermer() {
+        guard prise != nil, enDiffere, let e = differe, !e.arrete else { arreter(); return }
+        presente = false
+        if discret { return }
+        discret = true; couper(); etat = .pause; info = nil; duree = nil; veiller()
+        // Fermé juste après avoir lancé l'enregistrement : la copie n'a peut-être pas encore commencé.
+        suite = Task {
+            for _ in 0..<30 where MoteurVLC.arrets > 0 && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+            if !Task.isCancelled { e.demarrer() }
+        }
+        demarrerHorloge()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
     /// Coupe le flux tout de suite : l'abonnement n'accepte souvent qu'une connexion.
     func arreter() {
         liberer()
@@ -491,7 +509,7 @@ final class Lecteur {
 
     func pauseOuLecture() { etat == .pause || etat == .fini ? reprendre() : pause() }
     func reprendre() {
-        if pauseEnregistree { reprendreDiffere(); return }
+        if pauseEnregistree { let fin = discret; discret = false; reprendreDiffere(presDuDirect: fin); return }
         if etat == .fini { depart = 0; position = 0; aLu = false; couper(); if file.isEmpty { file = media?.flux ?? [] }; etat = .attente; bientot() } else { moteur?.lire() }
     }
     func pause() { if !pauserDirect() { moteur?.pause() } }
@@ -516,9 +534,9 @@ final class Lecteur {
         demarrerHorloge(); annoncer()
         return true
     }
-    private func reprendreDiffere() {
+    private func reprendreDiffere(presDuDirect: Bool = false) {
         guard let e = differe else { return }
-        etat = .attente; info = "Reprise là où tu t'es arrêté…"
+        etat = .attente; info = presDuDirect ? "Retour à la chaîne…" : "Reprise là où tu t'es arrêté…"
         suite?.cancel()
         suite = Task { [weak self] in
             for _ in 0..<30 where MoteurVLC.arrets > 0 && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
@@ -527,7 +545,7 @@ final class Lecteur {
             let u = e.pret && !Task.isCancelled ? await e.adresse() : nil
             guard !Task.isCancelled, let self, self.differe === e else { return }
             guard let u else { self.echec(nil); return }
-            self.lancerDiffere(u, a: max(0, (e.debutDirect ?? 0) - self.retard - 2))
+            self.lancerDiffere(u, a: max(0, presDuDirect ? e.duree - 12 : (e.debutDirect ?? 0) - self.retard - 2))
         }
     }
     /// Garde la chaîne sur l'iPhone jusqu'à l'heure dite, ou jusqu'à ce qu'on l'arrête.
@@ -547,7 +565,8 @@ final class Lecteur {
     }
     private func surveillerPrise(_ e: Enregistreur) {
         guard let p = prise else { return }
-        if e.refuse { reessayer(); info = "Cette chaîne est protégée : impossible de l'enregistrer." }
+        if e.refuse, discret { arreter() }
+        else if e.refuse { reessayer(); info = "Cette chaîne est protégée : impossible de l'enregistrer." }
         else if e.arrete || p.fin.map({ $0 <= .now }) == true { arreterEnregistrement(seul: true) }
     }
     private func lancerDiffere(_ u: URL, a p: Double) {
@@ -564,7 +583,7 @@ final class Lecteur {
     private func terminerDiffere() {
         guard enDiffere else { return }
         if prise != nil, let d = differe?.cloturer() { livrer(d) } else { differe?.arreter() }
-        prise = nil; differe = nil; enDiffere = false; ferme = Self.temps; duree = nil; position = 0
+        prise = nil; differe = nil; enDiffere = false; discret = false; ferme = Self.temps; duree = nil; position = 0
         veilleuse.eteindre()
         // La veilleuse partage le son avec les autres applis ; un film le garde pour lui.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -613,7 +632,7 @@ final class Lecteur {
         guard let minutes else { return }
         minuteur = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Double(minutes) * 60))
-            if !Task.isCancelled { self?.arreter() }
+            if !Task.isCancelled { self?.fermer() }
         }
     }
     @ObservationIgnored private var langueReglee = false

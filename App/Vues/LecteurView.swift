@@ -288,7 +288,7 @@ struct LecteurView: View {
             if let p = media?.poste { Button("Programme de la chaîne", systemImage: "calendar") { fiche = p } }
             if lecteur.pip.possible { Button("Fenêtre flottante", systemImage: "pip.enter") { lecteur.pip.demarrer { lecteur.presente = false } } }
             Button("Infos de lecture", systemImage: "info.circle") { details = true }
-            if magasin.miniLecteur { Button("Arrêter la lecture", systemImage: "stop.fill", role: .destructive) { lecteur.arreter() } }
+            if magasin.miniLecteur { Button("Arrêter la lecture", systemImage: "stop.fill", role: .destructive) { lecteur.fermer() } }
         } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(RondSombre()).frame(minWidth: 44, minHeight: 44) }
         .accessibilityLabel("Options")
     }
@@ -325,7 +325,7 @@ struct LecteurView: View {
     }
     /// La lecture continue dans le mini-lecteur, sauf si elle est finie ou en panne.
     private func quitter() {
-        if magasin.miniLecteur, lecteur.enLecture || lecteur.etat == .attente { lecteur.reduire() } else { lecteur.arreter() }
+        if magasin.miniLecteur, lecteur.enLecture || lecteur.etat == .attente { lecteur.reduire() } else { lecteur.fermer() }
     }
 }
 

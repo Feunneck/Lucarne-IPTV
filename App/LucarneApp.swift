@@ -92,7 +92,7 @@ struct LucarneApp: App {
         lecteur.langue = { (magasin.langue, magasin.sousTitres) }
         // On se connecte à la télé pendant une lecture : elle prend le relais au même endroit.
         diffusion.surConnexion = {
-            guard let m = lecteur.media else { return }
+            guard let m = lecteur.media, !lecteur.discret else { return }
             let p = lecteur.position
             lecteur.arreter()
             Task { try? await Task.sleep(for: .seconds(0.8)); if diffusion.media == nil { diffusion.envoyer(m, a: m.enDirect ? 0 : p) } }
@@ -240,7 +240,7 @@ struct LucarneApp: App {
             }
         }
     }
-    private func montrer(_ o: Oeuvre) { if lecteur.presente { lecteur.arreter() }; navigation.onglet = 0; navigation.demande = .fiche(o, depuis: "lien") }
+    private func montrer(_ o: Oeuvre) { if lecteur.presente { lecteur.fermer() }; navigation.onglet = 0; navigation.demande = .fiche(o, depuis: "lien") }
     /// Laisse le temps d'écrire la dernière position avant qu'iOS n'endorme l'appli.
     private func finir() {
         let app = UIApplication.shared
@@ -260,7 +260,7 @@ struct LucarneApp: App {
     func fichier(_ m: Media) { media(m) }
     private func media(_ m: Media, _ position: Double = 0, reduit: Bool = false, relancer: Bool = false) {
         // Déjà en cours en petit : on l'agrandit, sans couper la connexion ni revenir en arrière.
-        if !diffusion.connecte, !relancer, !reduit, lecteur.mini, lecteur.media?.id == m.id, lecteur.enLecture || lecteur.etat == .attente { lecteur.presente = true; return }
+        if !diffusion.connecte, !relancer, !reduit, lecteur.mini, lecteur.media?.id == m.id, lecteur.enLecture || lecteur.etat == .attente { lecteur.rouvrir(); return }
         if diffusion.connecte { let lisait = lecteur.media != nil; lecteur.arreter(); diffusion.envoyer(m, a: position, apresLecture: lisait) } else { lecteur.ouvrir(m, a: position, reduit: reduit) }
     }
     /// Quelques secondes avant l'endroit quitté, pour se remettre dans la scène.
