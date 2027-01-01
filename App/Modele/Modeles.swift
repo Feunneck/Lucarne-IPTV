@@ -41,6 +41,10 @@ struct Categorie: Codable, Identifiable, Hashable, Sendable {
     /// Catégories d'un profil enfant.
     var estJeunesse: Bool { !estAdulte && nom.range(of: #"\b(enfants?|jeunesse|kids?|child(ren)?|junior|dessins?[ -]anim\w*|cartoons?|famil\w+|disney( ?\+)?|pixar|nickelodeon|animation)\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
     var estAdulte: Bool { nom.range(of: #"\b(xxx|adultes?|adults?(?! swim)|18\s*\+|porn\w*)\b|\+\s*18|18\+"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    /// Une catégorie du fournisseur qui n'est que « récemment ajoutés » : l'appli a déjà sa rangée « Nouveautés », on évite le doublon.
+    var estNouveautes: Bool { nom.range(of: #"\b(nouveaut[ée]s?|r[ée]cemment|recently[ -]?added|newly[ -]?added|new[ -]?(?:added|release\w*|arrivals?)|latest[ -]?(?:added|movies?|films?|releases?|s[ée]ries?)?|derni[èe]res?[ -]sorties?|ajouts?[ -]r[ée]cent\w*|r[ée]cent(?:s|es)?[ -]?ajout\w*|just[ -]added)\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    /// De même pour un rayon « mieux notés / top » que double la rangée « Les mieux notés ».
+    var estMieuxNotes: Bool { nom.range(of: #"\b(meilleur\w*|mieux[ -]not[ée]\w*|top[ -]?(?:films?|s[ée]ries?|rated|imdb|250|100|\d{2,3})|best[ -]?rated|top[ -]?rated)\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
     private static let sigles: Set<String> = ["FR", "TNT", "TV", "HD", "FHD", "4K", "HDR", "HDR10", "UHD", "IMAX", "NBA", "F1", "UFC", "DAZN", "HBO", "MLS", "UK", "USA", "US", "CA", "PPV", "LNB", "OSN", "HD", "3D", "BE", "DZ", "MA", "TN", "VOST", "PL", "CBS", "AF", "AD", "AR", "STC", "DSTV", "BBC"]
     private static let liaisons: Set<String> = ["DE", "DU", "DES", "ET", "LA", "LE", "LES", "EN", "AU", "AUX", "À", "OU", "THE", "OF", "BY"]
     /// « COMEDIE ( STUDIO A| STUDIO B | … ) » devient « Comedie », « FR STADES (France) » reste lisible.

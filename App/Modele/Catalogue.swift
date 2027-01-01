@@ -213,3 +213,10 @@ enum Oeuvre: Identifiable, Hashable, Sendable {
     var tmdb: Tmdb.Ref? { switch self { case .film(let f): f.tmdb > 0 ? Tmdb.Ref(serie: false, id: f.tmdb) : nil; case .serie(let s): s.tmdb > 0 ? Tmdb.Ref(serie: true, id: s.tmdb) : nil } }
     var estSerie: Bool { if case .serie = self { true } else { false } }
 }
+
+/// Sur « À la une », faut-il garder le rayon du fournisseur, ou double-t-il une rangée déjà affichée (Nouveautés, Les mieux notés) ?
+func rayonUnique(_ c: Categorie, recentsVides: Bool, notesVides: Bool) -> Bool {
+    if !recentsVides && c.estNouveautes { return false }
+    if !notesVides && c.estMieuxNotes { return false }
+    return true
+}

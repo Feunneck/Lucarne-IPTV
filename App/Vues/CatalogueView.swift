@@ -25,10 +25,13 @@ struct CatalogueView: View {
                         } else if let rayon {
                             GrilleTriee(type: type, rayon: rayon, prefixe: "cat-", tri: tri, filtre: $filtre).id(rayon)
                         } else {
-                            RangeeOeuvres(titre: "Nouveautés", oeuvres: films ? v.filmsRecents.map(Oeuvre.film) : v.seriesRecentes.map(Oeuvre.serie), largeur: 150)
-                            RangeeOeuvres(titre: films ? "Les mieux notés" : "Les mieux notées", oeuvres: films ? v.filmsNotes.map(Oeuvre.film) : v.seriesNotees.map(Oeuvre.serie))
-                            if films { ForEach(v.films) { r in rangee(r.categorie, r.elements.prefix(20).map(Oeuvre.film), r.elements.count) } }
-                            else { ForEach(v.series) { r in rangee(r.categorie, r.elements.prefix(20).map(Oeuvre.serie), r.elements.count) } }
+                            let recents = films ? v.filmsRecents.map(Oeuvre.film) : v.seriesRecentes.map(Oeuvre.serie)
+                            let notes = films ? v.filmsNotes.map(Oeuvre.film) : v.seriesNotees.map(Oeuvre.serie)
+                            RangeeOeuvres(titre: "Nouveautés", oeuvres: recents, largeur: 150)
+                            RangeeOeuvres(titre: films ? "Les mieux notés" : "Les mieux notées", oeuvres: notes)
+                            // Un rayon du fournisseur qui refait « Nouveautés » ou « Les mieux notés » : on ne l'affiche pas deux fois ici (il reste dans les catégories).
+                            if films { ForEach(v.films.filter { rayonUnique($0.categorie, recentsVides: recents.isEmpty, notesVides: notes.isEmpty) }) { r in rangee(r.categorie, r.elements.prefix(20).map(Oeuvre.film), r.elements.count) } }
+                            else { ForEach(v.series.filter { rayonUnique($0.categorie, recentsVides: recents.isEmpty, notesVides: notes.isEmpty) }) { r in rangee(r.categorie, r.elements.prefix(20).map(Oeuvre.serie), r.elements.count) } }
                         }
                     } header: {
                         HStack(spacing: 0) {

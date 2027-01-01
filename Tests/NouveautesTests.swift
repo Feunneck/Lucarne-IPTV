@@ -40,6 +40,21 @@ final class NouveautesTests: XCTestCase {
         for n in ["FR | ENFANTS", "Kids", "Dessins animés", "Disney +", "Animation"] { XCTAssertTrue(c(n).estJeunesse, n) }
         for n in ["Action", "Sport", "Adultes", "XXX Animation"] { XCTAssertFalse(c(n).estJeunesse, n) }
     }
+    func testRayonDoublon() {
+        func c(_ n: String) -> Categorie { Categorie(id: "1", nom: n) }
+        for n in ["Films Récemment Ajoutés", "RECEMMENT AJOUTE", "FR | NOUVEAUTÉS", "Nouveauté", "⚡ Recently Added", "NEW RELEASES", "LATEST", "Latest Movies", "Ajouts récents", "Dernières sorties", "VOD | NEWLY ADDED", "Just Added"] {
+            XCTAssertTrue(c(n).estNouveautes, n); XCTAssertFalse(rayonUnique(c(n), recentsVides: false, notesVides: false), n)
+        }
+        for n in ["Action", "Comédie", "Nouvelle-Zélande", "Le Nouveau Monde", "Cinéma récent 2024"] { XCTAssertFalse(c(n).estNouveautes, n) }
+        for n in ["Les mieux notés", "TOP FILMS", "TOP 250 IMDB", "Meilleurs films", "Best Rated", "Top Rated"] {
+            XCTAssertTrue(c(n).estMieuxNotes, n); XCTAssertFalse(rayonUnique(c(n), recentsVides: false, notesVides: false), n)
+        }
+        for n in ["Top Gun", "Stop Motion", "Action"] { XCTAssertFalse(c(n).estMieuxNotes, n) }
+        // Si l'appli n'a pas pu calculer sa propre rangée (pas de dates d'ajout, pas de notes), on garde le rayon du fournisseur.
+        XCTAssertTrue(rayonUnique(c("Nouveautés"), recentsVides: true, notesVides: false))
+        XCTAssertTrue(rayonUnique(c("Top 100"), recentsVides: false, notesVides: true))
+        XCTAssertTrue(rayonUnique(c("Action"), recentsVides: false, notesVides: false))
+    }
     /// Ni par une liste, ni par un numéro venu d'un lien ou d'un widget.
     func testCatalogueEnfant() {
         var c = Catalogue(); c.categoriesFilms = [Categorie(id: "1", nom: "Action"), Categorie(id: "2", nom: "FR - Enfants")]
