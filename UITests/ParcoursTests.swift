@@ -69,7 +69,7 @@ final class ParcoursTests: XCTestCase {
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
     }
-    /// Enregistrer une chaîne tout en la regardant, arrêter, puis relire ce qui a été gardé.
+    /// Enregistrer une chaîne tout en la regardant, fermer le lecteur, rouvrir, arrêter, puis relire ce qui a été gardé. Sur iPhone et sur iPad.
     @MainActor func test9Enregistrer() {
         let app = ouvrir(["-chat=match"]); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40)); sleep(1); photo("51-chat-match")
         onglet(app, "Direct"); app.buttons["chaine-9002"].firstMatch.tap()
