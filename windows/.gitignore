@@ -1,0 +1,7 @@
+build/
+.gradle/
+.kotlin/
+ressources/
+essai/
+mpv/
+*.class

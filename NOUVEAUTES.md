@@ -1,5 +1,19 @@
 # Nouveautés
 
+## Windows 3.0 (1er janvier 2027)
+
+[Windows](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Windows.exe)
+
+Lucarne arrive sur PC, avec presque tout ce que font les autres versions :
+
+* Accueil, direct, guide, films, séries, recherche, sport et replay, pensés pour la souris et le clavier
+* La vidéo dans un coin pendant qu'on parcourt l'appli, ou dans une fenêtre flottante toujours devant
+* Pause et retour en arrière du direct, enregistrement dans Vidéos › Lucarne, tout de suite ou programmé depuis le guide
+* Comptes Xtream et liens M3U, profils, profil enfant, code parental, menus à masquer
+* Langues, sous-titres, vitesse, minuterie, épisode suivant, génériques à passer
+* Téléchargements, rappels, Trakt, et reprises partagées avec l'iPhone
+* Pas encore là : Chromecast et la télécommande de la télé. Twitch s'ouvre dans sa propre fenêtre
+
 ## Galaxy Fold 3.0.1 (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/e2dbb25391fa92feed602276fba3f86f60f87cd0/Lucarne-Fold.apk)

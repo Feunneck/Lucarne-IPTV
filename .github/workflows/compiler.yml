@@ -2,7 +2,7 @@ name: Compiler
 on:
   push:
     branches-ignore: [resultats, essais]
-    paths-ignore: ["**.md", "tele/**", "docs/**"]
+    paths-ignore: ["**.md", "tele/**", "windows/**", "docs/**"]
   workflow_dispatch:
 concurrency: {group: "lucarne-${{ github.ref }}", cancel-in-progress: true}
 # Lecture seule partout ; seul le dépôt des résultats, qui n'exécute aucun code du projet, peut écrire.

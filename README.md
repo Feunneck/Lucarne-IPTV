@@ -4,11 +4,12 @@
 
 <h1 align="center">Lucarne-IPTV</h1>
 
-<p align="center">Lecteur IPTV pour iPhone, iPad, Android TV et Galaxy Fold, compatible Xtream Codes et M3U.</p>
+<p align="center">Lecteur IPTV pour iPhone, iPad, Android TV, Galaxy Fold et Windows, compatible Xtream Codes et M3U.</p>
 
 <p align="center">
   <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml/badge.svg" alt="iPhone"></a>
   <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/tele.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/tele.yml/badge.svg" alt="Android TV"></a>
+  <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/windows.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/windows.yml/badge.svg" alt="Windows"></a>
 </p>
 
 <p align="center">
@@ -43,6 +44,7 @@
 | SHIELD TV, modèle tube | [Lucarne-SHIELD.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-SHIELD.apk) | 2 Go de mémoire, sans décodage AV1 |
 | Freebox Pop | [Lucarne-FreeboxPop.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-FreeboxPop.apk) | 2 Go de mémoire et une puce modeste : moins d'effets, plus de fluidité |
 | Galaxy Z Fold 8 Ultra | [Lucarne-Fold.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Fold.apk) | l'écran fermé au pouce, l'écran ouvert en deux colonnes |
+| PC Windows | [Lucarne-Windows.exe](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Windows.exe) | Windows 10 (1809) et 11, 64 bits, à la souris et au clavier |
 | Menu pour la télé, facultatif | [Lucarne-Menu.apk](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk) | Google TV et Android TV |
 
 Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien vers les anciens fichiers.
@@ -123,6 +125,25 @@ L'appli s'installe aussi sur un autre téléphone Android récent (64 bits, Andr
 
 Le code est dans [`tele/`](tele). L'appli est en Kotlin, avec Compose pour TV et Media3.
 
+## Sur Windows
+
+<p align="center">
+  <img src="docs/windows-accueil.webp" width="49%" alt="Accueil sur Windows">
+  <img src="docs/windows-guide.webp" width="49%" alt="Guide sur Windows">
+</p>
+
+* Les mêmes écrans, faits pour la souris : survol, clic droit pour les choix, flèches sur les rangées
+* Tout au clavier aussi : espace, flèches, F pour le plein écran, L pour la liste des chaînes. La liste complète est dans les options du lecteur
+* La vidéo dans un coin pendant qu'on parcourt l'appli, ou dans une petite fenêtre toujours devant les autres
+* Pause et retour en arrière du direct
+* Enregistrement dans *Vidéos*, dossier *Lucarne*, même fenêtre fermée, et programmé depuis le guide. Après une coupure, les morceaux se recollent
+* Langues, sous-titres (dont OpenSubtitles), vitesse, minuterie, génériques à passer
+* Téléchargements, prochains épisodes préparés d'avance
+* Favoris et reprises partagés avec l'iPhone, sur le même réseau
+* Ouverture avec Windows, réduite près de l'horloge, pour les rappels et les enregistrements prévus
+
+L'image est lue par [mpv](https://mpv.io), avec la carte graphique. Le code est dans [`windows/`](windows), en Kotlin avec Compose ; la logique est celle de l'appli Android. Pas de Chromecast ni de télécommande de la télé sur cette version, et Twitch s'ouvre dans sa propre fenêtre.
+
 ## Le menu de la télé
 
 <p align="center">
@@ -196,6 +217,10 @@ Pour le menu, installe `Lucarne-Menu.apk` de la même façon, puis active *Menu 
 
 Ouvre `Lucarne-Fold.apk` sur le téléphone, puis autorise ton navigateur à installer des applis quand il le demande.
 
+### Windows
+
+Ouvre `Lucarne-Windows.exe` : il s'installe pour toi seul, sans droits d'administrateur. L'installateur n'est pas signé, Windows affiche donc « Windows a protégé votre ordinateur » : clique sur *Informations complémentaires*, puis *Exécuter quand même*. Les mises à jour se font ensuite depuis *Réglages*, *Aide*.
+
 Pas d'abonnement sous la main ? Les applis ont un mode démo sur l'écran de connexion.
 
 ## Compiler
@@ -225,11 +250,20 @@ cd tele
 ./gradlew :menu:assembleDebug
 ```
 
+### Windows
+
+Il faut un JDK 21. Sans `MPV`, l'appli s'ouvre mais ne lit pas les vidéos : la version à prendre est dans `.github/workflows/windows.yml`.
+
+```bash
+cd windows
+MPV=/chemin/du/dossier/de/libmpv ./gradlew run
+```
+
 Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `footballDataKey` et `apiSportsKey` dans `~/.gradle/gradle.properties`, ou directement dans les réglages de l'appli.
 
 ## Où vont tes identifiants
 
-Dans le trousseau de l'iPhone, ou chiffrés avec le Keystore d'Android sur la télé. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
+Dans le trousseau de l'iPhone, chiffrés avec le Keystore d'Android sur la télé, ou avec la protection des données de Windows (DPAPI) sur un PC. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
 
 Le menu envoie à [Open-Meteo](https://open-meteo.com) la position de ta ville, à une dizaine de kilomètres près.
 
@@ -247,11 +281,11 @@ Deux limites à connaître :
 
 ## Licence
 
-Les applis Android et le menu (dossier [`tele/`](tele)) sont sous licence [GPL 3](tele/LICENSE) : tu peux les reprendre et les modifier, à condition de publier ton code sous la même licence.
+Les applis Android, le menu (dossier [`tele/`](tele)) et la version Windows (dossier [`windows/`](windows)) sont sous licence [GPL 3](tele/LICENSE) : tu peux les reprendre et les modifier, à condition de publier ton code sous la même licence.
 
 ## Crédits
 
-[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB, [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+[mpv](https://mpv.io) (GPL 2 ou plus, dans la version Windows, [compilation de zhongfly](https://github.com/zhongfly/mpv-winbuild)), [VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB, [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
 Titres composés en [Young Serif](https://github.com/google/fonts/tree/main/ofl/youngserif), textes de la télé en [Inter](https://github.com/rsms/inter), toutes deux sous licence OFL 1.1.
 
