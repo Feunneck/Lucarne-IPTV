@@ -42,14 +42,26 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         /** « live:ID », « vod:ID », « series:ID ». */
         private val masked: Set<String> = emptySet(),
         private val adult: Boolean = true,
+        /** Profil enfant : seulement les catégories jeunesse. */
+        private val enfant: Boolean = false,
+        /** Profil enfant : le catalogue entier, pour y revenir. */
+        private val entier: Catalog? = null,
     ) {
+        /** Une vue réduite : rien de ce qu'elle calcule ne doit être gardé pour les autres profils. */
+        val partiel get() = entier != null
         /**
          * Le même catalogue sans ce qui est masqué, comme sur l'iPhone : accueil, nouveautés, recherche et « tout » n'en tiennent plus
          * compte. Les reprises et les favoris, eux, gardent leurs titres.
          */
-        fun view(masked: Set<String>, adult: Boolean): Catalog = (base ?: this).let { b ->
-            Catalog(b.liveCategories, b.live, b.vodCategories, b.vod, b.seriesCategories, b.series, b.userInfo, b.pre, b.fromItems, b, masked, adult) }
-        private fun offered(name: String) = adult || !Grouping.isAdult(name)
+        fun view(masked: Set<String>, adult: Boolean, enfant: Boolean = false): Catalog = (base ?: entier ?: this).let { b ->
+            // Un catalogue à part : un numéro (lien, widget, télécommande, favori) n'y mène à rien d'autre non plus.
+            if (enfant) {
+                val (lc, vc, sc) = listOf(b.liveCategories, b.vodCategories, b.seriesCategories).map { l -> l.filter { c -> Grouping.isJeunesse(c.name) && !Grouping.isAdult(c.name) } }
+                val (l, v, s) = listOf(lc, vc, sc).map { x -> x.mapTo(HashSet<String>()) { it.id } }
+                return@let Catalog(lc, b.live.filter { it.categoryId in l }, vc, b.vod.filter { it.categoryId in v }, sc, b.series.filter { it.categoryId in s }, b.userInfo, null, true, null, masked, false, true, b)
+            }
+            Catalog(b.liveCategories, b.live, b.vodCategories, b.vod, b.seriesCategories, b.series, b.userInfo, b.pre, b.fromItems, b, masked, adult, enfant) }
+        private fun offered(name: String) = (adult || !Grouping.isAdult(name)) && (!enfant || Grouping.isJeunesse(name))
         private fun <G> visible(l: List<G>, kind: String, cats: List<Category>, of: (G) -> Set<String>): List<G> {
             val out = cats.filter { "$kind:${it.id}" in masked || !offered(it.name) }.map { it.id }.toSet()
             return if (out.isEmpty()) l else l.filter { g -> of(g).any { it !in out } }
@@ -314,14 +326,15 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
     private val seriesInfoCache = lru<Int, SeriesInfo>(40)
 
     /** La vue sur le catalogue suit les réglages « catégories masquées » et « adultes ». */
-    private suspend fun viewed(c: Catalog): Catalog = c.view(prefs.hiddenCats.first(), prefs.showAdult.first())
-    private suspend fun followFilters() = kotlinx.coroutines.flow.combine(prefs.hiddenCats, prefs.showAdult) { h, a -> h to a }.distinctUntilChanged().drop(1).collectLatest { (h, a) ->
+    private suspend fun viewed(c: Catalog): Catalog = prefs.personne.first().enfant.let { e -> c.view(prefs.hiddenCats.first(), prefs.showAdult.first() && !e, e) }
+    private suspend fun followFilters() = kotlinx.coroutines.flow.combine(prefs.hiddenCats, prefs.showAdult, prefs.personne) { h, a, p -> Triple(h, a && !p.enfant, p.enfant) }.distinctUntilChanged().drop(1).collectLatest { (h, a, e) ->
         val from = catalog ?: return@collectLatest
-        val v = from.view(h, a); warm(v)
+        val v = from.view(h, a, e); warm(v)
         // un nouveau catalogue est arrivé pendant ce temps : il a déjà lu les réglages à jour
         _state.compareAndSet(State.Ready(from), State.Ready(v))
     }
 
+    val compteActif: Account? get() = client?.account
     val catalog: Catalog? get() = (_state.value as? State.Ready)?.catalog
 
     /** Teste les identifiants sans charger le catalogue. */
@@ -470,10 +483,10 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                 cat.vodAzRank; cat.seriesAzRank; cat.azReady = true
                 cat.warmSearch()
             }
-            if (cache != null) runCatching { prefs.renameKeysOnce(cat::oldKeys) }
+            if (cache != null && !cat.partiel) runCatching { prefs.renameKeysOnce(cat::oldKeys) }
             // regroupements calculés : on les garde sur le disque pour les prochaines ouvertures
-            if (cat.pre == null && cache != null) timed("enregistrement des regroupements") { GroupCache.write(cache.groupsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
-            if (!cat.fromItems && cache != null) timed("enregistrement du catalogue binaire") { ItemCache.write(cache.itemsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
+            if (cat.pre == null && cache != null && !cat.partiel) timed("enregistrement des regroupements") { GroupCache.write(cache.groupsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
+            if (!cat.fromItems && cache != null && !cat.partiel) timed("enregistrement du catalogue binaire") { ItemCache.write(cache.itemsFile(), stampAtStart ?: GroupCache.stamp(cache), cat) }
             // widget « Nouveautés » du launcher : affiches des 15 films récents prises dans leur fiche si la liste n'en a pas
             // (une seule demande par film, gardée sur le disque), puis le widget est prévenu
             val missing = cat.homeRecentVod.take(15).filter { it.icon == null && knownPoster(it.primary.id) == null }

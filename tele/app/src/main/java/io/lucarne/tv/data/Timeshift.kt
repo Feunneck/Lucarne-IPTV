@@ -222,6 +222,8 @@ class LiveSession(private val dir: File, private val maxBytes: Long, private val
                     while (!r.stopped) {
                         val n = input.read(chunk)
                         if (n < 0) throw IOException("Flux terminé")
+                        // une liste HLS à une adresse sans extension : rien à garder, le lecteur la lit lui-même
+                        if (buf.writeOffset == 0L && n >= 7 && String(chunk, 0, minOf(n, 16), Charsets.ISO_8859_1).removePrefix("\u00EF\u00BB\u00BF").startsWith("#EXTM3U")) { M3u.hls += url; failed = "Liste HLS"; r.stopped = true; break }
                         val now = System.currentTimeMillis()
                         if (cut) { if (!r.stopped && !buf.closed) gaps.add(buf.writeOffset); cut = false }
                         lastByteAt = now

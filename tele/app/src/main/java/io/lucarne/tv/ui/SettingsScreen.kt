@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: () -> Unit, onSwitchProfile: () -> Unit, onLogout: () -> Unit) {
+fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: () -> Unit, onSwitchProfile: () -> Unit, onLogout: () -> Unit, onQuiRegarde: () -> Unit = {}) {
     val useTs by repo.prefs.useTs.collectAsState(initial = false)
     val preview by repo.prefs.preview.collectAsState(initial = !repo.prefs.lightDevice)
     val livePause by repo.prefs.livePause.collectAsState(initial = true)
@@ -102,6 +102,16 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
         scope.launch { val r = backup.export(); backupNote = if (r.isEmpty()) "Export impossible" else "Exporté : " + (r.firstOrNull { it.startsWith("Télé") } ?: r.first()) }
     }
 
+    val personnes by repo.prefs.personnes.collectAsState(initial = emptyList()); val personne by repo.prefs.personne.collectAsState(initial = io.lucarne.tv.data.Personne.PRINCIPAL)
+    val masques by io.lucarne.tv.data.Menu.caches.collectAsState()
+    var fiche by remember { mutableStateOf<Pair<io.lucarne.tv.data.Personne?, Boolean>?>(null) }   // profil à modifier (null : à créer)
+    fiche?.let { (p, _) -> PersonneDialog(p, { fiche = null }) { n, e -> fiche = null; scope.launch { repo.prefs.garderPersonne(p?.copy(nom = n, enfant = e) ?: io.lucarne.tv.data.Personne.neuve(personnes, n, e)) } } }
+    var aCode by remember(fiche == null) { mutableStateOf(!UiMode.preview && io.lucarne.tv.data.CodeParental.actif(ctx)) }
+    var garde by remember { mutableStateOf<(() -> Unit)?>(null) }   // ce qui attend le code
+    garde?.let { f -> CodeDialog("Code parental", onClose = { garde = null }) { garde = null; f() } }
+    var nouveau by remember { mutableStateOf(false) }; if (nouveau) CodeDialog("Nouveau code parental", creer = true, onClose = { nouveau = false }) { nouveau = false; aCode = true }
+    fun avecCode(f: () -> Unit) { if (aCode) garde = f else f() }
+
     var cat by rememberSaveable { mutableIntStateOf(0) }
     val catReqs = remember { List(7) { androidx.compose.ui.focus.FocusRequester() } }
     val firstReqs = remember { List(7) { androidx.compose.ui.focus.FocusRequester() } }   // 1re ligne de chaque détail (Droite depuis la catégorie)
@@ -162,17 +172,30 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { Info("Connexions", "${u?.activeConnections ?: "?"} / ${u?.maxConnections ?: "?"}") }
             item { Info("Catalogue", "${fmtCount(catalog.liveGroups.size)} chaînes · ${fmtCount(catalog.vodGroups.size)} films · ${fmtCount(catalog.seriesGroups.size)} séries") }
 
-            item { Spacer(Modifier.height(14.dp)); SetTitle("Profils", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Comptes", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             items(accounts, key = { it.key }) { a ->
                 val active = a.key == account?.key
                 // suppression en deux temps (un appui long par mégarde ne doit pas effacer un profil) : 2e appui long dans les 5 s
                 val sure = delAsk == a.key
-                ListRow((if (active) "● " else "") + id(a.label), secondary = if (sure) "Appui long encore pour SUPPRIMER ce profil" else "${host(a.host)}  ·  appui long : supprimer", selected = active,
+                ListRow((if (active) "● " else "") + id(a.label), secondary = if (sure) "Appui long encore pour SUPPRIMER ce compte" else "${host(a.host)}  ·  appui long : supprimer", selected = active,
                     onLongClick = { if (sure) { delAsk = null; scope.launch { repo.prefs.removeAccount(a); if (active) onSwitchProfile() } } else delAsk = a.key }) {
                     if (!active) scope.launch { repo.prefs.switchAccount(a); onSwitchProfile() }
                 }
             }
-            item { ListRow("+ Ajouter un profil") { onAddProfile() } }
+            item { ListRow("+ Ajouter un compte", secondary = "Serveur Xtream ou liste M3U") { avecCode(onAddProfile) } }
+
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Profils : qui regarde", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            items(personnes, key = { "qui:" + it.id }) { p ->
+                val ici = p.id == personne.id; val req = remember { androidx.compose.ui.focus.FocusRequester() }
+                ListRow(p.nom + if (ici) "  ·  en ce moment" else "", secondary = (if (p.enfant) "Enfant : catégories jeunesse seulement" else "Ses favoris, ses reprises, ses menus") + "  ·  OK : options", leading = { PastillePersonne(p, 34.dp) }, modifier = Modifier.focusRequester(req)) {
+                    rowsMenu(MenuSpec(p.nom, null, listOfNotNull(
+                        if (!ici) MenuAction("Passer sur ce profil") { if (demandeCode(ctx, personnes, p)) garde = { scope.launch { repo.prefs.choisirPersonne(p.id); onSwitchProfile() } } else scope.launch { repo.prefs.choisirPersonne(p.id); onSwitchProfile() } } else null,
+                        MenuAction("Modifier") { avecCode { fiche = p to true } },
+                        if (p.id.isNotEmpty()) MenuAction("Supprimer ce profil", "Ses favoris et ses reprises sont effacés") { avecCode { scope.launch { repo.prefs.retirerPersonne(p.id); if (ici) onSwitchProfile() } } } else null), back = req))
+                }
+            }
+            if (personnes.size < io.lucarne.tv.data.Personne.MAX) item { ListRow("+ Ajouter un profil", secondary = "Chacun ses favoris et ses reprises, sur le même compte") { avecCode { fiche = null to true } } }
+            if (personnes.size > 1) item { ListRow("Changer de profil", secondary = "Ouvre « Qui regarde ? »") { onQuiRegarde() } }
 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Mes rappels", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             if (reminders.isEmpty()) item { Info("Rappels", "aucun · appui long sur une émission") }
@@ -238,9 +261,14 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { ListRow("Accueil : ${listOf("bandeau réduit", "affiches réduites", "comme avant")[homeLayout.coerceIn(0, 2)]}", modifier = Modifier.focusRequester(firstReqs[3]), secondary = "Change la place du grand bandeau et des rangées de l'accueil") { scope.launch { repo.prefs.setHomeLayout((homeLayout + 1) % 3) } } }
             item { ListRow("Format d'image : ${listOf("Ajusté", "Zoom", "Étiré")[aspect.coerceIn(0, 2)]}", secondary = "Modifiable aussi pendant la lecture (bouton menu)") { scope.launch { repo.prefs.setAspect((aspect + 1) % 3) } } }
             item { ListRow("Marge d'écran : ${listOf("aucune", "2 %", "3 %", "4 %", "5 %")[margin.coerceIn(0, 4)]}", secondary = "Si ta télé coupe les bords de l'image : réduit l'interface et la vidéo, avec de fines bandes noires") { scope.launch { repo.prefs.setScreenMargin((margin + 1) % 5) } } }
-            item { ListRow("Catégories adultes : ${if (adult) "affichées" else "cachées"}", secondary = "Cachées partout : Direct, Films, Séries, recherche et accueil") { scope.launch { repo.prefs.setShowAdult(!adult) } } }
+            item { ListRow("Catégories adultes : ${if (adult) "affichées" else "cachées"}", secondary = "Cachées partout : Direct, Films, Séries, recherche et accueil") { if (adult) scope.launch { repo.prefs.setShowAdult(false) } else avecCode { scope.launch { repo.prefs.setShowAdult(true) } } } }
+            item { ListRow("Code parental : ${if (aCode) "activé" else "désactivé"}", secondary = if (aCode && personnes.any { it.enfant }) "Nécessaire tant qu'un profil enfant existe" else "Quatre chiffres demandés pour les catégories adultes, les comptes et quitter un profil enfant") {
+                if (!aCode) nouveau = true else if (personnes.none { it.enfant }) garde = { io.lucarne.tv.data.CodeParental.poser(ctx, null); aCode = false } } }
             item { ListRow("Catégories masquées (${hidden.size}) : ${if (showHidden) "affichées" else "cachées"}", secondary = "Appui long sur OK sur une catégorie pour la masquer") { scope.launch { repo.prefs.setShowHidden(!showHidden) } } }
             if (hidden.isNotEmpty()) item { ListRow("Réafficher toutes les catégories masquées", secondary = "Direct, Films et Séries") { scope.launch { repo.prefs.clearHiddenCats(); repo.prefs.setShowHidden(false) } } }
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Menus affichés", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            items(io.lucarne.tv.data.Menu.entries, key = { "menu:" + it.name }) { m -> val vu = m !in masques
+                ListRow("${m.nom} : ${if (vu) "affiché" else "masqué"}", secondary = m.detail) { io.lucarne.tv.data.Menu.cacher(ctx, m, vu) } }
 
             }
             if (cat == 2) {
@@ -300,13 +328,16 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Fiches des films et séries (TMDB)", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { ListRow("Clé TMDB : ${if (tmdbCustom) "personnelle" else if (io.lucarne.tv.BuildConfig.TMDB_API_KEY.isNotBlank()) "intégrée à l'appli" else "absente"}",
                 secondary = "Logos, images de fond, distribution, tendances. Facultatif : saisir une autre clé, la tester") { tmdbKey = true } }
+            item { var ouvert by remember { mutableStateOf(false) }; val suivi = remember { (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.trakt }; var relie by remember { mutableStateOf(suivi?.trakt?.relie == true) }
+                if (ouvert && suivi != null) TraktDialog(suivi) { ouvert = false; relie = suivi.trakt.relie }
+                ListRow("Suivi Trakt : ${if (relie) "relié" else "non relié"}", secondary = "Facultatif : note ce que tu as vu, et reprend ce que tu as vu dans d'autres applis") { ouvert = true } }
             item { Spacer(Modifier.height(14.dp)); SetTitle("Sous-titres", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { ListRow("Clé OpenSubtitles : ${if (subsSet) "enregistrée" else "absente"}", secondary = "Pour chercher des sous-titres français pendant un film ou un épisode") { subsKey = true } }
             }
             if (cat == 5) {
-            item { Spacer(Modifier.height(14.dp)); SetTitle("Avec ton iPhone", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
-            item { ListRow(if (phoneState.paired.isEmpty()) "Relier un iPhone" else "Relier un autre iPhone", modifier = Modifier.focusRequester(firstReqs[5]),
-                secondary = "Reprises, favoris et épisodes vus deviennent les mêmes, tout seuls, sur le même Wi-Fi. Jamais le compte.") { pairing = true } }
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Avec ton téléphone", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            item { ListRow(if (phoneState.paired.isEmpty()) "Relier un téléphone" else "Relier un autre téléphone", modifier = Modifier.focusRequester(firstReqs[5]),
+                secondary = "Reprises, favoris et épisodes vus partagés sur le même Wi-Fi, et le téléphone sert de télécommande. Jamais le compte.") { pairing = true } }
             items(phoneState.paired, key = { "tel:" + it.id }) { p ->
                 ListRow(p.name, secondary = (if (p.lastSync > 0) "Dernier échange : ${dateFr(p.lastSync / 1000)} à ${hhmm(p.lastSync / 1000)}" else "Pas encore d'échange") + "  ·  OK : ne plus le relier") { phone.forget(p.id) }
             }

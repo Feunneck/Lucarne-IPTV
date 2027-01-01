@@ -185,7 +185,8 @@ fun SideIcon(icon: EntryIcon) {
 @Composable
 fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, String) -> Unit, onPlayTimeshift: (Int, Long, Int) -> Unit) {
     // -1 tant que la vue retenue n'est pas lue : rien n'est dessiné (avant, « À la une » s'ouvrait un instant, aperçu vidéo compris)
-    val view by repo.prefs.liveViewNow.collectAsState()
+    val masques by io.lucarne.tv.data.Menu.caches.collectAsState(); val guide = io.lucarne.tv.data.Menu.GUIDE !in masques
+    val vueGardee by repo.prefs.liveViewNow.collectAsState(); val view = if (vueGardee == 2 && !guide) 0 else vueGardee
     val favs by repo.prefs.favLive.collectAsState(initial = emptySet())
     val previewOn by repo.prefs.preview.collectAsState(initial = !repo.prefs.lightDevice)
     var picking by remember { mutableStateOf<Pair<LiveGroup, String>?>(null) }
@@ -232,7 +233,7 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
     }
     var grab by remember { mutableStateOf(false) }
     val setView: (Int) -> Unit = { v -> grab = true; scope.launch { repo.prefs.setLiveView(v) } }
-    val toggleView = { setView((view + 1) % 3) }
+    val toggleView = { setView((view + 1) % if (guide) 3 else 2) }
     fun channelMenu(g: LiveGroup, ch: LiveChannel, cat: String, inCat: List<LiveChannel>, back: FocusRequester) { scope.launch {
         val fav = g.variants.any { it.id in favs }
         // vue Liste (style streaming) : plus de bandeau en haut, « Me prévenir » et le changement de vue passent ici
@@ -247,14 +248,14 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
             else MenuAction("Ajouter aux favoris", "Elle apparaîtra dans la rangée Favoris et sur l'accueil") { scope.launch { repo.prefs.toggleFavLive(ch.id) } },
             *favMoves(catalog, favs, g).map { (label, by) -> MenuAction(label) { scope.launch { repo.prefs.moveFavLive(g.variants.map { it.id }.toSet(), by, catalog.favLive(favs).map { x -> x.variants.map { it.id }.toSet() }) } } }.toTypedArray(),
             if (view == 1) MenuAction("Vue « À la une »", "La chaîne en grand, puis les rangées") { setView(0) } else null,
-            if (view == 1) MenuAction("Vue « Guide »", "La grille des programmes · touche Menu ≡") { setView(2) } else null,
+            if (view == 1 && guide) MenuAction("Vue « Guide »", "La grille des programmes · touche Menu ≡") { setView(2) } else null,
         ), back = back))
     } }
     fun more(g: LiveGroup, back: FocusRequester) {
         menu(MenuSpec(g.title, null, listOfNotNull(
             if (g.hasArchive) MenuAction("↺  Replays", "Les émissions passées de cette chaîne") { replays(g, back) } else null,
             MenuAction("☰  Vue liste", "Catégories à gauche, chaînes en lignes · touche Menu ≡") { setView(1) },
-            MenuAction("Vue guide", "La grille des programmes, la chaîne en aperçu") { setView(2) },
+            if (guide) MenuAction("Vue guide", "La grille des programmes, la chaîne en aperçu") { setView(2) } else null,
         ), back = back))
     }
 
@@ -269,7 +270,7 @@ fun LiveScreen(repo: Repository, catalog: Repository.Catalog, onPlay: (Int, Stri
         if (view < 0) Unit
         else if (view == 2) GuideScreen(repo, catalog, onPlay, onPlayTimeshift, inLive = true, onView = setView, grab = grab)
         else if (view == 0) io.lucarne.tv.v2.DirectAffiche(repo, catalog, favs, onPlay = { g -> play(g, CAT_ALL) },
-            onMenu = { g, back -> channelMenu(g, g.variants.firstOrNull { it.id in favs } ?: g.primary, CAT_ALL, g.variants, back) }, onGuide = { setView(2) }, forceFocus = grab)
+            onMenu = { g, back -> channelMenu(g, g.variants.firstOrNull { it.id in favs } ?: g.primary, CAT_ALL, g.variants, back) }, onGuide = if (guide) ({ setView(2) }) else null, forceFocus = grab)
         else LiveList(repo, catalog, favs, onFocusGroup = { focusedGroup = it }, onPlay = { g, cat, inCat -> play(g, cat, inCat) },
             onMenu = { g, ch, cat, inCat, back -> channelMenu(g, ch, cat, inCat, back) }, onView = setView, grab = grab)
     }
@@ -498,7 +499,7 @@ private fun LiveList(repo: Repository, catalog: Repository.Catalog, favs: Set<In
                 }
                 Spacer(Modifier.width(16.dp))
                 // changement de vue (aussi touche Menu ≡) : seul bouton de l'écran, discret
-                KeyCap({ onView(2) }, Modifier.height(34.dp).width(120.dp), radius = 17.dp, scale = 1f) {
+                if (io.lucarne.tv.data.Menu.GUIDE !in io.lucarne.tv.data.Menu.caches.collectAsState().value) KeyCap({ onView(2) }, Modifier.height(34.dp).width(120.dp), radius = 17.dp, scale = 1f) {
                     Text("Guide", fontSize = LucarneType.Label, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
                 Spacer(Modifier.width(10.dp))

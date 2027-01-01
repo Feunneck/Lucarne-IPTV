@@ -102,11 +102,11 @@ object Tele {
     /** Du plus sûr au plus simple. L'adresse du fournisseur n'est jamais donnée à la télé : tout passe par le téléphone. */
     private fun plan(m: MediaTele, c: XtreamClient?, r: Repository, app: Context): List<Envoi> {
         m.enregistrement?.let { id -> return listOf(Envoi(Mode.BANDE, "", (app as io.lucarne.tv.LucarneApp).recordings.file(id))) }
-        val cat = r.catalog; val local = m.cle?.let { Telechargements.de(app)?.local(it, r.prefs.marqueNow.value.orEmpty()) }; val l = ArrayList<Envoi>()
+        val cat = r.catalog; val local = m.cle?.let { Telechargements.de(app)?.local(it, r.prefs.compteNow.value.orEmpty()) }; val l = ArrayList<Envoi>()
         if (local != null) { if (local.extension.equals("mkv", true)) { l += Envoi(Mode.MORCEAUX, "", local); l += Envoi(Mode.FICHIER, "", local) } else l += if (local.extension.equals("ts", true)) Envoi(Mode.BANDE, "", local) else Envoi(Mode.FICHIER, "", local) }
         if (c == null) return l
         when (val t = m.cible) {
-            is PlayerTarget.Live -> { l += Envoi(Mode.LISTE, c.liveUrl(m.source)); l += Envoi(Mode.AU_VOL, c.liveUrlTs(m.source)) }
+            is PlayerTarget.Live -> if (c.parListe && c.tamponnable(m.source)) { l += Envoi(Mode.AU_VOL, c.liveUrlTs(m.source)); l += Envoi(Mode.LISTE, c.liveUrl(m.source)) } else { l += Envoi(Mode.LISTE, c.liveUrl(m.source)); l += Envoi(Mode.AU_VOL, c.liveUrlTs(m.source)) }
             is PlayerTarget.Timeshift -> c.timeshiftCandidates(listOf(t.channelId), t.startSec, t.durationMin + 30).let { x -> l += Envoi(Mode.AU_VOL, x[1]); l += Envoi(Mode.AU_VOL, x[2]); l += Envoi(Mode.LISTE, x[0]) }
             else -> {
                 val (ext, u) = if (t is PlayerTarget.Vod) (cat?.vodById?.get(m.source)?.ext ?: "mp4").let { it to c.vodUrl(m.source, it) } else (m.episode?.ext ?: "mp4").let { it to c.seriesUrl(m.source, it) }

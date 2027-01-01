@@ -90,7 +90,7 @@ fun FicheFilm(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions
     var info by remember(id) { mutableStateOf<VodInfo?>(null) }; var t by remember(id) { mutableStateOf<Tmdb.Info?>(null) }; var saga by remember(id) { mutableStateOf<Rail?>(null) }
     val favs by repo.prefs.favVod.collectAsState(emptySet()); val cont by repo.prefs.continueWatching.collectAsState(emptyList()); val langue by repo.prefs.audioLang.collectAsState("fr")
     val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current; val ctx = androidx.compose.ui.platform.LocalContext.current
-    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.marqueNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
+    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.compteNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
     var garde by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(g.key) { garde = runCatching { repo.prefs.quality("vod", g.key) }.getOrNull() }
     val options = remember(g) { vodOptions(catalog, g.variants) }
@@ -116,6 +116,7 @@ fun FicheFilm(repo: Repository, catalog: Repository.Catalog, id: Int, a: Actions
                     if (reprise != null) Bouton("Depuis le début", Modifier.weight(1f)) { val v = reprise.key.substringAfter(":").toInt(); scope.launch { repo.prefs.removeContinue(reprise.key); a.lireFilm(v) } }
                     (info?.trailer ?: g.trailer)?.let { b -> if (reprise == null) Bouton("Bande-annonce", Modifier.weight(1f)) { Trailer.open(ctx, b) } }
                 }
+                BoutonManette(repo, "vod/${choisi.id}", Modifier.widthIn(max = 480.dp).fillMaxWidth())
             }
         }
         item { Resume(t?.overview ?: info?.plot) }
@@ -136,7 +137,7 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
     var saison by rememberSaveable(vid) { mutableIntStateOf(-1) }; var stills by remember { mutableStateOf<Map<Int, Tmdb.Episode>>(emptyMap()) }
     val favs by repo.prefs.favSeries.collectAsState(emptySet()); val cont by repo.prefs.continueWatching.collectAsState(emptyList()); val vus by repo.prefs.watched.collectAsState(emptySet())
     val scope = rememberCoroutineScope(); val feuille = LocalFeuille.current; val ctx = androidx.compose.ui.platform.LocalContext.current
-    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.marqueNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
+    val dl = remember { if (io.lucarne.tv.ui.UiMode.preview) null else Telechargements.de(ctx) }; val file by (dl?.liste ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<Telecharge>()) }).collectAsState(); val compte = repo.prefs.compteNow.collectAsState().value.orEmpty(); val droit = demandeNotifications()
     val tid = g.variants.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0; val options = remember(g) { seriesOptions(catalog, g.variants) }
     LaunchedEffect(id) { if (g.variants.size > 1 && id == g.primary.id) repo.prefs.quality("series", g.key)?.let { q -> options.firstOrNull { it.named(q) }?.let { vid = it.id } }; if (tid > 0) t = runCatching { repo.tmdb?.details("tv", tid) }.getOrNull() }
     LoadEffect(vid) { info = runCatching { repo.seriesInfo(vid) }.getOrNull(); rate = info == null }
@@ -159,6 +160,7 @@ fun FicheSerie(repo: Repository, catalog: Repository.Catalog, id: Int, a: Action
                 Bouton(suite?.second ?: if (rate) "Réessayer" else "Chargement…", Modifier.widthIn(max = 480.dp).fillMaxWidth(), true, if (rate) null else Signe.LECTURE, suite != null || rate) { if (suite != null) a.lireEpisode(vid, suite.first.id) else scope.launch { info = runCatching { repo.seriesInfo(vid) }.getOrNull(); rate = info == null } }
                 suite?.third?.let { Barre(it, Modifier.fillMaxWidth()) }
                 Bouton("Ma liste", Modifier.widthIn(max = 480.dp).fillMaxWidth(), icone = if (dedans.isEmpty()) Signe.PLUS else Signe.COCHE) { scope.launch { if (dedans.isEmpty()) repo.prefs.toggleFavSeries(g.primary.id) else dedans.forEach { repo.prefs.toggleFavSeries(it.id) } } }
+                BoutonManette(repo, "series/${g.primary.id}", Modifier.widthIn(max = 480.dp).fillMaxWidth())
             }
         }
         large("resume") { Resume(t?.overview ?: info?.plot ?: g.primary.plot) }

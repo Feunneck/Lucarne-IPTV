@@ -59,6 +59,7 @@ struct FicheView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > (large ? 460 : 330) } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
         .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.titre(18)).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
+        .modifier(OuvrirSurTele(oeuvre: oeuvre))
         .task { await charger() }
         .task(id: Reseau.partage.enLigne) { await enrichir() }
         .accessibilityIdentifier("fiche")
@@ -166,7 +167,7 @@ struct FicheView: View {
     private func prochain(_ s: Serie) -> (Episode, String)? {
         let l = d.episodes
         guard let premier = l.first(where: { $0.saison > 0 }) ?? l.first else { return nil }
-        guard let r = magasin.derniere(serie: s), let vu = r.episode, let i = l.firstIndex(where: { $0.id == vu.id }) else { return (premier, "Lecture \(premier.code)") }
+        guard let r = magasin.derniere(serie: s), let vu = r.episode, let i = l.firstIndex(where: { $0.id == vu.id || vu.id == 0 && $0.saison == vu.saison && $0.numero == vu.numero }) else { return (premier, "Lecture \(premier.code)") }
         if !r.terminee { return (l[i], "Reprendre \(l[i].code)") }
         return i + 1 < l.count ? (l[i + 1], "Lecture \(l[i + 1].code)") : (premier, "Revoir \(premier.code)")
     }

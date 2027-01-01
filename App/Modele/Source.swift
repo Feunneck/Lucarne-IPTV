@@ -11,7 +11,7 @@ enum ErreurLucarne: LocalizedError, Equatable {
         case .identifiants: "Le serveur refuse ces identifiants. Vérifie le nom d'utilisateur et le mot de passe."
         case .compteInactif(let etat): etat.lowercased() == "expired" ? "Ton abonnement est arrivé à son terme." : "Ton fournisseur a désactivé ce compte (état : \(etat))."
         case .serveur(let code): "Le serveur répond avec l'erreur \(code)."
-        case .reponse: "Ce serveur ne répond pas comme un serveur Xtream. Vérifie l'adresse et le port."
+        case .reponse: "Cette adresse ne répond ni comme un serveur Xtream, ni comme une liste M3U. Vérifie-la."
         case .reseau(let detail): "Serveur injoignable. \(detail)"
         }
     }
@@ -19,6 +19,8 @@ enum ErreurLucarne: LocalizedError, Equatable {
 
 /// D'où viennent les contenus : un vrai compte Xtream ou la démonstration.
 protocol Source: Sendable {
+    /// Le compte derrière cette source ; nil pour la démonstration.
+    var abonne: Compte? { get }
     func infos() async throws -> InfosCompte
     func categories(_ type: TypeContenu) async throws -> [Categorie]
     func chaines() async throws -> [Chaine]
@@ -56,6 +58,7 @@ struct Flux: Hashable, Sendable {
 
 struct SourceXtream: Source {
     let compte: Compte
+    var abonne: Compte? { compte }
     private static let session: URLSession = {
         // Session éphémère : les identifiants, présents dans les adresses, ne sont pas écrits dans un cache.
         let c = URLSessionConfiguration.ephemeral

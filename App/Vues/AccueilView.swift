@@ -49,7 +49,8 @@ struct AccueilView: View {
         switch g {
         case .reprendre: reprendre
         case .chaines: chaines
-        case .sport: RangeeSport { onglet = 1 }
+        case .sport: if !magasin.menusMasques.contains(.sport) { RangeeSport { onglet = 1 } }
+        case .decouvrir: RangeesDecouvrir()
         case .episodes: RangeeOeuvres(titre: "Nouveaux épisodes", oeuvres: magasin.nouveauxEpisodes.map(Oeuvre.serie))
         case .avenir: RangeeAVenir(annonces: magasin.aVenir)
         case .liste: RangeeOeuvres(titre: "Ma liste", oeuvres: Array(magasin.oeuvresListe.prefix(20)), tout: magasin.oeuvresListe.count > 20 ? .liste : nil)
@@ -65,9 +66,10 @@ struct AccueilView: View {
     private var entete: some View {
         HStack(spacing: 10) {
             SigleVivant()
-            Text("Lucarne").font(.titre(29)).foregroundStyle(.craie).padding(.bottom, 3)
-            Spacer()
+            Text("Lucarne").font(.titre(29)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.craie).padding(.bottom, 3)
+            Spacer(minLength: 0)
             if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
+            if magasin.personnes.count > 1 { Button { magasin.demanderQui = true } label: { PastillePersonne(personne: magasin.personne, taille: 38).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Profil \(magasin.personne.nom)").accessibilityIdentifier("profil") }
             BoutonDiffusion().frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44)
             NavigationLink(value: Etape.reglages) { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(.craie).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Réglages")
         }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, -14)
@@ -114,7 +116,7 @@ struct AccueilView: View {
 private struct SigleVivant: View {
     @Environment(SportMagasin.self) private var sport
     @Environment(Magasin.self) private var magasin
-    private var suivi: Bool { magasin.rangees.contains { $0.genre == .sport && $0.visible } }
+    private var suivi: Bool { magasin.rangees.contains { $0.genre == .sport && $0.visible } && !magasin.menusMasques.contains(.sport) }
     var body: some View {
         Sigle(taille: 42, humeur: humeur)
             // Le calendrier s'ouvre ici : la rangée du sport n'existe pas encore tant qu'aucun match n'est connu.

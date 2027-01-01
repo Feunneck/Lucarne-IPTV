@@ -43,6 +43,7 @@ fun AccueilV2Screen(
     onOpenPlatform: (String) -> Unit = {},
     onPlayRec: (String) -> Unit = {},
     onSport: () -> Unit = {},
+    sportVoulu: Boolean = true,
 ) {
     val recordings = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings
     val recs by (recordings?.list ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
@@ -110,7 +111,7 @@ fun AccueilV2Screen(
 
     // Sport du jour : les matchs en cours et des 24 prochaines heures, relus chaque minute depuis le calendrier enregistré
     var sport by remember { mutableStateOf<List<Item>>(emptyList()) }
-    val wantSport = remember(rowsOrder) { io.lucarne.tv.data.HomeRows.parse(rowsOrder).any { it.shown && it.row == io.lucarne.tv.data.HomeRows.Row.SPORT } }
+    val wantSport = remember(rowsOrder, sportVoulu) { sportVoulu && io.lucarne.tv.data.HomeRows.parse(rowsOrder).any { it.shown && it.row == io.lucarne.tv.data.HomeRows.Row.SPORT } }
     LaunchedEffect(repo.sportHub, wantSport, catalog) {
         val hub = repo.sportHub
         if (hub == null || !wantSport) { sport = emptyList(); return@LaunchedEffect }

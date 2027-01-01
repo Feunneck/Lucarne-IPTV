@@ -89,7 +89,7 @@ fun BreathingMark(size: Dp) {
 enum class EntryIcon(val res: Int) {
     Live(R.drawable.ic_rail_live), Film(R.drawable.ic_rail_film), Series(R.drawable.ic_rail_series), Search(R.drawable.ic_rail_search),
     Home(R.drawable.ic_rail_home), Guide(R.drawable.ic_rail_guide), Heart(R.drawable.ic_rail_heart), Gear(R.drawable.ic_rail_gear),
-    Sport(R.drawable.ic_rail_sport), Discover(R.drawable.ic_rail_discover), Folder(R.drawable.ic_folder), History(R.drawable.ic_history), Added(R.drawable.ic_added),
+    Sport(R.drawable.ic_rail_sport), Twitch(R.drawable.ic_rail_twitch), Discover(R.drawable.ic_rail_discover), Folder(R.drawable.ic_folder), History(R.drawable.ic_history), Added(R.drawable.ic_added),
 }
 
 @Composable

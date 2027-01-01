@@ -37,19 +37,23 @@ class Fond : Service() {
         when (i?.action) {
             "pause" -> Tele.pauseOuLecture(); "arreter" -> Tele.arreter(); "moins" -> Tele.sauter(-10_000); "plus" -> Tele.sauter(10_000)
             "suspendre" -> d?.toutArreter()
+            "preparer" -> preparation = android.os.SystemClock.elapsedRealtime() + 15_000
+            "son-pause", "son-avant", "son-apres", "son-stop" -> Controle.geste(i.action!!)
             "finenr" -> (application as? io.lucarne.tv.LucarneApp)?.recordings?.finish()
         }
         val n = notification(this)
         // Android exige une notification dans les secondes qui suivent, même pour repartir aussitôt
-        val admis = runCatching { ServiceCompat.startForeground(this, 41, n ?: vide(this), if (Build.VERSION.SDK_INT >= 29) (if (Tele.enCours) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else 0) }.isSuccess
+        val admis = runCatching { ServiceCompat.startForeground(this, 41, n ?: vide(this), if (Build.VERSION.SDK_INT >= 29) (if (Tele.enCours || Controle.enFond) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else 0) }.isSuccess
         if (!admis) { stopSelf(); return START_NOT_STICKY }   // refusé (quota de la journée) : la file reste en place et repart avec l'appli
         if (n == null) { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() }
         return START_NOT_STICKY
     }
     /** Android 15 limite les téléchargements de fond à six heures par jour : la suite attend que l'appli soit ouverte. */
-    override fun onTimeout(startId: Int, fgsType: Int) { if (Tele.enCours) runCatching { ServiceCompat.startForeground(this, 41, notification(this) ?: vide(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }.onFailure { stopSelf() } else { (application as? io.lucarne.tv.LucarneApp)?.recordings?.let { if (it.finish()) it.note = "Enregistrement arrêté : Android limite le travail en fond à six heures par jour." }; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
+    override fun onTimeout(startId: Int, fgsType: Int) { if (Tele.enCours || Controle.enFond) runCatching { ServiceCompat.startForeground(this, 41, notification(this) ?: vide(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }.onFailure { stopSelf() } else { (application as? io.lucarne.tv.LucarneApp)?.recordings?.let { if (it.finish()) it.note = "Enregistrement arrêté : Android limite le travail en fond à six heures par jour." }; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
 
     companion object {
+        /** Un enregistrement programmé ouvre la chaîne : le service l'attend. */
+        @Volatile private var preparation = 0L
         @Volatile private var vivant = false; private var dernier = 0L
         /** Démarre, met à jour ou arrête selon ce qui tourne. */
         fun ajuster(ctx: Context) {
@@ -82,8 +86,10 @@ class Fond : Service() {
                 if (!m.direct && e.duree > 0) b.setProgress(1000, (e.position * 1000 / e.duree).toInt().coerceIn(0, 1000), false)
                 return b.build()
             }
+            if (Controle.enFond) { canal(ctx); return Controle.habiller(ctx, "fond", { geste(ctx, it) }, PendingIntent.getActivity(ctx, 41, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)) }
             (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings?.live?.value?.let { r -> canal(ctx)
                 return base(ctx).setContentTitle(r.title).setContentText("Enregistrement en cours" + if (r.until > 0) ", jusqu'à ${io.lucarne.tv.ui.hhmm(r.until / 1000)}" else "").setShowWhen(true).setWhen(r.start).setUsesChronometer(true).addAction(0, "Arrêter et garder", geste(ctx, "finenr")).build() }
+            if (android.os.SystemClock.elapsedRealtime() < preparation) { canal(ctx); return base(ctx).setContentTitle("Enregistrement programmé").setContentText("Ouverture de la chaîne…").build() }
             val d = Telechargements.de(ctx) ?: return null; val t = d.liste.value.firstOrNull { it.etat == EtatTelechargement.ENCOURS && !it.auto } ?: return null
             canal(ctx); val reste = d.liste.value.count { it.etat == EtatTelechargement.ATTENTE && !it.auto }
             return base(ctx).setContentTitle(t.titre).setContentText(listOf(t.sous, if (t.total > 0) "${fmtSize(t.octets)} sur ${fmtSize(t.total)}" else fmtSize(t.octets), if (reste > 0) "$reste en attente" else "").filter { it.isNotBlank() }.joinToString(" · "))

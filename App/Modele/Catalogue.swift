@@ -43,9 +43,9 @@ struct Vitrine: Sendable {
 
     static func cle(_ type: String, _ id: String) -> String { type + ":" + id }
 
-    static func preparer(_ c: Catalogue, masquees: Set<String>, adulte: Bool) -> Vitrine {
+    static func preparer(_ c: Catalogue, masquees: Set<String>, adulte: Bool, enfant: Bool = false) -> Vitrine {
         var v = Vitrine()
-        func garder(_ l: [Categorie], _ type: String) -> [Categorie] { l.filter { !masquees.contains(cle(type, $0.id)) && (adulte || !$0.estAdulte) } }
+        func garder(_ l: [Categorie], _ type: String) -> [Categorie] { l.filter { !masquees.contains(cle(type, $0.id)) && ((adulte && !enfant) || !$0.estAdulte) && (!enfant || $0.estJeunesse) } }
         func ranger<T, L: Sequence<String>>(_ elements: [T], _ categories: [Categorie], _ cats: (T) -> L) -> [Rayon<T>] {
             var paquets: [String: [T]] = [:]
             for e in elements { for k in cats(e) { paquets[k, default: []].append(e) } }
@@ -69,10 +69,13 @@ struct Vitrine: Sendable {
             if i < f.count { v.une.append(.film(f[f.startIndex + i])) }
             if i < s.count { v.une.append(.serie(s[s.startIndex + i])) }
         }
-        for p in c.postes { for x in p.variantes { v.posteParChaine[x.id] = p } }
+        // Profil enfant : un numéro (lien, widget, favori, reprise) ne mène à rien d'autre non plus.
+        func permis(_ l: [Categorie], _ siennes: some Sequence<String>) -> Bool { !enfant || siennes.contains { k in l.contains { $0.id == k } } }
+        let jd = c.categoriesDirect.filter(\.estJeunesse), jf = c.categoriesFilms.filter(\.estJeunesse), js = c.categoriesSeries.filter(\.estJeunesse)
+        for p in c.postes where permis(jd, p.categories) { for x in p.variantes { v.posteParChaine[x.id] = p } }
         for p in v.tousPostes { for x in p.variantes { if let e = x.epg, v.posteParEpg[e].map({ !$0.francais && p.francais }) ?? true { v.posteParEpg[e] = p } } }
-        v.filmParId = Dictionary(c.films.flatMap { f in f.versions.map { ($0.id, f) } }, uniquingKeysWith: { a, _ in a })
-        v.serieParId = Dictionary(c.series.flatMap { f in f.versions.map { ($0.id, f) } }, uniquingKeysWith: { a, _ in a })
+        v.filmParId = Dictionary(c.films.filter { permis(jf, $0.categories) }.flatMap { f in f.versions.map { ($0.id, f) } }, uniquingKeysWith: { a, _ in a })
+        v.serieParId = Dictionary(c.series.filter { permis(js, $0.categories) }.flatMap { f in f.versions.map { ($0.id, f) } }, uniquingKeysWith: { a, _ in a })
         v.filmParTmdb = Dictionary(v.tousFilms.filter { $0.tmdb > 0 }.map { ($0.tmdb, $0) }, uniquingKeysWith: { a, _ in a })
         v.serieParTmdb = Dictionary(v.toutesSeries.filter { $0.tmdb > 0 }.map { ($0.tmdb, $0) }, uniquingKeysWith: { a, _ in a })
         return v

@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Liens lucarne:// reçus de l'extérieur (launcher), consommés une fois le catalogue chargé. */
 object DeepLink {
+    /** Texte à chercher, envoyé par le téléphone relié. */
+    val recherche = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val pending = MutableStateFlow<String?>(null)
 
     /** Vrai tant qu'on est dans un écran ouvert depuis le launcher : revenir à l'accueil de Lucarne ferme l'appli. */

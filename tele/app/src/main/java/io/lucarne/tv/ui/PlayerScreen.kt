@@ -284,7 +284,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
         error = null; buffering = true; lastUrl = url
         val sub = subFile?.takeIf { it.first == resumeKey() }?.second?.let { f ->
             if (subShift == 0) f else runCatching { java.io.File(ctx.cacheDir, "decale-$subShift.srt").apply { writeText(io.lucarne.tv.data.SrtShift.shift(f.readText(), subShift * 500L)) } }.getOrDefault(f) }
-        val item = if (sub == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(sub))
+        val item = if (sub == null) client.media(url).build() else client.media(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(sub))
             .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("OpenSubtitles").setId(SUB_ID).build())).build()
         player.setMediaItem(item, if (startMs > 0) startMs else C.TIME_UNSET)
         player.prepare(); player.play()
@@ -414,7 +414,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                 val sess = session
                 // autre chaîne : ce qui était enregistré est gardé, rien de la nouvelle ne s'y ajoute (une autre qualité de la même chaîne, si)
                 recordings?.live?.value?.let { if (it.key != (catalog.liveGroupById[liveId]?.key ?: "#$liveId")) recordings.finish() }
-                if (livePause && sess != null) {
+                if (livePause && sess != null && client.tamponnable(liveId)) {
                     // une seule connexion : la chaîne s'écrit sur l'appareil, le lecteur la lit de là
                     buffering = true
                     zapT0 = System.currentTimeMillis()
@@ -686,7 +686,7 @@ fun PlayerScreen(repo: Repository, target: PlayerTarget, onSwitch: (String) -> U
                     val (id, form) = replayQueue.removeAt(0); tsId = id; tsForm = form
                     startReplayList((tsPending.takeIf { it > 0 } ?: lastGoodAbs.takeIf { it > 0 } ?: (target.startSec * 1000L))); return
                 }
-                if (isLive && !triedTsFallback) { triedTsFallback = true; play(client.liveUrlTs(liveId)) }
+                if (isLive && !triedTsFallback) { triedTsFallback = true; client.autreLecture(lastUrl); play(client.liveUrlTs(liveId)) }
                 else fail(e.errorCodeName)
             }
         }

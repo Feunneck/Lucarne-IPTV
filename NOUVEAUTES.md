@@ -1,8 +1,38 @@
 # Nouveautés
 
+## 3.0, tous les appareils (1er janvier 2027)
+
+[iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa) · [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk)
+
+**Partout**
+
+* Connexion au choix : un compte Xtream, ou un simple lien M3U avec son guide XMLTV
+* Profils : chacun ses favoris, ses reprises, sa liste et ses menus. Un profil enfant ne montre que les catégories jeunesse, et un code en garde la sortie
+* Menus affichés : Direct, Guide, Films, Séries, Sport, Twitch, Recherche… tu masques ce qui ne te sert pas
+* Twitch : tes chaînes suivies en direct, les plus regardés, les jeux, la recherche et le tchat. L'appli guide la connexion la première fois
+* Code parental pour les catégories adultes, les comptes et les profils
+* Suivi Trakt, facultatif : ce que tu regardes est noté, et ce que tu as vu ailleurs se coche
+
+**Télé**
+
+* Recherche à la voix
+* Scanne un code avec ton téléphone pour taper un lien ou une clé au clavier
+
+**iPhone, iPad et Galaxy Fold**
+
+* Télécommande de Lucarne sur la télé, et « Ouvrir sur la télé » depuis une fiche
+* Découvrir : plateformes et genres de ton catalogue sur l'accueil (avec une clé TMDB gratuite)
+
+**Galaxy Fold**
+
+* Enregistrement programmé depuis le guide, même si l'appli est fermée
+* Le son continue en fond, avec les commandes dans les notifications et sur l'écran verrouillé
+* Changer de chaîne en glissant, luminosité et volume au doigt
+* Lecteur plus fluide, réglages rangés par pages, recherche à la voix
+
 ## Galaxy Fold 2.10 et iPhone, iPad 2.5 (1er janvier 2027)
 
-[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk), [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa)
+[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk), [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/5ad28b6987240f039ca99fc8788b825011d8f7ab/Lucarne.ipa)
 
 Galaxy Fold
 

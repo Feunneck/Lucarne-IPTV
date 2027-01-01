@@ -24,6 +24,8 @@ object Routes {
     const val PLAYER_EP = "play/ep/{seriesId}/{epId}"
     const val PLAYER_TS = "play/ts/{id}/{start}/{duration}"
     const val PLAYER_REC = "play/rec/{id}"
+    const val QUI = "qui"
+    const val TWITCH = "twitch/{login}"
     const val PERSON = "person/{id}"
     const val SEE_ALL = "all/{code}"
     const val PLATFORM = "plat/{id}"
@@ -36,6 +38,7 @@ object Routes {
     fun playEp(seriesId: Int, epId: Int) = "play/ep/$seriesId/$epId"
     fun playTs(id: Int, startSec: Long, durationMin: Int) = "play/ts/$id/$startSec/$durationMin"
     fun playRec(id: String) = "play/rec/$id"
+    fun twitch(login: String) = "twitch/$login"
     fun person(id: Int) = "person/$id"
     fun seeAll(code: String) = "all/$code"
     fun platform(id: String) = "plat/$id"
@@ -51,7 +54,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
     LaunchedEffect(pending, repoState) {
         val route = pending ?: return@LaunchedEffect
         if (repoState !is Repository.State.Ready) return@LaunchedEffect
-        if (nav.currentDestination?.route == "boot" || nav.currentDestination?.route?.startsWith("login") == true) return@LaunchedEffect
+        if (nav.currentDestination?.route.let { it == "boot" || it == Routes.QUI } || nav.currentDestination?.route?.startsWith("login") == true) return@LaunchedEffect
         DeepLink.pending.value = null
         DeepLink.openedExternally = true
         // Retour cohérent : on repart de l'accueil. Sinon la page en cours (fiche d'une série, lecteur…) reste sous le direct et Retour y ramène
@@ -61,7 +64,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
     }
 
     // Loupe du menu : on remonte à l'accueil, qui ouvre la recherche
-    LaunchedEffect(nav) { DeepLink.homeTab.collect { if (it != null && nav.currentDestination?.route.let { r -> r != null && r != Routes.HOME && r != "boot" && !r.startsWith("login") }) { DeepLink.openedExternally = false; nav.popBackStack(Routes.HOME, inclusive = false) } } }
+    LaunchedEffect(nav) { DeepLink.homeTab.collect { if (it != null && nav.currentDestination?.route.let { r -> r != null && r != Routes.HOME && r != "boot" && r != Routes.QUI && !r.startsWith("login") }) { DeepLink.openedExternally = false; nav.popBackStack(Routes.HOME, inclusive = false) } } }
 
     // Ouvert depuis le launcher : quand on revient sur l'accueil de Lucarne, on rend la main au launcher (un seul Retour)
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -91,7 +94,7 @@ fun AppNav(prefs: Prefs, repo: Repository) {
     ) {
         composable("boot") {
             LaunchedEffect(Unit) {
-                val target = if (prefs.account.first() == null) Routes.login() else Routes.HOME
+                val target = if (prefs.account.first() == null) Routes.login() else if (prefs.personnes.first().size > 1) Routes.QUI else Routes.HOME
                 nav.navigate(target) { popUpTo("boot") { inclusive = true } }
             }
             CenterMessage("Lucarne", LucarneColors.Accent)
@@ -103,6 +106,8 @@ fun AppNav(prefs: Prefs, repo: Repository) {
                 nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
             }
         }
+        composable(Routes.QUI) { QuiRegarde(prefs) { repo.reset(); nav.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } } } }
+        composable(Routes.TWITCH, arguments = listOf(navArgument("login") { type = NavType.StringType })) { TwitchPlayer(it.arguments?.getString("login").orEmpty()) { nav.popBackStack() } }
         composable(Routes.HOME) {
             HomeScreen(
                 repo = repo,
@@ -117,6 +122,8 @@ fun AppNav(prefs: Prefs, repo: Repository) {
                 onLogout = { repo.reset(); nav.navigate(Routes.login()) { popUpTo(0) { inclusive = true } } },
                 onSeeAll = { nav.navigate(Routes.seeAll(it)) },
                 onOpenPlatform = { nav.navigate(Routes.platform(it)) },
+                onPlayTwitch = { nav.navigate(Routes.twitch(it)) },
+                onQuiRegarde = { nav.navigate(Routes.QUI) },
                 onPlayRec = { nav.navigate(Routes.playRec(it)) },
             )
         }

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Les petits dessins de l'appli tactile, tracés : nets à toutes les tailles. */
-enum class Signe { LECTURE, PAUSE, PLUS, COCHE, CROIX, RETOUR, POINTS, PLEIN, REDUIRE, FENETRE, AVANT, SUIVANT, PRECEDENT, INFO, EPISODES, CADENAS, CHEVRON, TELE, TELECHARGER }
+enum class Signe { LECTURE, PAUSE, PLUS, COCHE, CROIX, RETOUR, POINTS, PLEIN, REDUIRE, FENETRE, AVANT, SUIVANT, PRECEDENT, INFO, EPISODES, CADENAS, CHEVRON, TELE, TELECHARGER, MICRO }
 
 @Composable
 fun Dessin(s: Signe, couleur: Color, taille: Dp, modifier: Modifier = Modifier) = Canvas(modifier.size(taille)) {
@@ -43,6 +43,7 @@ fun Dessin(s: Signe, couleur: Color, taille: Dp, modifier: Modifier = Modifier) 
         Signe.EPISODES -> { drawRoundRect(couleur, p(0.08f, 0.4f), Size(w * 0.84f, w * 0.52f), CornerRadius(w * 0.1f)); trait(p(0.2f, 0.25f), p(0.8f, 0.25f)); trait(p(0.32f, 0.09f), p(0.68f, 0.09f)) }
         Signe.TELE -> { drawPath(Path().apply { moveTo(w * 0.07f, w * 0.34f); lineTo(w * 0.07f, w * 0.2f); lineTo(w * 0.93f, w * 0.2f); lineTo(w * 0.93f, w * 0.82f); lineTo(w * 0.62f, w * 0.82f) }, couleur, style = Stroke(e, cap = StrokeCap.Round, join = StrokeJoin.Round)); for (k in listOf(0.2f, 0.42f)) drawArc(couleur, -90f, 90f, false, p(0.07f - k, 0.84f - k), Size(w * 2 * k, w * 2 * k), style = Stroke(e * 0.9f, cap = StrokeCap.Round)); drawCircle(couleur, w * 0.06f, p(0.08f, 0.83f)) }
         Signe.TELECHARGER -> { trait(p(0.5f, 0.08f), p(0.5f, 0.66f)); ligne(listOf(p(0.26f, 0.44f), p(0.5f, 0.68f), p(0.74f, 0.44f))); trait(p(0.14f, 0.92f), p(0.86f, 0.92f)) }
+        Signe.MICRO -> { drawRoundRect(couleur, p(0.34f, 0.04f), Size(w * 0.32f, w * 0.56f), CornerRadius(w * 0.16f)); drawArc(couleur, 0f, 180f, false, p(0.18f, 0.2f), Size(w * 0.64f, w * 0.56f), style = Stroke(e * 0.9f, cap = StrokeCap.Round)); trait(p(0.5f, 0.78f), p(0.5f, 0.94f)) }
         Signe.CADENAS -> { drawRoundRect(couleur, p(0.16f, 0.44f), Size(w * 0.68f, w * 0.48f), CornerRadius(w * 0.1f)); drawArc(couleur, 180f, 180f, false, p(0.28f, 0.1f), Size(w * 0.44f, w * 0.6f), style = Stroke(e)) }
     }
 }

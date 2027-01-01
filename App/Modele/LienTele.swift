@@ -63,7 +63,7 @@ final class LienTele {
             etape = .reliee(t.nom)
             await synchroniser()
         case 403: etape = .echec("Ce n'est pas le bon code.")
-        case 409: etape = .echec("Le code n'est plus affiché. Sur la télé, rouvre « Relier un iPhone ».")
+        case 409: etape = .echec("Le code n'est plus affiché. Sur la télé, rouvre « Relier un téléphone ».")
         default: etape = .echec("La télé ne répond pas. Vérifie que Lucarne est ouvert dessus et que l'iPhone est sur le même Wi-Fi.")
         }
     }
@@ -95,7 +95,9 @@ final class LienTele {
             if r.code == 401 { return .inconnue }
             guard r.code == 200, let marque = r.marque, let v = Echange.lire(r.corps) else { return .muette }
             // Même serveur ou même nom : le même abonnement, ou un renouvellement. Sinon les numéros ne désignent plus les mêmes titres.
-            guard let ici = m.marqueCompte(t.cle), let la = r.compte, zip(ici, la).contains(where: ==) else { attente[t.id] = "Cette télé n'utilise pas le même abonnement que l'iPhone : rien n'est échangé."; return .refusee }
+            guard let ici = m.marqueCompte(t.cle), let la = r.compte, zip(ici.prefix(2), la.prefix(2)).contains(where: ==) else { attente[t.id] = "Cette télé n'utilise pas le même abonnement que l'iPhone : rien n'est échangé."; return .refusee }
+            // Deux personnes du même foyer : chacun ses reprises.
+            guard ici.dropFirst(2).first == la.dropFirst(2).first else { attente[t.id] = "La télé est sur le profil d'une autre personne : rien n'est échangé."; return .refusee }
             let session = m.session
             _ = await m.recevoir(v, de: t.id)
             // Le compte a changé pendant la fusion : ce qui suit ne concernerait plus la même personne.
@@ -109,6 +111,19 @@ final class LienTele {
             guard p.code == 412 else { return .muette }
         }
         return .muette
+    }
+
+    // MARK: télécommande
+
+    /// Une touche, une recherche ou une fiche à ouvrir. Rend ce qui ne va pas, ou nil.
+    func commander(_ t: Tele, _ quoi: String, _ valeur: String) async -> String? {
+        var o = [quoi: valeur]; if quoi == "ouvrir" { o["compte"] = magasin?.marqueCompte(t.cle)?.prefix(2).joined(separator: ".") }
+        guard let d = try? JSONSerialization.data(withJSONObject: o) else { return nil }
+        for l in trouvees.sorted(by: { ($0.nom == t.nom ? 0 : 1) < ($1.nom == t.nom ? 0 : 1) }) {
+            let r = await Self.demander(l.endroit, "POST", "/commande", ["X-Cle": t.cle, "Content-Type": "application/json"], d)
+            switch r.code { case 200: return nil; case 401: continue; case 404: return "Mets Lucarne à jour sur la télé."; case 409: return "Ouvre Lucarne sur la télé."; case 412: return "La télé n'a pas le même abonnement."; default: continue }
+        }
+        return "La télé ne répond pas. Lucarne doit y être ouvert, sur le même Wi-Fi."
     }
 
     struct Reponse: Sendable { var code = 0; var marque: String?; var compte: [String]?; var corps = Data() }

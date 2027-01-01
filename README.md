@@ -4,7 +4,7 @@
 
 <h1 align="center">Lucarne-IPTV</h1>
 
-<p align="center">Lecteur IPTV pour iPhone, iPad, Android TV et Galaxy Fold, compatible Xtream Codes.</p>
+<p align="center">Lecteur IPTV pour iPhone, iPad, Android TV et Galaxy Fold, compatible Xtream Codes et M3U.</p>
 
 <p align="center">
   <a href="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml"><img src="https://github.com/Feunneck/Lucarne-IPTV/actions/workflows/compiler.yml/badge.svg" alt="iPhone"></a>
@@ -47,6 +47,14 @@
 
 Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien vers les anciens fichiers.
 
+## Sur tous les appareils
+
+* Connexion avec un compte Xtream ou un lien M3U, et son guide XMLTV
+* Un profil par personne, dont des profils enfant, et un code parental
+* Chaque menu se masque : sport, Twitch, films, guide…
+* Twitch avec ton compte : chaînes suivies, directs, jeux et tchat
+* Suivi Trakt, facultatif
+
 ## Sur l'iPhone et l'iPad
 
 * Une seule entrée par chaîne, même si le fournisseur la propose en SD, HD, FHD et 4K. La qualité se change dans le lecteur.
@@ -59,6 +67,7 @@ Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien ver
 * Calendrier foot, rugby, basket et F1 avec la chaîne de diffusion, et rappels
 * Plusieurs comptes, chacun avec ses favoris et ses reprises
 * Widgets pour l'écran d'accueil et l'écran verrouillé
+* Télécommande de Lucarne sur la télé
 * Sur l'iPad, chaînes, matchs et épisodes en colonnes, fiches avec affiche
 * Siri et Raccourcis : « Mets France 2 sur la télé avec Lucarne »
 * Affiches, notes et tendances via TMDB (clé gratuite à ajouter dans les réglages)
@@ -106,6 +115,8 @@ Un Chromecast 4K prend la version Google TV, une SHIELD Pro la version SHIELD : 
 * Téléchargements pour regarder hors ligne, et prochains épisodes préparés en Wi-Fi
 * Pause et retour en arrière du direct ; l'enregistrement continue écran verrouillé ou dans une autre appli
 * Mini-lecteur : la vidéo continue en bas de l'écran pendant qu'on parcourt l'appli
+* Enregistrement programmé depuis le guide, son en fond, changement de chaîne en glissant
+* Télécommande de Lucarne sur la télé
 * Widgets, raccourcis, sauvegarde et transfert des préférences
 
 L'appli s'installe aussi sur un autre téléphone Android récent (64 bits, Android 8 ou plus).
@@ -220,7 +231,9 @@ Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `foot
 
 Dans le trousseau de l'iPhone, ou chiffrés avec le Keystore d'Android sur la télé. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
 
-Le menu envoie à [Open-Meteo](https://open-meteo.com) la position de ta ville, à une dizaine de kilomètres près. Si tu relies Twitch, il peut seulement lire la liste des chaînes que tu suis.
+Le menu envoie à [Open-Meteo](https://open-meteo.com) la position de ta ville, à une dizaine de kilomètres près.
+
+Twitch et Trakt ne sont contactés que si tu les relies. Tu te connectes sur leur site, ton mot de passe ne passe pas par l'appli. Lucarne lit la liste des chaînes que tu suis sur Twitch ; Trakt reçoit le numéro TMDB des titres vus et l'endroit où tu t'es arrêté. Les clés que tu crées restent chiffrées sur l'appareil.
 
 Une fois par jour, l'appli demande à GitHub s'il existe une version plus récente. Ça se coupe dans les réglages.
 

@@ -36,12 +36,13 @@ import androidx.tv.material3.Text
 import io.lucarne.tv.data.Repository
 import kotlinx.coroutines.launch
 
-private val TABS = listOf("Accueil", "Direct", "Guide", "Films", "Séries", "Recherche", "Favoris", "Réglages", "Sport", "", "Découvrir")
+private val TABS = listOf("Accueil", "Direct", "Guide", "Films", "Séries", "Recherche", "Favoris", "Réglages", "Sport", "Twitch", "Découvrir")
 const val TAB_LIVE = 1
 const val TAB_VOD = 3
 const val TAB_SERIES = 4
 const val TAB_SEARCH = 5
 const val TAB_DISCOVER = 10
+const val TAB_TWITCH = 9
 const val TAB_SPORT = 8   // ajouté en dernier : les numéros des autres onglets (gardés d'une ouverture à l'autre) ne bougent pas
 
 /** Marges de sécurité TV (5 %) : 48 dp sur les côtés, 27 dp en haut et en bas. */
@@ -57,7 +58,10 @@ private val FULL_BLEED = setOf(0, TAB_LIVE)
 
 /** Ordre du rail (affichage seulement : les numéros d'onglet restent ceux d'avant, ils sont gardés d'une ouverture à l'autre). */
 private val RAIL = listOf(0 to EntryIcon.Home, TAB_LIVE to EntryIcon.Live, TAB_VOD to EntryIcon.Film, TAB_SERIES to EntryIcon.Series,
-    TAB_SPORT to EntryIcon.Sport, 6 to EntryIcon.Heart, TAB_SEARCH to EntryIcon.Search, 7 to EntryIcon.Gear)
+    TAB_SPORT to EntryIcon.Sport, TAB_TWITCH to EntryIcon.Twitch, 6 to EntryIcon.Heart, TAB_SEARCH to EntryIcon.Search, 7 to EntryIcon.Gear)
+
+private val MENUS = mapOf(TAB_LIVE to io.lucarne.tv.data.Menu.DIRECT, 2 to io.lucarne.tv.data.Menu.GUIDE, TAB_VOD to io.lucarne.tv.data.Menu.FILMS, TAB_SERIES to io.lucarne.tv.data.Menu.SERIES, TAB_SPORT to io.lucarne.tv.data.Menu.SPORT,
+    TAB_TWITCH to io.lucarne.tv.data.Menu.TWITCH, 6 to io.lucarne.tv.data.Menu.FAVORIS, TAB_SEARCH to io.lucarne.tv.data.Menu.RECHERCHE)
 
 @Composable
 fun HomeScreen(
@@ -75,13 +79,19 @@ fun HomeScreen(
     onSeeAll: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
     onPlayRec: (String) -> Unit = {},
+    onPlayTwitch: (String) -> Unit = {},
+    onQuiRegarde: () -> Unit = {},
     initialTab: Int = 0,
     previewQuery: String = "",
 ) {
     val state by repo.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    val masques by io.lucarne.tv.data.Menu.caches.collectAsState(); val rail = remember(masques) { RAIL.filter { MENUS[it.first] !in masques } }
+    val personne by repo.prefs.personne.collectAsState(io.lucarne.tv.data.Personne.PRINCIPAL)
+    // onglet masqué (gardé d'une ouverture à l'autre, ou demandé d'ailleurs) : l'accueil
+    LaunchedEffect(tab, masques) { if (MENUS[tab] in masques) tab = 0 }
     // ancien onglet Guide (numéro 2, gardé d'une ouverture à l'autre ou demandé) : le Direct en vue Guide
-    LaunchedEffect(tab) { if (tab == 2) { repo.prefs.setLiveView(2); tab = TAB_LIVE }; if (tab == TAB_DISCOVER) tab = 0 }
+    LaunchedEffect(tab) { if (tab == 2) { if (io.lucarne.tv.data.Menu.GUIDE !in masques) repo.prefs.setLiveView(2); tab = TAB_LIVE }; if (tab == TAB_DISCOVER) tab = 0 }
     val alive = remember { mutableSetOf<Int>() }
     var hoverTab by remember { mutableIntStateOf(-1) }
     LaunchedEffect(hoverTab) { if (hoverTab >= 0 && hoverTab != tab) { kotlinx.coroutines.delay(if (hoverTab in alive) 60 else if (Gpu.sobre) 380 else 150); tab = hoverTab } }
@@ -163,7 +173,7 @@ fun HomeScreen(
         if (ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_MENU || inContent) return@onPreviewKeyEvent false
         if (ev.type != androidx.compose.ui.input.key.KeyEventType.KeyUp) return@onPreviewKeyEvent tab == TAB_LIVE || tab == TAB_VOD || tab == TAB_SERIES
         when (tab) {
-            TAB_LIVE -> { scope.launch { repo.prefs.setLiveView((liveViewNow.coerceAtLeast(0) + 1) % 3) }; true }
+            TAB_LIVE -> { scope.launch { repo.prefs.setLiveView((liveViewNow.coerceAtLeast(0) + 1) % if (io.lucarne.tv.data.Menu.GUIDE in masques) 2 else 3) }; true }
             TAB_VOD, TAB_SERIES -> { scope.launch { repo.prefs.setCatalogView(if (catalogViewNow == 0) 1 else 0) }; true }
             else -> false
         }
@@ -198,7 +208,7 @@ fun HomeScreen(
                         Box(Modifier.fillMaxSize().shownIf(active).padding(if (bleed(t)) PaddingValues(0.dp) else if (fullBleed(t)) PaddingValues(start = RailW) else pad)) {
                         CompositionLocalProvider(LocalBackNav provides navOf(t), LocalTabActive provides active, LocalRailInset provides (if (bleed(t)) RailW else 0.dp)) {
                         tabStates.SaveableStateProvider(t) { when (t) {
-                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform, onPlayRec, onSport = { tab = TAB_SPORT })
+                    0 -> io.lucarne.tv.v2.AccueilV2Screen(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries, onPlayVod, onPlayEp, onSeeAll, onOpenPlatform, onPlayRec, onSport = { tab = TAB_SPORT }, sportVoulu = io.lucarne.tv.data.Menu.SPORT !in masques)
                     1 -> LiveScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     2 -> GuideScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     3 -> VodScreen(repo, s.catalog, onOpenVod, onPlayVod)
@@ -207,7 +217,8 @@ fun HomeScreen(
                     6 -> io.lucarne.tv.v2.FavorisAffiche(repo, s.catalog, onPlayLive, onOpenVod, onOpenSeries)
                     TAB_SPORT -> SportScreen(repo, s.catalog, onPlayLive, onPlayTimeshift)
                     TAB_DISCOVER -> {}   // supprimé : redirigé vers l'Accueil ci-dessus
-                    else -> SettingsScreen(repo, s.catalog, onAddProfile, onSwitchProfile, onLogout)
+                    TAB_TWITCH -> TwitchScreen(onPlayTwitch)
+                    else -> if (personne.enfant) ReglagesEnfant(personne, onQuiRegarde) else SettingsScreen(repo, s.catalog, onAddProfile, onSwitchProfile, onLogout, onQuiRegarde)
                 } }
                         }
                         }
@@ -225,7 +236,7 @@ fun HomeScreen(
             Box(Modifier.fillMaxSize().background(LucarneColors.Bg).padding(pad)) { TabSkeleton() }
         }
         Box(Modifier.fillMaxSize().drawBehind { if (railOpen.value) drawRect(LucarneColors.Bg.copy(alpha = 0.5f)) })   // menu ouvert : le contenu s'efface derrière
-        LeftRail(tab, tabFocus, onHover = { hoverTab = it }, onPick = { hoverTab = it; tab = it },
+        LeftRail(rail, tab, tabFocus, onHover = { hoverTab = it }, onPick = { hoverTab = it; tab = it },
             rightTarget = { backNav.downFocus?.orNull() ?: backNav.category }, onNavFocus = { v -> railOpen.value = v; if (!v) hoverTab = tab; backNavs.values.forEach { it.inRail = v } })
         if (exitArmed) Text("Appuie encore sur Retour pour quitter", fontSize = LucarneType.Body, color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = SafeV)
@@ -237,7 +248,7 @@ fun HomeScreen(
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun LeftRail(tab: Int, focus: List<FocusRequester>, onHover: (Int) -> Unit, onPick: (Int) -> Unit, rightTarget: () -> FocusRequester?, onNavFocus: (Boolean) -> Unit) {
+private fun LeftRail(rail: List<Pair<Int, EntryIcon>>, tab: Int, focus: List<FocusRequester>, onHover: (Int) -> Unit, onPick: (Int) -> Unit, rightTarget: () -> FocusRequester?, onNavFocus: (Boolean) -> Unit) {
     val scrim = remember { BakedGradient.horizontal(0f to LucarneColors.Bg.copy(alpha = 0.92f), 0.6f to LucarneColors.Bg.copy(alpha = 0.7f), 1f to Color.Transparent) }
     val drawer = remember { BakedGradient.horizontal(0f to LucarneColors.Bg, 0.64f to LucarneColors.Bg, 1f to Color.Transparent) }
     // au focus, le menu s'ouvre avec le nom de chaque onglet ; il se referme dès qu'on revient au contenu, qui n'a pas bougé
@@ -248,8 +259,8 @@ private fun LeftRail(tab: Int, focus: List<FocusRequester>, onHover: (Int) -> Un
         // on n'entre dans le rail que par Gauche, Retour ou une demande explicite : Bas/Haut au bord du contenu n'y sautent pas
         .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Left || d == androidx.compose.ui.focus.FocusDirection.Enter) focus[tab] else FocusRequester.Cancel } }
         .focusGroup()) {
-        Column(Modifier.fillMaxHeight().padding(start = 12.dp, top = SafeV, bottom = SafeV), verticalArrangement = Arrangement.Center) {
-            for ((i, ic) in RAIL) RailItem(i, ic, tab == i, open, focus[i], onHover, onPick)
+        Column(Modifier.fillMaxHeight().padding(start = 12.dp, top = if (rail.size > 8) 64.dp else SafeV, bottom = if (rail.size > 8) 14.dp else SafeV), verticalArrangement = Arrangement.Center) {
+            for ((i, ic) in rail) RailItem(i, ic, tab == i, open, focus[i], onHover, onPick)
         }
         Column(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 12.dp).width(RailW - 24.dp), horizontalAlignment = Alignment.CenterHorizontally) { LucarneMark(size = 34.dp); Spacer(Modifier.height(4.dp)); Clock() }
     }

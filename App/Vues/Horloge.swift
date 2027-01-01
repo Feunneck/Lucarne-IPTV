@@ -28,9 +28,11 @@ final class Horloge {
 struct MenuListe: View {
     let oeuvre: Oeuvre
     @Environment(Magasin.self) private var magasin
+    @Environment(LienTele.self) private var lien
     var body: some View {
         let dedans = magasin.estDansListe(oeuvre)
         Button(dedans ? "Retirer de ma liste" : "Ajouter à ma liste", systemImage: dedans ? "checkmark" : "plus") { magasin.basculerListe(oeuvre) }
+        ForEach(lien.reliees) { t in Button("Ouvrir sur \(t.nom)", systemImage: "tv") { let n = magasin.version(oeuvre).id, r = oeuvre.estSerie ? "series/\(n)" : "vod/\(n)"; Task { if let e = await lien.commander(t, "ouvrir", r) { magasin.avis = e } } } }
         if case .film(let f) = oeuvre {
             let vu = magasin.vus.contains(oeuvre.id)
             Button(vu ? "Marquer comme non vu" : "Marquer comme vu", systemImage: vu ? "eye.slash" : "eye") { magasin.marquerVu(f, !vu) }

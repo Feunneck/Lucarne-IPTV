@@ -207,14 +207,14 @@ object DirectReturn { @Volatile var key: String? = null }
  */
 @Composable
 fun DirectAffiche(repo: Repository, catalog: Repository.Catalog, favs: Set<Int>, onPlay: (io.lucarne.tv.data.LiveGroup) -> Unit,
-                  onMenu: (io.lucarne.tv.data.LiveGroup, androidx.compose.ui.focus.FocusRequester) -> Unit, onGuide: () -> Unit, forceFocus: Boolean = false) {
+                  onMenu: (io.lucarne.tv.data.LiveGroup, androidx.compose.ui.focus.FocusRequester) -> Unit, onGuide: (() -> Unit)?, forceFocus: Boolean = false) {
     val recent by repo.prefs.recentLive.collectAsState(initial = emptyList())
     val masquees by repo.prefs.hiddenCats.collectAsState(initial = null)
-    val rails by produceState(emptyList<Rail>(), catalog, favs, recent, masquees) {
+    val rails by produceState(emptyList<Rail>(), catalog, favs, recent, masquees to (onGuide == null)) {
         val hidden = masquees ?: return@produceState
         value = withContext(Dispatchers.Default) {
             fun item(g: io.lucarne.tv.data.LiveGroup) = Item("live:${g.primary.id}", g.title, null, g.icon)
-            val guide = Item("all:guide", "Guide TV", "La grille des programmes")
+            val guide = if (onGuide == null) emptyList() else listOf(Item("all:guide", "Guide TV", "La grille des programmes"))
             val out = ArrayList<Rail>()
             val fav = catalog.favLive(favs).take(40).map(::item)
             val seen = recent.mapNotNull { catalog.liveGroupById[it] }.distinctBy { it.key }.take(30).map(::item)
@@ -233,8 +233,8 @@ fun DirectAffiche(repo: Repository, catalog: Repository.Catalog, favs: Set<Int>,
     fun grp(item: Item) = item.id.split(":").getOrNull(1)?.toIntOrNull()?.let { catalog.liveGroupById[it] }
     val actions = remember(repo, catalog, favs) {
         AccueilActions(
-            open = { item -> if (item.id == "all:guide") onGuide() else grp(item)?.let(onPlay) },
-            play = { item -> if (item.id == "all:guide") onGuide() else grp(item)?.let(onPlay) },
+            open = { item -> if (item.id == "all:guide") onGuide?.invoke() else grp(item)?.let(onPlay) },
+            play = { item -> if (item.id == "all:guide") onGuide?.invoke() else grp(item)?.let(onPlay) },
             enrich = { item ->
                 val g = grp(item)
                 val now = g?.let { try { repo.epg(it.epgVariant.id).nowEntry() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } }

@@ -13,7 +13,11 @@ object ParCompte {
     private val AUTRES = setOf("recent_live", "last_live", "last_live_name", "last_live_icon")
     fun estLie(k: String) = k in AUTRES || PrefsCodec.isUserData(k) && !k.startsWith("q:")   // qualité retenue : par titre, donc valable partout
 
-    fun marque(a: Account) = PhoneProtocol.hash(a.base.lowercase()).take(16) + "." + PhoneProtocol.hash(a.user).take(16)
+    /** [personne] : le profil de qui regarde ; vide pour le principal, dont les données gardent leur nom d'avant la 3.0. */
+    fun marque(a: Account, personne: String = "") = PhoneProtocol.hash(a.base.lowercase()).take(16) + (if (personne.isEmpty()) "" else "~$personne") + "." + PhoneProtocol.hash(a.user).take(16)
+    /** Le compte seul, sans la personne : les téléchargements sont à tout le foyer. */
+    fun sansPersonne(marque: String) = marque.substringBefore('.').substringBefore('~') + "." + marque.substringAfter('.')
+    fun personne(marque: String) = service(marque).substringAfter('~', "")
     /** La partie « serveur » : deux profils du même fournisseur ont les mêmes numéros, donc les mêmes données. */
     fun service(marque: String) = marque.substringBefore('.')
     fun memeService(a: String, b: String) = service(a) == service(b)

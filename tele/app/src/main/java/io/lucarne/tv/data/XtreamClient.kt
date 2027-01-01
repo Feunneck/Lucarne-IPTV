@@ -13,12 +13,16 @@ import java.util.concurrent.TimeUnit
  * objets à la place de tableaux…) : on parse en JsonElement et on lit chaque champ
  * de façon tolérante plutôt que de se reposer sur des data classes strictes.
  */
-class XtreamClient(private val account: Account) {
+class XtreamClient(internal val account: Account) {
 
     private val http = Http.shared.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    /** Compte sans serveur Xtream : une liste M3U traduite sur l'appareil. */
+    private val m3u = if (M3u.est(account)) M3u.Rangee(account) else null
+    val parListe get() = m3u != null
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -27,10 +31,15 @@ class XtreamClient(private val account: Account) {
     // ---------- URLs de lecture ----------
 
     val demo = Demo.isDemo(account)
-    fun liveUrl(id: Int): String = if (demo) Demo.LIVE[id / 10 % 2] else "${account.base}/live/${account.user}/${account.pass}/$id.m3u8"
-    fun liveUrlTs(id: Int): String = if (demo) liveUrl(id) else "${account.base}/live/${account.user}/${account.pass}/$id.ts"
-    fun vodUrl(id: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
-    fun seriesUrl(episodeId: Int, ext: String): String = if (demo) Demo.VOD else "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
+    fun liveUrl(id: Int): String = if (m3u != null) m3u.adresse(id) else if (demo) Demo.LIVE[id / 10 % 2] else "${account.base}/live/${account.user}/${account.pass}/$id.m3u8"
+    fun liveUrlTs(id: Int): String = if (m3u != null) m3u.adresse(id) else if (demo) liveUrl(id) else "${account.base}/live/${account.user}/${account.pass}/$id.ts"
+    /** Le direct arrive-t-il d'un seul tenant (TS) ? Une liste HLS ne se garde pas pour la pause ni l'enregistrement. */
+    fun tamponnable(id: Int) = m3u == null || m3u.adresse(id).let { u -> u !in M3u.hls && u.lowercase().let { ".m3u8" !in it && ".mpd" !in it && it.startsWith("http") } }
+    /** Une adresse sans extension a échoué : était-ce une liste HLS ? On essaie l'autre lecture. */
+    fun autreLecture(u: String) { if (m3u != null && M3u.sansExtension(u) && !M3u.hls.remove(u)) M3u.hls += u }
+    fun media(u: String): androidx.media3.common.MediaItem.Builder = androidx.media3.common.MediaItem.Builder().setUri(u).apply { if (u in M3u.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
+    fun vodUrl(id: Int, ext: String): String = if (m3u != null) m3u.adresse(id) else if (demo) Demo.VOD else "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
+    fun seriesUrl(episodeId: Int, ext: String): String = if (m3u != null) m3u.adresse(episodeId) else if (demo) Demo.VOD else "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
 
     /** Heure du serveur : les adresses de rediffusion sont à la sienne, pas à celle de la télé. L'écart lu dans le guide passe avant le fuseau annoncé. */
     @Volatile private var zone: java.time.ZoneId? = null
@@ -62,11 +71,15 @@ class XtreamClient(private val account: Account) {
      * qualités de la chaîne qui ont un replay (certains serveurs renvoient une liste HLS mal formée pour la 4K).
      */
     fun timeshiftCandidates(streamIds: List<Int>, startEpochSec: Long, durationMin: Int): List<String> = streamIds.flatMap { id ->
-        listOf(timeshiftUrl(id, startEpochSec, durationMin), timeshiftUrl(id, startEpochSec, durationMin, "ts"), timeshiftPhpUrl(id, startEpochSec, durationMin))
+        if (m3u != null) timeshiftForm(0, id, startEpochSec, durationMin).let { listOf(it, it, it) } else listOf(timeshiftUrl(id, startEpochSec, durationMin), timeshiftUrl(id, startEpochSec, durationMin, "ts"), timeshiftPhpUrl(id, startEpochSec, durationMin))
     }
 
     /** Une forme d'adresse de replay précise : 0 = HLS, 1 = TS, 2 = timeshift.php (même ordre que [timeshiftCandidates]). */
-    fun timeshiftForm(form: Int, streamId: Int, startEpochSec: Long, durationMin: Int): String = when (form) {
+    fun timeshiftForm(form: Int, streamId: Int, startEpochSec: Long, durationMin: Int): String = when {
+        m3u != null -> m3u.chaine(streamId)?.let { M3u.rediffusion(it, startEpochSec, durationMin) } ?: m3u.adresse(streamId)
+        else -> xtreamForm(form, streamId, startEpochSec, durationMin)
+    }
+    private fun xtreamForm(form: Int, streamId: Int, startEpochSec: Long, durationMin: Int): String = when (form) {
         0 -> timeshiftUrl(streamId, startEpochSec, durationMin)
         1 -> timeshiftUrl(streamId, startEpochSec, durationMin, "ts")
         else -> timeshiftPhpUrl(streamId, startEpochSec, durationMin)
@@ -104,6 +117,7 @@ class XtreamClient(private val account: Account) {
     // ---------- Appels API ----------
 
     suspend fun authenticate(): UserInfo {
+        if (m3u != null) { withContext(Dispatchers.IO) { m3u.verifier() }; return UserInfo("Active", null, null, null) }
         val root = get("")
         val ui = root.jsonObject["user_info"]?.jsonObject ?: throw XtreamException("Réponse invalide du serveur")
         refusal(ui.int("auth"), ui.str("status"))?.let { throw XtreamException(it) }
@@ -239,11 +253,13 @@ class XtreamClient(private val account: Account) {
         )
     }
 
-    suspend fun shortEpg(streamId: Int, limit: Int = 6): List<EpgEntry> =
+    suspend fun shortEpg(streamId: Int, limit: Int = 6): List<EpgEntry> = if (m3u != null) programme(streamId).let { l -> val t = System.currentTimeMillis() / 1000; l.filter { it.stop > t }.take(limit) } else
         epgOrNull { get("&action=get_short_epg&stream_id=$streamId&limit=$limit") }.let { withContext(Dispatchers.Default) { parseEpg(it) } }
 
+    private suspend fun programme(id: Int): List<EpgEntry> = withContext(Dispatchers.IO) { runCatching { m3u!!.programme(id) }.getOrDefault(emptyList()) }
+
     /** EPG complet d'une chaîne (passé + futur), avec le drapeau replay par programme. */
-    suspend fun fullEpg(streamId: Int): List<EpgEntry> =
+    suspend fun fullEpg(streamId: Int): List<EpgEntry> = if (m3u != null) programme(streamId) else
         epgOrNull { get("&action=get_simple_data_table&stream_id=$streamId") }.let { withContext(Dispatchers.Default) { parseEpg(it) } }
 
     /** Erreur réseau → null ; mais une annulation (on a quitté la chaîne) remonte : sinon la liste vide était mise en
@@ -280,6 +296,7 @@ class XtreamClient(private val account: Account) {
      * [onBytes] reçoit le nombre d'octets reçus (décompressés), pour la barre de progression. Renvoie ce total.
      */
     suspend fun downloadTo(query: String, out: java.io.File, onBytes: (Long) -> Unit): Long = withContext(Dispatchers.IO) {
+        if (m3u != null) { m3u.preparer(true, onBytes); val f = m3u.partie(query.substringAfter("action=")); f.copyTo(out, true); return@withContext f.length().also(onBytes) }
         val req = Request.Builder().url(apiBase + query).header("User-Agent", USER_AGENT).build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw XtreamException(httpError(resp.code))
@@ -308,6 +325,8 @@ class XtreamClient(private val account: Account) {
      * progression du chargement. OkHttp demande la compression gzip au serveur tout seul.
      */
     suspend fun raw(query: String, onBytes: ((Long) -> Unit)? = null): String = withContext(Dispatchers.IO) {
+        if (m3u != null) { val a = query.substringAfter("action=", "").substringBefore('&')
+            return@withContext when (a) { "get_series_info" -> m3u.serie(query.substringAfter("series_id=").toInt()); "get_vod_info", "" -> "{}"; else -> if ("category_id=" in query) "[]" else java.util.zip.GZIPInputStream(m3u.partie(a).inputStream()).bufferedReader().readText() } }
         val req = Request.Builder().url(apiBase + query)
             .header("User-Agent", USER_AGENT)
             .build()

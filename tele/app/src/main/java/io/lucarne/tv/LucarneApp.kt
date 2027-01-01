@@ -21,6 +21,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
     /** Échange automatique avec l'iPhone, sur le Wi-Fi (voir PhoneLink). */
     val phone by lazy { io.lucarne.tv.data.PhoneLink(this, prefs) }
     /** Tâches de fond de l'appli (synchro après la lecture…), qui survivent à un écran. */
+    lateinit var trakt: io.lucarne.tv.data.TraktSuivi
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
     override fun onCreate() {
@@ -34,7 +35,11 @@ class LucarneApp : Application(), ImageLoaderFactory {
         prefs = Prefs(this)
         Thread { io.lucarne.tv.ui.HeroCache.init(this) }.start()   // vedette de l'accueil gardée sur le disque : changement de film immédiat
         io.lucarne.tv.data.QualityOrder.apply(this)   // ordre des qualités selon l'écran, avant les regroupements
+        scope.launch { prefs.personne.collect { io.lucarne.tv.data.Menu.profil(this@LucarneApp, it) } }
+        io.lucarne.tv.data.M3u.dossier = java.io.File(noBackupFilesDir, "m3u")
         repo = Repository(prefs, filesDir)
+        getSharedPreferences("trakt", MODE_PRIVATE).let { sp -> trakt = io.lucarne.tv.data.TraktSuivi(sp, io.lucarne.tv.data.Trakt(sp), repo, scope); prefs.suivi = trakt::noter }
+        scope.launch { repo.state.collect { if (it is Repository.State.Ready) { kotlinx.coroutines.delay(20_000); runCatching { trakt.actualiser() } } } }
         // calendrier sportif : lu seulement par l'écran Sport ; la clé reste dans le fichier « sport » (SportKey)
         repo.sportsCal = io.lucarne.tv.data.SportsCalendar(filesDir) { io.lucarne.tv.data.SportKey.get(this) ?: BuildConfig.FOOTBALLDATA_KEY.ifBlank { null } }
         repo.teamBadges = io.lucarne.tv.data.TeamBadges(filesDir)

@@ -44,6 +44,10 @@ fun Selecteur(choix: List<String>, actif: Int, modifier: Modifier = Modifier, on
     }
 }
 
+/** Les vues de l'onglet Direct que l'utilisateur garde : numéro et nom. */
+@Composable
+fun vuesDirect(): List<Pair<Int, String>> { val m by io.lucarne.tv.data.Menu.caches.collectAsState(); return remember(m) { listOf(io.lucarne.tv.data.Menu.DIRECT to "Chaînes", io.lucarne.tv.data.Menu.GUIDE to "Guide", io.lucarne.tv.data.Menu.SPORT to "Sport", io.lucarne.tv.data.Menu.TWITCH to "Twitch").mapIndexedNotNull { i, (k, n) -> if (k in m) null else i to n } } }
+
 @Composable
 fun Direct(repo: Repository, catalog: Repository.Catalog, a: Actions, vueInitiale: Int = 0) {
     var vue by rememberSaveable { mutableIntStateOf(vueInitiale) }
@@ -57,8 +61,10 @@ fun Direct(repo: Repository, catalog: Repository.Catalog, a: Actions, vueInitial
     val figes = remember(choix, recents.isEmpty()) { recents }
     val chaines = remember(catalog, choix, f, figes) { groupsFor(catalog, choix, f, figes).take(600) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Selecteur(listOf("Chaînes", "Guide", "Sport"), vue, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp)) { vue = it }
+        val vues = vuesDirect(); if (vues.none { it.first == vue }) SideEffect { vue = vues.first().first }
+        if (vues.size > 1) Selecteur(vues.map { it.second }, vues.indexOfFirst { it.first == vue }, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp)) { vue = vues[it].first }
         if (vue == 2) { Sport(repo, catalog, a); return@Column }
+        if (vue == 3) { TwitchMobile(a.twitch); return@Column }
         val noms = remember(cats, recents.isEmpty()) { listOf(CAT_FAV to "Favoris") + (if (recents.isEmpty()) emptyList() else listOf(CAT_RECENT to "Récentes")) + cats.map { it.id to prettyCat(it.name) } }
         if (large()) Row(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.width(230.dp).fillMaxHeight(), contentPadding = PaddingValues(start = marge() - 8.dp, end = 8.dp, top = 8.dp, bottom = 24.dp + basEcran()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -105,18 +111,21 @@ private fun ListeChaines(repo: Repository, catalog: Repository.Catalog, l: List<
 /** Les choix d'une chaîne : regarder, revoir depuis le début, favori, qualité, et la suite avec un rappel. */
 @Composable
 fun ficheChaine(repo: Repository, catalog: Repository.Catalog, a: Actions, favs: Set<Int>): (LiveGroup, List<EpgEntry>) -> Unit {
-    val feuille = LocalFeuille.current; val scope = rememberCoroutineScope(); val rappels = rememberReminders(repo); val droit = demandeNotifications()
+    val feuille = LocalFeuille.current; val scope = rememberCoroutineScope(); val rappels = rememberReminders(repo); val droit = demandeNotifications(); val ctxF = androidx.compose.ui.platform.LocalContext.current; val dire = rememberDire()
     return { g, epg ->
         val now = System.currentTimeMillis() / 1000; val p = epg.firstOrNull { now in it.start until it.stop }; val arch = g.variants.firstOrNull { it.hasArchive }; val fav = g.variants.filter { it.id in favs }
         feuille.spec = MenuSpec(g.title, p?.let { "${it.title} · ${hhmm(it.start)} – ${hhmm(it.stop)}" }, buildList {
             add(MenuAction("Regarder") { a.chaine(g.primary.id) })
             if (p != null && arch != null) add(MenuAction("Depuis le début", p.title) { a.replay(arch.id, p.start, ((p.stop - p.start) / 60).toInt().coerceAtLeast(1)) })
             add(MenuAction(if (fav.isEmpty()) "Ajouter aux favoris" else "Retirer des favoris") { scope.launch { if (fav.isEmpty()) repo.prefs.toggleFavLive(g.primary.id) else fav.forEach { repo.prefs.toggleFavLive(it.id) } } })
-            for (e in epg.filter { it.start > now }.take(4)) add(MenuAction("${hhmm(e.start)}  ${e.title}", if (rappels.covering(reminderFor(repo, g.primary.id, e)) != null) "Rappel prévu" else "Me prévenir") {
-                droit(); val r = reminderFor(repo, g.primary.id, e); feuille.spec = MenuSpec(e.title, "${g.title} · ${hhmm(e.start)}", reminderActions(repo, scope, r, rappels.covering(r))) })
+            for (e in epg.filter { it.start > now }.take(4)) add(MenuAction("${hhmm(e.start)}  ${e.title}", if (rappels.covering(reminderFor(repo, g.primary.id, e)) != null) "Rappel prévu" else "Me prévenir, enregistrer") {
+                droit(); val r = reminderFor(repo, g.primary.id, e); feuille.spec = MenuSpec(e.title, "${g.title} · ${hhmm(e.start)}", reminderActions(repo, scope, r, rappels.covering(r)) + Programmes.actions(ctxF, repo, g, e, droit, dire)) })
         })
     }
 }
+
+@Composable
+fun rememberDire(): (String) -> Unit { val c = androidx.compose.ui.platform.LocalContext.current.applicationContext; return remember { { m -> android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_LONG).show() } } }
 
 /** Android demande une fois l'accord pour les notifications, au premier rappel seulement. */
 @Composable
@@ -132,6 +141,7 @@ fun demandeNotifications(): () -> Unit {
 private fun Guide(repo: Repository, catalog: Repository.Catalog, l: List<LiveGroup>, a: Actions) {
     val demi = heure() / 1800; val moments = remember(demi) { GuideJours.liste(System.currentTimeMillis() / 1000) }
     var i by rememberSaveable { mutableIntStateOf(0) }
+    val ctxF = androidx.compose.ui.platform.LocalContext.current; val dire = rememberDire(); val prevus = if (UiMode.preview) emptyList() else remember { Programmes.liste(ctxF) }.collectAsState().value
     val m = moments[i.coerceIn(moments.indices)]; val t = heure()
     val feuille = LocalFeuille.current; val scope = rememberCoroutineScope(); val rappels = rememberReminders(repo); val droit = demandeNotifications()
     Column {
@@ -150,10 +160,10 @@ private fun Guide(repo: Repository, catalog: Repository.Catalog, l: List<LiveGro
                         items(progs.distinctBy { it.start to it.title }, key = { "${it.start}-${it.title}" }) { p ->
                             val direct = t in p.start until p.stop
                             Column(Modifier.width((((p.stop - maxOf(p.start, debut)) / 60f) * 2.6f).coerceIn(118f, 340f).dp).fillMaxHeight().touche(p.title) {
-                                if (direct) a.chaine(g.primary.id) else { droit(); val r = reminderFor(repo, g.primary.id, p); feuille.spec = MenuSpec(p.title, "${g.title} · ${hhmm(p.start)} – ${hhmm(p.stop)}" + p.description.take(220).let { if (it.isBlank()) "" else "\n$it" }, reminderActions(repo, scope, r, rappels.covering(r)) + MenuAction("Regarder la chaîne maintenant") { a.chaine(g.primary.id) }) }
+                                if (direct) a.chaine(g.primary.id) else { droit(); val r = reminderFor(repo, g.primary.id, p); feuille.spec = MenuSpec(p.title, "${g.title} · ${hhmm(p.start)} – ${hhmm(p.stop)}" + p.description.take(220).let { if (it.isBlank()) "" else "\n$it" }, reminderActions(repo, scope, r, rappels.covering(r)) + Programmes.actions(ctxF, repo, g, p, droit, dire) + MenuAction("Regarder la chaîne maintenant") { a.chaine(g.primary.id) }) }
                             }.background(if (direct) LucarneColors.Shutter.copy(alpha = 0.62f) else LucarneColors.Card, RoundedCornerShape(12.dp)).border(1.dp, Color.White.copy(alpha = if (direct) 0.18f else 0.07f), RoundedCornerShape(12.dp)).padding(horizontal = 11.dp), verticalArrangement = Arrangement.Center) {
                                 Texte(p.title, taille = 14, gras = if (direct) FontWeight.Bold else FontWeight.SemiBold)
-                                Texte("${hhmm(p.start)} – ${hhmm(p.stop)}", taille = 12, couleur = Brume)
+                                Row(verticalAlignment = Alignment.CenterVertically) { if (prevus.any { it.cle == g.key && it.debut == p.start }) Box(Modifier.padding(end = 6.dp).size(8.dp).background(LucarneColors.Live, CircleShape)); Texte("${hhmm(p.start)} – ${hhmm(p.stop)}", taille = 12, couleur = Brume) }
                             }
                         }
                     }

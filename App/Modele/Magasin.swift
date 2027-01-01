@@ -21,6 +21,18 @@ final class Magasin {
     private(set) var reprises: [String: Reprise] = [:]
     private(set) var masquees: Set<String> = []
     private(set) var adulte = false
+    /// Qui regarde : chacun a ses favoris, ses reprises, sa liste, ses catégories et ses menus.
+    private(set) var personnes: [Personne] = [.principal]
+    private(set) var personne = Personne.principal
+    /// L'écran « Qui regarde ? » est demandé.
+    var demanderQui = false
+    private(set) var menusMasques: Set<MenuLucarne> = []
+    /// Films et séries par plateforme et par genre, parmi ceux du catalogue.
+    private(set) var etageres: [Etagere] = []
+    struct Etagere: Identifiable, Equatable { let id: String, titre: String, logo: String?, plateforme: Bool, oeuvres: [Oeuvre] }
+    @ObservationIgnored private var refsEtageres: [Tmdb.Etagere] = []
+    /// Trakt écoute ici ce qui est regardé : (titre, position, durée, vu).
+    @ObservationIgnored var suivi: (Trakt.Titre, Double, Double, Bool) -> Void = { _, _, _, _ in }
     /// « auto », « max » (4K d'abord) ou « eco » (SD d'abord).
     var qualite = "auto" { didSet { reglages.set(qualite, forKey: "qualite") } }
     var autoQualite = true { didSet { reglages.set(autoQualite, forKey: "autoQualite") } }
@@ -108,10 +120,52 @@ final class Magasin {
         lireEtatGuide()
         rangees = Rangee.lire(reglages.string(forKey: "rangees")); recherches = reglages.stringArray(forKey: "recherches") ?? []
         tmdb = Coffre.secret("tmdb").map(Tmdb.init)
+        lirePersonnes()
     }
 
+    // MARK: qui regarde
+
+    private func lirePersonnes() {
+        #if targetEnvironment(simulator)
+        // Chaque parcours d'essai repart sans les profils du précédent.
+        if demo || ProcessInfo.processInfo.arguments.contains("-demo") { for k in ["personnes", "personne", "menus"] { reglages.removeObject(forKey: k) } }
+        #endif
+        let l = reglages.data(forKey: "personnes").flatMap { try? JSONDecoder().decode([Personne].self, from: $0) } ?? []
+        personnes = l.contains { $0.id.isEmpty } ? l : [.principal] + l
+        personne = personnes.first { $0.id == reglages.string(forKey: "personne") ?? "" } ?? personnes[0]
+        lireMenus()
+    }
+    private func cleMenus(_ p: String) -> String { p.isEmpty ? "menus" : "menus~" + p }
+    private var idCompte: String? { demo ? nil : reglages.stringArray(forKey: "empreinte")?.joined() }
+    private func lireMenus() { menusMasques = Set((reglages.stringArray(forKey: cleMenus(personne.id)) ?? (personne.enfant ? ["sport", "twitch"] : [])).compactMap(MenuLucarne.init)) }
+    func cacher(_ m: MenuLucarne, _ oui: Bool) { if oui { menusMasques.insert(m) } else { menusMasques.remove(m) }; reglages.set(menusMasques.map(\.rawValue), forKey: cleMenus(personne.id)) }
+    private func rangerPersonnes() { reglages.set(try? JSONEncoder().encode(personnes), forKey: "personnes") }
+    func garder(_ p: Personne) { if let i = personnes.firstIndex(where: { $0.id == p.id }) { personnes[i] = p } else { personnes.append(p) }; rangerPersonnes(); if p.id == personne.id { personne = p; Task { await preparer() } } }
+    /// Ses favoris et ses reprises partent avec elle, chez tous les comptes.
+    func retirer(_ p: Personne) async {
+        guard !p.id.isEmpty else { return }
+        if personne.id == p.id { await choisir(personnes[0]) }
+        personnes.removeAll { $0.id == p.id }; rangerPersonnes(); reglages.removeObject(forKey: "menus~" + p.id)
+        for c in profils { reglages.removeObject(forKey: boite(c.id, p.id)) }
+    }
+    /// Le compte reste le même : seules les affaires de chacun changent de place.
+    func choisir(_ p: Personne) async {
+        demanderQui = false
+        guard p.id != personne.id, personnes.contains(where: { $0.id == p.id }) else { return }
+        arreterLecture(); await ecriture?.value; gel = .now + 4
+        let id = idCompte
+        if let id { archiver(id) }
+        personne = p; lireMenus()
+        if let id { ouvrirArchive(id) }
+        // Écrit en dernier : coupée au milieu, l'appli rouvre chez la personne d'avant.
+        reglages.set(p.id, forKey: "personne")
+        relire()
+    }
+    /// Où sont rangées les affaires d'un compte pour la personne en place.
+    private func boite(_ compte: String, _ qui: String? = nil) -> String { let q = qui ?? personne.id; return "archive." + compte + (q.isEmpty ? "" : "~" + q) }
+
     var connecte: Bool { source != nil }
-    var serveurAffiche: String { demo ? "Démonstration" : (source as? SourceXtream)?.compte.serveur.host ?? "" }
+    var serveurAffiche: String { demo ? "Démonstration" : source?.abonne?.serveur.host ?? "" }
 
     // MARK: compte
 
@@ -121,14 +175,14 @@ final class Magasin {
         if reglages.stringArray(forKey: "empreinte") == nil { reglages.set(Self.empreinte(compte), forKey: "empreinte") }
         profils = Self.lireProfils(); if profils.isEmpty { retenirProfil(compte) }
         if reglages.bool(forKey: "fournisseurADire") { nouveauFournisseur = true }
-        await ouvrirCache(SourceXtream(compte: compte))
+        await ouvrirCache(compte.source)
     }
     /// L'accueil d'abord, avec ce qu'il montrait la dernière fois ; le reste arrive derrière.
     func ouvrirCache(_ s: any Source) async {
-        let m = Set(reglages.stringArray(forKey: "masquees") ?? []), a = reglages.bool(forKey: "adulte")
+        let m = Set(reglages.stringArray(forKey: "masquees") ?? []), a = reglages.bool(forKey: "adulte"), e = personne.enfant
         let v = await Task.detached(priority: .userInitiated) { () -> Vitrine? in
             guard FileManager.default.fileExists(atPath: Self.fichier("direct").path), let c = Self.decoder("accueil"), !c.postes.isEmpty || !c.films.isEmpty else { return nil }
-            return Vitrine.preparer(c, masquees: m, adulte: a)
+            return Vitrine.preparer(c, masquees: m, adulte: a, enfant: e)
         }.value
         guard let v else { await lireCache(); brancher(s, demo: false); return }
         vitrine = v; partiel = true
@@ -161,9 +215,9 @@ final class Magasin {
         } catch {}
     }
     func connecter(_ compte: Compte) async throws {
-        let i = try await SourceXtream(compte: compte).infos(), ici = Self.empreinte(compte), avant = reglages.stringArray(forKey: "empreinte")
+        let i = try await compte.source.infos(), ici = Self.empreinte(compte), avant = reglages.stringArray(forKey: "empreinte")
         // Un compte déjà connu retrouve ses favoris ; ceux du compte quitté sont rangés avec lui.
-        let connu = !demo && ici != avant && reglages.dictionary(forKey: "archive." + ici.joined()) != nil
+        let connu = !demo && ici != avant && reglages.dictionary(forKey: boite(ici.joined())) != nil
         if connu { await basculer(vers: ici) }
         installer(compte, i, demander: !connu, connu: connu)
         if connu { compteOuvert() }
@@ -181,7 +235,7 @@ final class Magasin {
         retenirProfil(compte)
         effacerCache()
         infos = i
-        brancher(SourceXtream(compte: compte), demo: false)
+        brancher(compte.source, demo: false)
     }
     // MARK: plusieurs comptes
 
@@ -190,10 +244,10 @@ final class Magasin {
         var compte: Compte
         var id: String { Magasin.empreinte(compte).joined() }
         /// « exemple.fr · dupo••• » : une capture des réglages ne donne pas l'identifiant.
-        var nom: String { (compte.serveur.host ?? "") + " · " + compte.utilisateur.prefix(min(4, max(0, compte.utilisateur.count - 3))) + "•••" }
+        var nom: String { compte.estListe ? "Liste M3U · " + (compte.serveur.host ?? "") : (compte.serveur.host ?? "") + " · " + compte.utilisateur.prefix(min(4, max(0, compte.utilisateur.count - 3))) + "•••" }
     }
     private(set) var profils: [Profil] = Magasin.lireProfils()
-    var profilActif: String? { (source as? SourceXtream).map { Profil(compte: $0.compte).id } }
+    var profilActif: String? { source?.abonne.map { Profil(compte: $0).id } }
     @ObservationIgnored var arreterLecture: () -> Void = {}
     /// Les téléchargements vont avec le serveur : deux comptes du même fournisseur ont les mêmes numéros, donc les mêmes fichiers.
     @ObservationIgnored var changerServeur: (_ de: String?, _ vers: String) -> Void = { _, _ in }
@@ -210,7 +264,7 @@ final class Magasin {
         if !memes { changerServeur(avant?.first, apres[0]) }
         if let avant { archiver(avant.joined()) }
         // Même serveur ou même nom, jamais vu : un renouvellement. Il part avec tout ce que l'ancien avait.
-        if memes, reglages.dictionary(forKey: "archive." + apres.joined()) == nil { oublierEchanges() } else { ouvrirArchive(apres.joined()) }
+        if memes, reglages.dictionary(forKey: boite(apres.joined())) == nil { oublierEchanges() } else { ouvrirArchive(apres.joined()) }
         nouveauFournisseur = false
         Images.partage.vider()
         reprises = [:]; manques = []; catalogue = Catalogue(); vitrine = Vitrine(); erreur = nil
@@ -226,8 +280,8 @@ final class Magasin {
     }
     /// Passe à un autre compte, déjà connu ou nouveau. Rien n'est touché tant que son serveur n'a pas répondu oui.
     func passer(_ c: Compte) async throws {
-        guard !demo, c != (source as? SourceXtream)?.compte else { return }
-        let i = try await SourceXtream(compte: c).infos()
+        guard !demo, c != source?.abonne else { return }
+        let i = try await c.source.infos()
         await basculer(vers: Self.empreinte(c))
         installer(c, i, demander: false, connu: true)
         compteOuvert()
@@ -235,7 +289,7 @@ final class Magasin {
     }
     func oublierProfil(_ p: Profil) {
         guard p.id != profilActif else { return }
-        profils.removeAll { $0.id == p.id }; rangerProfils(); reglages.removeObject(forKey: "archive." + p.id)
+        profils.removeAll { $0.id == p.id }; rangerProfils(); for x in personnes { reglages.removeObject(forKey: boite(p.id, x.id)) }
         let h = Self.empreinte(p.compte)[0]
         if !profils.contains(where: { Self.empreinte($0.compte)[0] == h }) { serveurRetire(h) }
     }
@@ -243,16 +297,16 @@ final class Magasin {
         var d: [String: Any] = [:]
         for k in Self.clesCompte { if let v = reglages.object(forKey: k) { d[k] = v } }
         if let r = d["reprises"] as? Data { let x = Self.sansImages(r); if !x.isEmpty { d["reprises"] = x } }
-        reglages.set(d, forKey: "archive." + id)
+        reglages.set(d, forKey: boite(id))
     }
     func ouvrirArchive(_ id: String) {
-        let d = reglages.dictionary(forKey: "archive." + id) ?? [:]
+        let d = reglages.dictionary(forKey: boite(id)) ?? [:]
         for k in Self.clesCompte { if let v = d[k] { reglages.set(v, forKey: k) } else { reglages.removeObject(forKey: k) } }
-        reglages.removeObject(forKey: "archive." + id); oublierEchanges()
+        reglages.removeObject(forKey: boite(id)); oublierEchanges()
     }
 
     /// Rien de lisible : seulement de quoi reconnaître un changement.
-    nonisolated static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
+    nonisolated static func empreinte(_ c: Compte) -> [String] { [c.estListe ? c.utilisateur : c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
     /// Gardé jusqu'à la réponse, même si l'appli est fermée entre-temps.
     var nouveauFournisseur = false { didSet { reglages.set(nouveauFournisseur, forKey: "fournisseurADire") } }
     @ObservationIgnored var autreFournisseur: () -> Void = {}
@@ -293,7 +347,7 @@ final class Magasin {
     func ouvrirDemo() async { brancher(SourceDemo(), demo: true); await actualiser() }
     func deconnecter() {
         if !demo {
-            if let c = (source as? SourceXtream)?.compte { profils.removeAll { $0.compte == c }; rangerProfils() }
+            if let c = source?.abonne { profils.removeAll { $0.compte == c }; rangerProfils() }
             // L'historique est conservé, sans les vignettes qui portent l'adresse du serveur.
             let k = cle("reprises"), avant = ecriture
             nonisolated(unsafe) let u = reglages
@@ -358,9 +412,9 @@ final class Magasin {
     private func preparer() async {
         await attendreTout()
         preparation += 1
-        let n = preparation, c = catalogue, m = masquees, a = adulte
-        let v = await Task.detached(priority: .userInitiated) { Vitrine.preparer(c, masquees: m, adulte: a) }.value
-        if n == preparation, source != nil { vitrine = v; vitrine.numero = n; refaire() }
+        let n = preparation, c = catalogue, m = masquees, a = adulte, e = personne.enfant
+        let v = await Task.detached(priority: .userInitiated) { Vitrine.preparer(c, masquees: m, adulte: a, enfant: e) }.value
+        if n == preparation, source != nil { vitrine = v; vitrine.numero = n; refaire(); ranger(refsEtageres) }
     }
 
     private func brancher(_ s: any Source, demo: Bool) {
@@ -374,6 +428,8 @@ final class Magasin {
         choix = reglages.dictionary(forKey: cle("choix")) as? [String: Int] ?? [:]
         visites = reglages.dictionary(forKey: cle("visites")) as? [String: Double] ?? [:]
         source = s
+        // La première adresse d'une liste M3U demande de la relire : fait d'avance, hors de l'écran.
+        if let l = s as? SourceM3U { Task.detached(priority: .utility) { l.preparer() } }
         refaire()
     }
     private func cle(_ nom: String) -> String { demo ? "demo.\(nom)" : nom }
@@ -674,12 +730,22 @@ final class Magasin {
     // MARK: accueil et TMDB
 
     func ranger(_ l: [Rangee]) { rangees = l; reglages.set(Rangee.ecrire(l), forKey: "rangees") }
-    func enregistrerTmdb(_ k: String?) { Coffre.secret("tmdb", k); tmdb = k.map(Tmdb.init); tendances = []; aVenir = []; Task { await chargerTendances() } }
+    func enregistrerTmdb(_ k: String?) { Coffre.secret("tmdb", k); tmdb = k.map(Tmdb.init); tendances = []; aVenir = []; refsEtageres = []; etageres = []; try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "decouvrir-1.json")); Task { await chargerTendances() } }
     func oeuvres(_ l: [Tmdb.Ref]) -> [Oeuvre] { l.compactMap { $0.serie ? vitrine.serieParTmdb[$0.id].map(Oeuvre.serie) : vitrine.filmParTmdb[$0.id].map(Oeuvre.film) } }
     private func chargerTendances() async {
         guard let tmdb else { return }
-        tendances = Array(oeuvres(await tmdb.tendances()).prefix(10))
+        // Gardées une journée sur l'iPhone : l'accueil les montre sans attendre, et TMDB n'est interrogé qu'une fois.
+        let u = URL.cachesDirectory.appending(path: "decouvrir-1.json"), quand = ((try? FileManager.default.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date) ?? .distantPast
+        if refsEtageres.isEmpty, let d = try? Data(contentsOf: u), let l = try? JSONDecoder().decode([Tmdb.Etagere].self, from: d) { ranger(l) }
+        if refsEtageres.isEmpty || quand.timeIntervalSinceNow < -20 * 3600 { let l = await tmdb.etageres(); if !l.isEmpty { try? JSONEncoder().encode(l).write(to: u); ranger(l) } }
+        tendances = Array(oeuvres(refsEtageres.first { $0.id == "top" }?.refs ?? []).prefix(10))
         suivreAVenir(force: true)
+    }
+    /// Les listes de TMDB ramenées aux titres du catalogue ; une étagère de moins de cinq titres n'est pas affichée.
+    private func ranger(_ l: [Tmdb.Etagere]) {
+        refsEtageres = l
+        let e = l.filter { $0.id != "top" }.compactMap { x -> Etagere? in let o = Array(oeuvres(x.refs).prefix(60)); return o.count < 5 ? nil : Etagere(id: x.id, titre: x.titre, logo: x.logo, plateforme: x.plateforme, oeuvres: o) }
+        if e != etageres { etageres = e }
     }
     @ObservationIgnored private var tacheAVenir: Task<Void, Never>?
     @ObservationIgnored private var demandees: Set<Int> = []
@@ -731,6 +797,10 @@ final class Magasin {
         for k in Self.clesSauvees { if let v = reglages.object(forKey: k) { d[k] = v } }
         // Les vignettes d'épisodes peuvent porter l'adresse du serveur : elles restent sur l'iPhone.
         if let x = d["reprises"] as? Data { d["reprises"] = Self.sansImages(x) }
+        // Chacun retrouve ses affaires et ses menus, pas seulement la personne en place.
+        d["personnes"] = try? JSONEncoder().encode(personnes); d["personne"] = personne.id
+        d["menus"] = Dictionary(uniqueKeysWithValues: personnes.compactMap { p in reglages.stringArray(forKey: cleMenus(p.id)).map { (p.id, $0) } })
+        if let id = idCompte { d["boites"] = Dictionary(uniqueKeysWithValues: personnes.filter { $0.id != personne.id }.compactMap { p in reglages.dictionary(forKey: boite(id, p.id)).map { (p.id, $0) } }) }
         return d
     }
     func exporter() -> URL? {
@@ -740,7 +810,7 @@ final class Magasin {
     }
     /// Avec le serveur, les identifiants et les clés : uniquement dans un fichier fermé par un mot de passe.
     func exporterComplet(_ mot: String) async -> URL? {
-        guard !demo, let compte = (source as? SourceXtream)?.compte, let c = try? JSONEncoder().encode(compte) else { return nil }
+        guard !demo, let compte = source?.abonne, let c = try? JSONEncoder().encode(compte) else { return nil }
         await ecriture?.value
         var d = contenu(); d["compte"] = c
         var cles: [String: String] = [:]
@@ -754,7 +824,7 @@ final class Magasin {
             return u
         }.value
     }
-    private static let services = ["tmdb", "opensubtitles"]
+    private static let services = ["tmdb", "opensubtitles", "parental"]
     static func lireFichier(_ u: URL) -> Data? {
         let acces = u.startAccessingSecurityScopedResource()
         defer { if acces { u.stopAccessingSecurityScopedResource() } }
@@ -765,7 +835,17 @@ final class Magasin {
         guard let d = try? PropertyListSerialization.propertyList(from: x, format: nil) as? [String: Any], d["aura"] != nil else { return nil }
         return d
     }
-    private func appliquer(_ d: [String: Any]) {
+    /// La sauvegarde remet chacun à sa place : les affaires d'une personne ne vont jamais chez une autre.
+    private func appliquerPersonnes(_ d: [String: Any], _ compte: String?) {
+        guard let l = (d["personnes"] as? Data).flatMap({ try? JSONDecoder().decode([Personne].self, from: $0) }), l.contains(where: { $0.id.isEmpty }), let ici = d["personne"] as? String, let p = l.first(where: { $0.id == ici }) else { return }
+        personnes = l + personnes.filter { x in !l.contains { $0.id == x.id } }; rangerPersonnes()
+        if p.id != personne.id { if let compte { archiver(compte) }; personne = p; if let compte { ouvrirArchive(compte) }; reglages.set(p.id, forKey: "personne") } else { personne = p }
+        for (q, m) in d["menus"] as? [String: [String]] ?? [:] { reglages.set(m, forKey: cleMenus(q)) }
+        if let compte { for (q, b) in d["boites"] as? [String: [String: Any]] ?? [:] where q != p.id && l.contains(where: { $0.id == q }) { reglages.set(b.filter { Self.clesCompte.contains($0.key) }, forKey: boite(compte, q)) } }
+        lireMenus()
+    }
+    private func appliquer(_ d: [String: Any], _ compte: String? = nil) {
+        appliquerPersonnes(d, compte ?? idCompte)
         // Ce qui manque dans une vieille sauvegarde n'a pas été retiré : le prochain échange avec la TV repart de zéro.
         oublierEchanges()
         for k in Self.clesSauvees { if let v = d[k] { reglages.set(v, forKey: k) } }
@@ -786,15 +866,15 @@ final class Magasin {
         guard let d = Self.lireContenu(clair) else { return .illisible }
         let compte = (d["compte"] as? Data).flatMap { try? JSONDecoder().decode(Compte.self, from: $0) }
         var neuf: (Compte, InfosCompte)?
-        if !sansCompte, let compte, compte != (source as? SourceXtream)?.compte {
-            do { neuf = (compte, try await SourceXtream(compte: compte).infos()) } catch { return .serveur(error.localizedDescription) }
+        if !sansCompte, let compte, compte != source?.abonne {
+            do { neuf = (compte, try await compte.source.infos()) } catch { return .serveur(error.localizedDescription) }
         }
         // Le compte en place garde ce qui est à lui : il reste dans la liste des comptes.
         if let neuf { if demo { deconnecter() }; await basculer(vers: Self.empreinte(neuf.0)) } else { await ecriture?.value }
         // Un autre abonnement a d'autres numéros : rien de l'ancien ne doit rester mêlé au nouveau.
         if neuf != nil { for k in Self.clesCompte { reglages.removeObject(forKey: k) } }
         for (k, v) in d["cles"] as? [String: String] ?? [:] where Self.services.contains(k) { Coffre.secret(k, v) }
-        appliquer(d)
+        appliquer(d, neuf.map { Self.empreinte($0.0).joined() })
         if let (c, i) = neuf { installer(c, i, demander: false, connu: true); compteOuvert() } else { relire() }
         return .bon
     }
@@ -816,6 +896,11 @@ final class Magasin {
         case .episode(let s, let e, let suite): r.serie = s.id; r.episode = e.leger; r.suivant = suite.first?.leger
         default: return
         }
+        switch m.contexte {
+        case .film(let f, _): suivi(Trakt.Titre(tmdb: f.tmdb), position, duree, r.terminee)
+        case .episode(let s, let e, _): suivi(Trakt.Titre(tmdb: s.tmdb, saison: e.saison, numero: e.numero), position, duree, r.terminee)
+        default: break
+        }
         reprises[m.id] = r
         if reprises.count > 8000 { for k in reprises.sorted(by: { $0.value.date < $1.value.date }).prefix(500).map(\.key) { reprises[k] = nil } }
         enregistrerReprises()
@@ -830,16 +915,26 @@ final class Magasin {
     }
     func marquerVu(_ f: Film, _ vu: Bool) {
         for v in f.versions { reprises["film-\(v.id)"] = nil }
-        if vu { reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: .now) }
+        if vu { reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: .now); suivi(Trakt.Titre(tmdb: f.tmdb), 0, 0, true) }
         enregistrerReprises()
     }
     func marquerVu(_ l: [Episode], _ s: Serie, _ vu: Bool, parmi tous: [Episode] = []) {
         for (i, e) in l.enumerated() {
+            if vu { suivi(Trakt.Titre(tmdb: s.tmdb, saison: e.saison, numero: e.numero), 0, 0, true) }
             let d = Double(e.duree ?? 2700)
             // Le dernier de la liste est le plus récent : la série reprend juste après lui.
             reprises[s.cleEpisode(e.saison, e.numero)] = vu ? Reprise(serie: s.id, episode: e.leger, suivant: tous.firstIndex { $0.id == e.id }.flatMap { $0 + 1 < tous.count ? tous[$0 + 1].leger : nil }, position: d, duree: d, date: .now.addingTimeInterval(Double(i - l.count) / 100)) : nil
         }
         enregistrerReprises()
+    }
+    /// Ce qui a été vu dans une autre appli se coche ici, sans toucher à ce qui est en cours.
+    func cocher(films: Set<Int>, episodes: [Trakt.Titre]) {
+        var n = 0
+        for t in films { guard let f = vitrine.filmParTmdb[t], !f.versions.contains(where: { reprises["film-\($0.id)"] != nil }) else { continue }; reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: Date(timeIntervalSince1970: 1)); n += 1 }
+        for t in episodes { guard let s = vitrine.serieParTmdb[t.tmdb], reprises[s.cleEpisode(t.saison, t.numero)] == nil else { continue }
+            // Une date très ancienne, dans l'ordre des épisodes : la série reprend après le dernier, sans passer devant ce qu'on regarde ici.
+            reprises[s.cleEpisode(t.saison, t.numero)] = Reprise(serie: s.id, episode: Episode(id: 0, saison: t.saison, numero: t.numero, titre: "", resume: "", image: nil, duree: nil, format: "mp4"), position: 2700, duree: 2700, date: Date(timeIntervalSince1970: Double(t.saison * 1000 + t.numero))); n += 1 }
+        if n > 0 { enregistrerReprises() }
     }
     /// Encodage et écriture hors du fil de l'écran, dans l'ordre des changements.
     private func enregistrerReprises() {
@@ -1037,7 +1132,7 @@ final class Magasin {
                 guard (k.compactMap { entrees[$0]?.date }.max() ?? .distantPast) < x.date else { continue }
                 for y in k { entrees[y] = nil }
                 if !x.terminee { entrees[k[0]] = .init(cle: k[0], position: x.position, duree: x.duree, date: x.date, titre: f.titre, image: f.affiche ?? "") }
-            } else if let s = x.serie.flatMap({ vitrine.serieParId[$0] }), let e = x.episode {
+            } else if let s = x.serie.flatMap({ vitrine.serieParId[$0] }), let e = x.episode, e.id > 0 {
                 let sid = version(.serie(s)).id
                 if x.terminee { vus.insert("ep:\(sid):\(e.id)") }
                 guard derniere(serie: s) == x else { continue }
@@ -1095,8 +1190,8 @@ final class Magasin {
     }
     /// Pour ne jamais mêler deux abonnements : chaque appareil résume le sien avec la clé partagée, illisible sans elle.
     func marqueCompte(_ sel: String) -> [String]? {
-        guard let c = (source as? SourceXtream)?.compte else { return nil }
-        return Self.marques(c.serveur.host ?? "", c.utilisateur, sel)
+        guard let c = source?.abonne else { return nil }
+        return Self.marques(c.estListe ? c.utilisateur : c.serveur.host ?? "", c.utilisateur, sel) + (personne.cle.isEmpty ? [] : [Self.marques(personne.cle, "", sel)[0]])
     }
     nonisolated static func marques(_ hote: String, _ nom: String, _ sel: String) -> [String] {
         [hote, nom].map { SHA256.hash(data: Data((sel + $0.lowercased()).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
@@ -1182,13 +1277,13 @@ struct Annonce: Hashable, Identifiable, Sendable {
 /// Les rangées de l'accueil, dans l'ordre choisi.
 struct Rangee: Hashable, Identifiable {
     enum Genre: String, CaseIterable {
-        case reprendre, episodes, avenir, liste, tendances, films, series, chaines, sport, filmsNotes, seriesNotees, rayons
+        case reprendre, episodes, avenir, liste, tendances, films, series, chaines, sport, decouvrir, filmsNotes, seriesNotees, rayons
         /// L'ordre d'origine jusqu'à la 2.2 : gardé tel quel, il laisse la place au nouveau.
         static let ancienOrdre = "reprendre,chaines,sport,episodes,liste,tendances,films,series,filmsNotes,seriesNotees,rayons"
         var nom: String {
             switch self {
             case .reprendre: "Reprendre"; case .chaines: "Tes chaînes favorites"; case .sport: "Sport du jour"; case .episodes: "Nouveaux épisodes"; case .avenir: "À venir"; case .liste: "Ma liste"; case .tendances: "Top 10 de la semaine"
-            case .films: "Nouveaux films"; case .series: "Nouvelles séries"; case .filmsNotes: "Films les mieux notés"; case .seriesNotees: "Séries les mieux notées"; case .rayons: "Rayons de films"
+            case .films: "Nouveaux films"; case .series: "Nouvelles séries"; case .filmsNotes: "Films les mieux notés"; case .seriesNotees: "Séries les mieux notées"; case .rayons: "Rayons de films"; case .decouvrir: "Plateformes et genres"
             }
         }
     }

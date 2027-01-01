@@ -125,11 +125,15 @@ fun SearchScreen(
     }
     // un résultat ouvert : la recherche rejoint les « Recherches récentes »
     fun keepQuery(id: String = "") { if (id.isNotEmpty()) opened = "${query.trim()}|$id"; scope.launch { repo.prefs.addRecentSearch(query) } }
+    LaunchedEffect(Unit) { DeepLink.recherche.collect { if (it != null) { query = it; DeepLink.recherche.value = null } } }
     LaunchedEffect(autoFocus) { if (autoFocus) { delay(80); keysState.scrollToItem(0); runCatching { firstKey.requestFocus() } } }
     var voice by remember { mutableStateOf(false) }
     val voiceField = remember { androidx.compose.ui.focus.FocusRequester() }
     val ime = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(voice) { if (voice) { delay(60); runCatching { voiceField.requestFocus() }; ime?.show() } }
+    // un micro proposé par l'appareil (Google) : on dicte directement ; sinon, la dictée du clavier
+    val ctxV = androidx.compose.ui.platform.LocalContext.current; val parole = remember { dictee() }; val parle = remember { !UiMode.preview && parole.resolveActivity(ctxV.packageManager) != null }
+    val ecoute = if (UiMode.preview) null else androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { query = it } }
     fun endVoice() { ime?.hide(); voice = false; scope.launch { delay(80); keysState.scrollToItem(0); withFrameNanos { }; runCatching { firstKey.requestFocus() } } }
     androidx.activity.compose.BackHandler(enabled = voice) { endVoice() }
 
@@ -174,7 +178,7 @@ fun SearchScreen(
             item { Key("⌫", KEY * 2, Modifier.shotFocus("key:⌫")) { query = query.dropLast(1) } }
             item { Key("Espace", 92.dp) { if (query.isNotEmpty() && !query.endsWith(" ")) query += " " } }
             item { Key("Effacer", 92.dp) { query = "" } }
-            item { Key("🎤 Voix", 92.dp) { voice = true } }
+            item { Key("🎤 Voix", 92.dp) { if (!parle || runCatching { ecoute!!.launch(parole) }.isFailure) voice = true } }
         }
         // dictée : la consigne reste (sans elle, rien n'indique quoi faire), en 14 sp
         if (voice) { Spacer(Modifier.height(6.dp)); Text("Maintiens le bouton Alexa (micro) de la télécommande, parle, puis relâche. Retour : clavier de Lucarne.",
@@ -388,3 +392,7 @@ private val KEY = 44.dp
 private val KEY_H = 40.dp
 private val KEY_GAP = 5.dp
 private val POSTER_W = 96.dp
+
+/** La reconnaissance vocale de l'appareil, en français ; rien n'est enregistré par Lucarne. */
+fun dictee() = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Un film, une série ou une chaîne")

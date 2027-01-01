@@ -30,7 +30,9 @@ final class ParcoursTests: XCTestCase {
 
     @MainActor func test1Connexion() {
         let app = XCUIApplication(); app.launch()
-        XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 40)); XCTAssertFalse(app.buttons["connexion"].isEnabled); photo("01-connexion")
+        XCTAssertTrue(app.buttons["choix-xtream"].waitForExistence(timeout: 40)); sleep(1); photo("01-connexion")
+        app.buttons["choix-m3u"].tap(); XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 8)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01b-m3u")
+        app.buttons["Revenir au choix"].tap(); app.buttons["choix-xtream"].tap(); XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 8)); sleep(1); photo("01c-xtream")
     }
     @MainActor func test2Direct() {
         let app = ouvrir()
@@ -70,6 +72,21 @@ final class ParcoursTests: XCTestCase {
         app.buttons["toutes"].firstMatch.tap(); sleep(2); photo("44-categories"); app.buttons["Fermer"].firstMatch.tap(); sleep(1)
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
+    }
+    /// Les nouveautés de la 3.0 : profils, menus masqués, Twitch.
+    @MainActor func test0Nouveautes() {
+        let app = ouvrir(["-profils", "-twitch"])
+        XCTAssertTrue(app.buttons["personne-Camille"].waitForExistence(timeout: 40), "« Qui regarde ? » ne s'ouvre pas"); sleep(1); photo("60-qui")
+        app.buttons["personne-Camille"].tap(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 30)); sleep(2); photo("61-accueil-profil")
+        onglet(app, "Direct"); app.buttons["vue-Twitch"].firstMatch.tap(); XCTAssertTrue(app.buttons["twitch-atelier_du_bois"].waitForExistence(timeout: 10)); sleep(1); photo("62-twitch")
+        app.buttons["twitch-atelier_du_bois"].tap(); XCTAssertTrue(app.buttons["fermer-twitch"].waitForExistence(timeout: 10)); sleep(6); photo("63-twitch-lecteur"); sleep(14); photo("63b-twitch-lecteur"); print("TCHAT", app.webViews.count, app.webViews.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label)); app.buttons["fermer-twitch"].tap(); sleep(2)
+        onglet(app, "Accueil"); app.buttons["Réglages"].firstMatch.tap(); sleep(2)
+        for _ in 0..<8 where !app.buttons["menus"].isHittable { app.swipeUp(velocity: .slow) }; photo("64-reglages"); app.buttons["menus"].tap(); sleep(1)
+        for m in ["sport", "films"] { let b = app.switches["menu-" + m].firstMatch; b.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1) }; photo("65-menus")
+        XCTAssertFalse(app.tabBars.buttons["Films"].exists, "L'onglet Films reste affiché")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["profils"].tap(); sleep(1); photo("66-profils")
+        app.buttons["ajouter-profil"].tap(); sleep(1); photo("67-nouveau-profil"); app.buttons["Annuler"].tap(); sleep(1)
+        app.switches["code-parental"].coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); photo("68-code"); app.buttons["Annuler"].tap(); sleep(1)
     }
     /// Enregistrer une chaîne tout en la regardant, fermer le lecteur, rouvrir, arrêter, puis relire ce qui a été gardé. Sur iPhone et sur iPad.
     @MainActor func test9Enregistrer() {

@@ -29,6 +29,7 @@ import kotlin.concurrent.thread
  *
  *  - GET  /lier?code=1234&nom=…  → {"cle":…} : une seule fois, pendant que le code est affiché ;
  *  - GET  /etat                  → les préférences, avec leur empreinte (ETag) ;
+ *  - POST /commande            → télécommande : une touche, une recherche, un titre à ouvrir ([Commande]) ;
  *  - PUT  /etat (If-Match)       → les préférences fusionnées ; 412 si elles ont changé entre-temps, l'iPhone recommence.
  */
 class PhoneLink(private val ctx: Context, private val prefs: Prefs) {
@@ -122,11 +123,15 @@ class PhoneLink(private val ctx: Context, private val prefs: Prefs) {
             return PhoneProtocol.Reply(200, JSONObject().put("cle", key).put("tv", Build.MODEL ?: "Télé").put("id", me()).toString())
         }
         val me = synchronized(lock) { entries.firstOrNull { PhoneProtocol.same(it.key, q.headers["x-cle"].orEmpty()) } } ?: return PhoneProtocol.Reply(401)
+        if (q.path == "/commande") { if (q.method != "POST") return PhoneProtocol.Reply(404); val a = Commande.lire(q.body) ?: return PhoneProtocol.Reply(400)
+            // un numéro de film n'a de sens que chez le même fournisseur
+            if (a.first == "ouvrir" && runBlocking { prefs.account.first() }?.let { PhoneProtocol.accountMark(it, me.key) } != JSONObject(q.body).optString("compte")) return PhoneProtocol.Reply(412)
+            if (!ReminderBus.appInFront) return PhoneProtocol.Reply(409); Commande.faire(a); return PhoneProtocol.Reply(200) }
         if (q.path != "/etat") return PhoneProtocol.Reply(404)
         return runBlocking { write.withLock {
             val now = prefs.exportValues(); val tag = PhoneProtocol.tag(now)
             when (q.method) {
-                "GET" -> PhoneProtocol.Reply(200, PrefsCodec.encode(now), tag, prefs.account.first()?.let { PhoneProtocol.accountMark(it, me.key) })
+                "GET" -> PhoneProtocol.Reply(200, PrefsCodec.encode(now), tag, prefs.account.first()?.let { PhoneProtocol.accountMark(it, me.key, Personne.cle(prefs.personne.first())) })
                 "PUT" -> {
                     if (q.headers["if-match"] != tag) return@withLock PhoneProtocol.Reply(412)
                     // Un film en cours écrit sa position toutes les quelques secondes : on ne remplace rien sous ses pieds.
@@ -172,9 +177,10 @@ object PhoneProtocol {
         a is Inet6Address && ((a.address[0].toInt() and 0xFE) == 0xFC || me is Inet6Address && a.address.take(8) == me.address.take(8))
 
     /** L'abonnement résumé avec la clé partagée : l'iPhone vérifie que c'est le même, sans que rien de lisible ne circule. */
-    fun accountMark(a: Account, key: String): String {
-        val host = runCatching { java.net.URI(a.host.trim().let { if ("://" in it) it else "http://$it" }).host }.getOrNull() ?: a.host
-        return listOf(host, a.user).joinToString(".") { hash(key + it.lowercase()).take(16) }
+    fun accountMark(a: Account, key: String, personne: String = ""): String {
+        // Deux listes M3U du même site sont deux comptes différents.
+        val host = if (M3u.est(a)) a.user else runCatching { java.net.URI(a.host.trim().let { if ("://" in it) it else "http://$it" }).host }.getOrNull() ?: a.host
+        return (listOf(host, a.user) + listOfNotNull(personne.takeIf { it.isNotEmpty() })).joinToString(".") { hash(key + it.lowercase()).take(16) }
     }
 
     fun hash(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

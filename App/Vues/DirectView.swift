@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct DirectView: View {
-    enum Vue: String, CaseIterable { case chaines = "Chaînes", guide = "Guide", sport = "Sport" }
+    enum Vue: String, CaseIterable { case chaines = "Chaînes", guide = "Guide", sport = "Sport", twitch = "Twitch"
+        var menu: MenuLucarne { switch self { case .chaines: .direct; case .guide: .guide; case .sport: .sport; case .twitch: .twitch } }
+        /// Celles que l'utilisateur garde.
+        static func affichees(_ m: Set<MenuLucarne>) -> [Vue] { allCases.filter { !m.contains($0.menu) } }
+    }
     enum Moment: String, CaseIterable { case maintenant = "En ce moment", ensuite = "Ensuite", soir = "Ce soir" }
     @Environment(Magasin.self) private var magasin
     @State private var moment = Moment.maintenant
@@ -21,11 +25,13 @@ struct DirectView: View {
             case .chaines: liste(v, choix, postes)
             case .guide: VStack(spacing: 0) { HStack(spacing: 0) { pastilles(v, choix); menuJour }.padding(.vertical, 5); if magasin.partiel { ProgressView().controlSize(.large).frame(maxHeight: .infinity) } else { let j = min(jour, magasin.joursGuide); GuideView(postes: postes, jour: j).id("\(choix ?? "")-\(j)") } }
             case .sport: SportView()
+            case .twitch: TwitchView()
             }
         }
         .navigationTitle("Direct").navigationBarTitleDisplayMode(.inline)
+        .onChange(of: magasin.menusMasques, initial: true) { let l = Vue.affichees(magasin.menusMasques); if !l.contains(vue), let p = l.first { vue = p } }
         .toolbar {
-            ToolbarItem(placement: .principal) { Selecteur(choix: Vue.allCases.map { ($0, $0.rawValue) }, actif: $vue) }
+            ToolbarItem(placement: .principal) { let l = Vue.affichees(magasin.menusMasques); if l.count > 1 { Selecteur(choix: l.map { ($0, $0.rawValue) }, actif: $vue) } else { Text(vue.rawValue).font(.titre(20)) } }
             if vue == .chaines, choix == "favoris", magasin.postesFavoris.count > 1 { ToolbarItem(placement: .topBarLeading) { Button { trier = true } label: { Image(systemName: "arrow.up.arrow.down") }.accessibilityLabel("Trier les favoris") } }
             ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) }
         }

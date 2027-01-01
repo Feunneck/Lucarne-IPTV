@@ -2,6 +2,7 @@ import Foundation
 
 /// Contenus inventés et flux de test publics d'Apple : sert à découvrir l'appli et aux captures automatiques.
 struct SourceDemo: Source {
+    var abonne: Compte? { nil }
     private static let noms: [(String, String)] = [
         ("|FR| Aurore 1 HD", "gen"), ("|FR| Aurore 1 FHD", "gen4"), ("|FR| Aurore 1 4K HDR UHD (Edition Spéciale)", "gen4"), ("Boréale FHD", "gen"), ("Canal Lune HD", "gen"), ("Midi 7 HD", "gen"), ("Ville Lumière FHD", "gen"),
         ("Stade Nova 4K", "sport"), ("Stade Nova HD", "sport"), ("Vélodrome HD", "sport"), ("Grand Large Sport FHD", "sport"),

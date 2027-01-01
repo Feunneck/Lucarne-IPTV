@@ -15,7 +15,7 @@ import java.util.Locale
 object PrefsCodec {
     const val FORMAT = "aura-tv-prefs"
     /** Clés jamais sauvegardées ni restaurées : le compte actif et la liste des profils. */
-    val EXCLUDED = setOf("host", "user", "pass", "name", "accounts", ParCompte.MARQUE)
+    val EXCLUDED = setOf("host", "user", "pass", "name", "accounts", ParCompte.MARQUE, "personne")
     fun isUserData(key: String) = key == "continue" || key == ReminderCodec.KEY || key == "watched" || key == "hidden_cats" || key.startsWith("fav_") || key.startsWith("q:")
 
     fun hasUserData(values: Map<String, Any>) = values.any { (k, v) ->
@@ -69,7 +69,7 @@ object PrefsCodec {
             }.getOrNull()
         }.toMap()
     /** À quel profil sont les données, et celles des autres (depuis la 2.3) ; un nom de fichier en dépend : que des empreintes. */
-    private val EMPREINTE = Regex("[0-9a-f]{16}(\\.[0-9a-f]{16})?")
+    private val EMPREINTE = Regex("[0-9a-f]{16}(~[a-z0-9]{1,8})?(\\.[0-9a-f]{16})?")
     fun profil(text: String): String? = runCatching { Json.parseToJsonElement(text).jsonObject["profil"]?.jsonPrimitive?.content }.getOrNull()?.takeIf(EMPREINTE::matches)
     fun autres(text: String): Map<String, Map<String, Any>> =
         runCatching { Json.parseToJsonElement(text).jsonObject["autres"]?.jsonObject?.filterKeys(EMPREINTE::matches)?.mapValues { lire(it.value.jsonObject) } }.getOrNull().orEmpty()

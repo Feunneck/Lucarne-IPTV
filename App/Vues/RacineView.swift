@@ -14,7 +14,8 @@ enum Etape: Hashable {
     case echange
     case widgets
     case siri
-    case tele
+    case tele, menus, profils, trakt, twitch, manette
+    case etagere(String)
 }
 
 struct RacineView: View {
@@ -29,12 +30,18 @@ struct RacineView: View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.onglet) {
             Tab("Accueil", systemImage: "house.fill", value: 0) { Pile(accueil: true) { AccueilView(onglet: $navigation.onglet) } }
-            Tab("Direct", systemImage: "tv.fill", value: 1) { Pile { DirectView() } }
-            Tab("Films", systemImage: "film.fill", value: 2) { Pile { CatalogueView(type: .films) } }
-            Tab("Séries", systemImage: "rectangle.stack.fill", value: 3) { Pile { CatalogueView(type: .series) } }
-            Tab("Recherche", systemImage: "magnifyingglass", value: 4, role: .search) { Pile { RechercheView() } }
+            if !DirectView.Vue.affichees(magasin.menusMasques).isEmpty { Tab("Direct", systemImage: "tv.fill", value: 1) { Pile { DirectView() } } }
+            if !magasin.menusMasques.contains(.films) { Tab("Films", systemImage: "film.fill", value: 2) { Pile { CatalogueView(type: .films) } } }
+            if !magasin.menusMasques.contains(.series) { Tab("Séries", systemImage: "rectangle.stack.fill", value: 3) { Pile { CatalogueView(type: .series) } } }
+            if !magasin.menusMasques.contains(.recherche) { Tab("Recherche", systemImage: "magnifyingglass", value: 4, role: .search) { Pile { RechercheView() } } }
         }
         .overlay { MiniLecteur() }
+        // L'onglet ouvert vient d'être masqué, ou la personne suivante ne l'affiche pas.
+        .onChange(of: magasin.menusMasques, initial: true) {
+            let m = magasin.menusMasques, parti = switch navigation.onglet { case 1: DirectView.Vue.affichees(m).isEmpty; case 2: m.contains(.films); case 3: m.contains(.series); case 4: m.contains(.recherche); default: false }
+            if parti { navigation.onglet = 0 }
+        }
+        .fullScreenCover(isPresented: Bindable(magasin).demanderQui) { QuiRegardeView() }
         .fullScreenCover(isPresented: $lecteur.presente) { LecteurView() }
         .sheet(isPresented: $diffusion.telecommande) { TelecommandeView() }
         // Un mini-lecteur oublié en pause garderait la seule connexion de l'abonnement.
@@ -65,6 +72,7 @@ struct Pile<C: View>: View {
     @State private var chemin: [Etape] = []
     @Namespace private var espace
     @Environment(Navigation.self) private var navigation
+    @Environment(Magasin.self) private var magasin
 
     var body: some View {
         NavigationStack(path: $chemin) {
@@ -77,7 +85,7 @@ struct Pile<C: View>: View {
                         case .fiche(let o, let d): FicheView(oeuvre: o).navigationTransition(.zoom(sourceID: d, in: espace))
                         case .rayon(let t, let id): GrilleView(type: t, rayon: id)
                         case .liste: MaListeView()
-                        case .reglages: ReglagesView()
+                        case .reglages: if magasin.personne.enfant { ReglagesEnfantView() } else { ReglagesView() }
                         case .categories(let t): CategoriesView(type: t)
                         case .rangees: RangeesView()
                         case .personne(let p): PersonneView(personne: p)
@@ -87,6 +95,12 @@ struct Pile<C: View>: View {
                         case .widgets: WidgetsView()
                         case .siri: SiriView()
                         case .tele: LienTeleView()
+                        case .menus: MenusView()
+                        case .profils: ProfilsView()
+                        case .trakt: TraktView()
+                        case .twitch: TwitchView()
+                        case .manette: ManetteView()
+                        case .etagere(let id): EtagereView(id: id)
                         }
                     }
                     .background { FondLucarne() }

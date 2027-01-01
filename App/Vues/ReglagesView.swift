@@ -5,6 +5,8 @@ struct ReglagesView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(Rappels.self) private var rappels
     @Environment(MiseAJour.self) private var maj
+    @Environment(LienTele.self) private var lien
+    @State private var demandeCode: (() -> Void)?
     @State private var passage: String?
     @State private var ajouter = false
     @State private var erreurCompte: String?
@@ -28,6 +30,10 @@ struct ReglagesView: View {
             if let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 15 * 86400 {
                 Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte)
             }
+            Section("Profils et menus") {
+                NavigationLink(value: Etape.profils) { HStack { Titre("Profils", "person.2"); Spacer(); Text(magasin.personne.nom).foregroundStyle(.secondary) } }.accessibilityIdentifier("profils")
+                NavigationLink(value: Etape.menus) { HStack { Titre("Menus affichés", "square.grid.3x1.below.line.grid.1x2"); Spacer(); if !magasin.menusMasques.isEmpty { Text("\(magasin.menusMasques.count) masqué\(magasin.menusMasques.count > 1 ? "s" : "")").foregroundStyle(.secondary) } } }.accessibilityIdentifier("menus")
+            }.listRowBackground(Color.carte)
             Section {
                 Picker(selection: $magasin.langue) { Text("Français").tag("vf"); Text("Version originale").tag("vo") } label: { Titre("Langue", "waveform") }
                 Picker(selection: $magasin.sousTitres) { Text("Aucun").tag("non"); Text("Français").tag("fr"); Text("Ceux du film").tag("auto") } label: { Titre("Sous-titres", "captions.bubble") }
@@ -46,6 +52,8 @@ struct ReglagesView: View {
                 NavigationLink(value: Etape.siri) { Titre("Siri et Raccourcis", "mic") }
                 NavigationLink(value: Etape.widgets) { Titre("Widgets de l'écran d'accueil", "square.grid.2x2") }
                 NavigationLink(value: Etape.tele) { Titre("Lucarne sur la télé", "tv") }
+                if !lien.reliees.isEmpty { NavigationLink(value: Etape.manette) { Titre("Télécommande de la télé", "appletvremote.gen4") } }
+                NavigationLink(value: Etape.trakt) { Titre("Suivi Trakt", "checkmark.seal") }
                 NavigationLink(value: Etape.echange) { Titre("Échanger avec Aura TV", "arrow.left.arrow.right") }
             }.listRowBackground(Color.carte)
             Section {
@@ -95,7 +103,7 @@ struct ReglagesView: View {
                         Button { changer(p) } label: { HStack { Text(p.nom).foregroundStyle(.craie); Spacer(); if passage == p.id { ProgressView() } else if p.id == magasin.profilActif { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }
                             .disabled(passage != nil).deleteDisabled(p.id == magasin.profilActif)
                     }.onDelete { i in for p in i.map({ magasin.profils[$0] }) { magasin.oublierProfil(p) } }
-                    Button("Ajouter un compte") { ajouter = true }.disabled(passage != nil)
+                    Button("Ajouter un compte") { if CodeParental.actif { demandeCode = { ajouter = true } } else { ajouter = true } }.disabled(passage != nil)
                     if let erreurCompte { Text(erreurCompte).font(.footnote).foregroundStyle(.alerte) }
                 } header: { Text("Comptes") } footer: { Text("Chaque compte garde ses favoris, sa liste et ses reprises. Touche un compte pour y passer, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
             }
@@ -116,6 +124,7 @@ struct ReglagesView: View {
         }
         .scrollContentBackground(.hidden).interrupteurs().barrePleine("Réglages")
         .task { await rappels.actualiser() }
+        .sheet(isPresented: Binding(get: { demandeCode != nil }, set: { if !$0 { demandeCode = nil } })) { CodeView { let f = demandeCode; demandeCode = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { f?() } } }
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .sheet(isPresented: $ajouter) { ConnexionView(ajout: { ajouter = false }).overlay(alignment: .topTrailing) { Button("Fermer") { ajouter = false }.padding(20) } }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
@@ -128,6 +137,7 @@ struct ReglagesView: View {
         Task { do { try await magasin.passer(p.compte) } catch { erreurCompte = error.localizedDescription }; passage = nil }
     }
     private func deverrouiller() {
+        if CodeParental.actif { demandeCode = { magasin.montrerAdulte(true) }; return }
         let c = LAContext()
         guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { magasin.montrerAdulte(true); return }
         Task { if (try? await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Afficher les catégories adultes")) == true { magasin.montrerAdulte(true) } }

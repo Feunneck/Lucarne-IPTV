@@ -10,7 +10,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,14 +63,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Le lecteur est ouvert : quitter l'appli le réduit en fenêtre flottante au lieu de couper. */
-object Flottant { val actif = androidx.compose.runtime.mutableStateOf(false) }
+object Flottant { val actif = androidx.compose.runtime.mutableStateOf(false); /** Quand la fenêtre flottante s'est refermée : juste avant l'arrêt de l'appli, c'est que l'utilisateur l'a fermée. */ @Volatile var sortie = 0L }
 
 private const val AJOUT = "lucarne-srt"
 
 /** Les captures mettent ici un lecteur sans décodeur : l'ordinateur de compilation n'a ni son ni vidéo. */
 internal var lecteurDeBanc: (() -> Player)? = null
 
-private fun Activity.barres(cachees: Boolean) {
+fun Activity.barres(cachees: Boolean) {
     val c = WindowCompat.getInsetsController(window, window.decorView)
     c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (cachees) c.hide(WindowInsetsCompat.Type.systemBars()) else c.show(WindowInsetsCompat.Type.systemBars())
@@ -132,7 +134,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     var arrete by remember { mutableStateOf(false) }; var enAttente by remember { mutableStateOf(false) }
     fun jouer(url: String, a: Long = 0) { if (arrete) { enAttente = true; if (a > 0) depart = a; return }; erreur = null; attend = true; fini = false; abr.onSourceLoaded()
         val st = cle()?.let { SousTitres.pret(ctx, it) }; if (st != null) ajoutAuto = true
-        val m = if (st == null) MediaItem.fromUri(url) else MediaItem.Builder().setUri(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(st)).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("Ajoutés dans Lucarne").setId(AJOUT).build())).build()
+        val m = if (st == null) client.media(url).build() else client.media(url).setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(st)).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage("fr").setLabel("Ajoutés dans Lucarne").setId(AJOUT).build())).build()
         player.setMediaItem(m, if (a > 0) a else C.TIME_UNSET); player.prepare(); player.play()
     }
     // les sous-titres ajoutés s'affichent dès que le lecteur les connaît
@@ -157,7 +159,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
         garderPosition(repo, k, sid, episodes.getOrNull(i), if (i < 0) null else episodes.getOrNull(i + 1), player.currentPosition, player.duration, titre, sous, affiche)
     }
     LaunchedEffect(id, sid, relance) {
-        val fichier = cle()?.let { dl?.local(it, repo.prefs.marqueEnPlace().orEmpty()) }; local = fichier != null || enregistrement != null; LectureEnCours.id = cle()
+        val fichier = cle()?.let { dl?.local(it, repo.prefs.compteEnPlace().orEmpty()) }; local = fichier != null || enregistrement != null; LectureEnCours.id = cle()
         // un fichier du téléphone ne prend pas la connexion de l'abonnement : les téléchargements continuent
         if (!local) { StreamWatch.takeOver(proprio); dl?.bloquer(true) }
         if (enregistrement != null) {
@@ -171,7 +173,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                 val g = catalog.liveGroupById[id]; val ch = catalog.liveById[id] ?: run { erreur = "Cette chaîne n'existe plus chez ton fournisseur."; return@LaunchedEffect }
                 titre = g?.title ?: ch.name; affiche = g?.icon ?: ch.icon; secours = secours || repo.prefs.useTs.first()
                 enregistreur?.live?.value?.let { if (it.key != (g?.key ?: "#$id")) enregistreur.finish() }
-                val x = session?.takeIf { !secours && repo.prefs.livePause.first() }; tampon = false; differe = false; retard = 0
+                val x = session?.takeIf { !secours && client.tamponnable(id) && repo.prefs.livePause.first() }; tampon = false; differe = false; retard = 0
                 if (arrete) { enAttente = true; return@LaunchedEffect }
                 if (x != null && adopter[0]) { adopter[0] = false; erreur = null; tampon = true; auDirect() }
                 else if (x != null) {
@@ -194,7 +196,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                 if (i < 0) erreur = "Ce replay ne répond pas pour le moment. Réessaie dans un instant." else { base = debut; forme = essais[i].second; id = essais[i].first; if (essais[i].first == ids[0]) jouer(client.timeshiftForm(forme, id, debut, duree)) }
             }
             is PlayerTarget.Vod -> {
-                val gardeFilm = dl?.trouver("vod:$id", repo.prefs.marqueEnPlace().orEmpty())
+                val gardeFilm = dl?.trouver("vod:$id", repo.prefs.compteEnPlace().orEmpty())
                 val v = catalog.vodById[id] ?: run { if (local != null && gardeFilm != null) { titre = gardeFilm.titre; affiche = gardeFilm.image; sous = gardeFilm.sous; cleEnCours = "vod:$id"; jouer(local, repo.prefs.getPosition("vod:$id")) } else erreur = "Ce film n'existe plus chez ton fournisseur."; return@LaunchedEffect }; val g = catalog.vodGroupById[id]
                 titre = stripYear(g?.title ?: v.name); affiche = g?.icon ?: v.icon; sous = catalog.vodLabel(v)
                 val a = if (depart >= 0) depart else repo.prefs.getPosition("vod:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "vod:$id"; jouer(local ?: client.vodUrl(v.id, v.ext), a)
@@ -202,24 +204,28 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             is PlayerTarget.Episode -> {
                 if (episodes.isEmpty()) episodes = episodesDe(ctx, repo, sid)
                 val e = episodes.firstOrNull { it.id == id } ?: run { erreur = "Cet épisode est introuvable."; return@LaunchedEffect }
-                titre = stripYear(catalog.seriesGroupById[sid]?.title ?: dl?.trouver("ep:$sid:$id", repo.prefs.marqueEnPlace().orEmpty())?.titre.orEmpty()); affiche = catalog.seriesGroupById[sid]?.cover; sous = "S${e.season} E${e.number} · ${cleanEpisodeTitle(e.title)}"
+                titre = stripYear(catalog.seriesGroupById[sid]?.title ?: dl?.trouver("ep:$sid:$id", repo.prefs.compteEnPlace().orEmpty())?.titre.orEmpty()); affiche = catalog.seriesGroupById[sid]?.cover; sous = "S${e.season} E${e.number} · ${cleanEpisodeTitle(e.title)}"
                 val a = if (depart >= 0) depart else repo.prefs.getPosition("ep:$sid:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cleEnCours = "ep:$sid:$id"; jouer(local ?: client.seriesUrl(e.id, e.ext), a)
             }
         }
     }
     // passages connus (résumé, générique) et dernière demi-minute d'un épisode
-    var passages by remember(id) { mutableStateOf<List<Passage>>(emptyList()) }
+    var passages by remember { mutableStateOf<List<Passage>>(emptyList()) }; LaunchedEffect(id) { passages = emptyList() }
     LaunchedEffect(id, duree > 0) {
         val e = episode ?: return@LaunchedEffect; val t = catalog.seriesGroupById[sid]?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0
         if (t > 0 && duree > 0) { IntroSkip.load(t, e.season, e.number, duree); passages = IntroSkip.all(t, e.season, e.number) }
     }
-    val passage = if (duree <= 0) null else IntroSkip.at(pos, passages, duree)
-    val finProche = suivant != null && !fini && (passage?.kind == Passage.Kind.CREDITS || passages.none { it.kind == Passage.Kind.CREDITS } && UpNextRule.show(duree, pos))
+    // dérivés : la position change deux fois par seconde, le lecteur entier ne se redessine que si la réponse change
+    val passage by remember { derivedStateOf { if (duree <= 0) null else IntroSkip.at(pos, passages, duree) } }
+    val suivantIci by rememberUpdatedState(suivant)
+    val finProche by remember { derivedStateOf { suivantIci != null && !fini && (passage?.kind == Passage.Kind.CREDITS || passages.none { it.kind == Passage.Kind.CREDITS } && UpNextRule.show(duree, pos)) } }
+    val avanceMini by remember { derivedStateOf { if (duree > 0) (pos * 300 / duree) / 300f else null } }
     val auto by repo.prefs.autoSkip.collectAsState(false); val enchaine by repo.prefs.autoNext.collectAsState(true)
     val sautes = remember(id) { HashSet<Long>() }
     LaunchedEffect(passage, auto) { val p = passage; if (auto && p != null && p.kind != Passage.Kind.CREDITS && sautes.add(p.start)) p.end?.let { player.seekTo(it); note = if (p.kind == Passage.Kind.RECAP) "Résumé passé" else "Générique passé" } }
     fun aller(e: Episode) { retenir(); fini = false; pos = 0; duree = 0; id = e.id; tick++ }
-    fun zapper(n: Int) { retenir(); secours = false; essais = 0; epg = emptyList(); id = n; tick++ }
+    var bandeau by remember { mutableIntStateOf(0) }; LaunchedEffect(bandeau) { if (bandeau > 0) { delay(3_500); bandeau = 0 } }
+    fun zapper(n: Int) { bandeau++; retenir(); secours = false; essais = 0; epg = emptyList(); id = n; tick++ }
     var compte by remember { mutableIntStateOf(0) }
     LaunchedEffect(fini) { if (fini && suivant != null && enchaine) { for (n in 8 downTo 1) { compte = n; delay(1000); while (arrete) delay(300) }; aller(suivant) } else if (fini && suivant == null && !direct) commandes = true }
 
@@ -254,7 +260,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                     else { tampon = false; x.stop(); jouer(client.liveUrlTs(id)) }
                     return
                 }
-                if (direct && !secours) { secours = true; relance++; return }
+                if (direct && !secours) { client.autreLecture(client.liveUrl(id)); secours = true; relance++; return }
                 reconnecter(friendlyPlaybackError(e.errorCodeName).substringBefore('\n'))
             }
         }
@@ -315,7 +321,11 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
         // En pause derrière une autre appli : au bout d'une minute, la connexion est rendue et les téléchargements repartent.
         var repos: kotlinx.coroutines.Job? = null; var rendu = false; var garde = false
         val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) { repos?.cancel(); if (rendu) { rendu = false; scope.launch { StreamWatch.takeOver(proprio); dl?.bloquer(true); player.prepare() } } }
-            if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct && tampon && enregistreur?.live?.value != null) {
+            if (e == Lifecycle.Event.ON_START) Controle.derriere(ctx, false)
+            val fermee = android.os.SystemClock.elapsedRealtime() - Flottant.sortie < 1_500 && ctx.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+            // le son continue appli quittée ou écran éteint, sauf si l'on vient de fermer la fenêtre flottante
+            if (e == Lifecycle.Event.ON_STOP && Controle.voulu(ctx) && !UiMode.preview && !fermee && player.playWhenReady && erreur == null && !fini) { retenir(); Controle.derriere(ctx, true) }
+            else if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct && tampon && enregistreur?.live?.value != null) {
                 // l'enregistrement continue derrière, seule la lecture s'arrête ; une fois fini, la connexion est rendue
                 player.stop(); garde = true; repos = scope.launch { while (enregistreur.live.value != null) { if (session?.failed != null) enregistreur.finish(); delay(500) }; garde = false; session?.stop(); tampon = false; dl?.bloquer(false) }
             } else if (direct) { player.stop(); session?.stop(); tampon = false } else { player.pause(); if (!local) repos = scope.launch { delay(60_000); if (!Tele.enCours) { rendu = true; player.stop(); dl?.bloquer(false) } } } } else if (e == Lifecycle.Event.ON_START && arrete) { arrete = false; if (garde) { garde = false; auDirect() } else if (direct || enAttente) { enAttente = false; relance++ } } }
@@ -325,9 +335,19 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     LaunchedEffect(enLecture, ratio) { if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { act?.setPictureInPictureParams(PictureInPictureParams.Builder().setAspectRatio(ratio).setAutoEnterEnabled(enLecture).build()) } }
     DisposableEffect(act) {
         val ca = act as? androidx.activity.ComponentActivity
-        val f = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { Flottant.actif.value = it.isInPictureInPictureMode }
+        val f = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { if (Flottant.actif.value && !it.isInPictureInPictureMode) Flottant.sortie = android.os.SystemClock.elapsedRealtime(); Flottant.actif.value = it.isInPictureInPictureMode }
         ca?.addOnPictureInPictureModeChangedListener(f)
         onDispose { ca?.removeOnPictureInPictureModeChangedListener(f) }
+    }
+    // écran verrouillé, casque, montre : les mêmes commandes que dans l'appli
+    val voisins = if (direct) voisines(catalog, (cible as PlayerTarget.Live).cat, repo) else emptyList()
+    fun zap(n: Int) { val i = voisins.indexOfFirst { g -> g.variants.any { it.id == id } }; if (i >= 0 && voisins.size > 1) zapper(voisins[(i + n + voisins.size) % voisins.size].primary.id) }
+    fun basculer(oui: Boolean) { if (!oui) player.pause() else if (direct && !tampon && !enLecture) relance++ else { if (fini) { player.seekTo(0); fini = false }; player.play() } }
+    val zapIci by rememberUpdatedState<(Int) -> Unit> { zap(it) }; val basculeIci by rememberUpdatedState<(Boolean) -> Unit> { basculer(it) }; val suiteIci by rememberUpdatedState { suivant?.let { aller(it) } }; val sortieIci by rememberUpdatedState(onExit)
+    if (!UiMode.preview) {
+        DisposableEffect(direct, voisins.size > 1, suivant != null) { Controle.brancher(ctx, proprio, Controle.Commandes({ basculeIci(true) }, { basculeIci(false) }, if (direct && voisins.size > 1) ({ zapIci(-1) }) else if (!direct) ({ sauter(-10_000) }) else null, if (direct && voisins.size > 1) ({ zapIci(1) }) else if (suivant != null) ({ suiteIci(); Unit }) else null, if (direct || cible is PlayerTarget.Timeshift) null else ({ player.seekTo(it) }), { sortieIci() })); onDispose { } }
+        DisposableEffect(Unit) { onDispose { Controle.lacher(ctx, proprio) } }
+        LaunchedEffect(titre, sous, epg, enLecture, duree / 1000, id) { val t = System.currentTimeMillis() / 1000; val p = if (direct) epg.firstOrNull { t in it.start until it.stop } else null; Controle.montrer(ctx, p?.title ?: titre, if (direct) (if (p != null) titre else "En direct") else sous, enLecture, player.currentPosition.coerceAtLeast(0), duree) }
     }
     fun pleinEcran(oui: Boolean) {
         plein = oui; tick++
@@ -394,12 +414,25 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     @Composable fun Video(m: Modifier) {
         var large by remember { mutableIntStateOf(1) }; var saut by remember { mutableIntStateOf(0) }
         LaunchedEffect(saut) { if (saut != 0) { delay(700); saut = 0 } }
+        var niveau by remember { mutableStateOf<String?>(null) }; var glisse by remember { mutableFloatStateOf(0f) }; val zappe = direct && voisins.size > 1
+        DisposableEffect(Unit) { onDispose { act?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = -1f } } } }
         Box(m.background(Color.Black).onSizeChanged { large = it.width.coerceAtLeast(1) }) {
             if (!UiMode.preview) AndroidView({ c -> PlayerView(c).apply { useController = false; setShutterBackgroundColor(android.graphics.Color.BLACK); this.player = player } }, Modifier.fillMaxSize(), update = { it.keepScreenOn = enLecture || attend && erreur == null; it.resizeMode = if (remplir) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }, onRelease = { it.player = null })
             if (Flottant.actif.value) return@Box
-            Box(Modifier.fillMaxSize().pointerInput(verrou, direct, tampon) {
-                detectTapGestures(onTap = { if (!verrou) { commandes = !commandes; tick++ } }, onDoubleTap = { o -> if (!verrou && (!direct || tampon)) { val s = if (o.x < large / 2) -1 else 1; saut = if (saut.compareTo(0) == s) saut + s else s; sauter(s * 10_000L); tick++ } })
-            })
+            // au doigt : de côté pour changer de chaîne ; en plein écran, à gauche la luminosité, à droite le volume ; vers le bas pour réduire
+            Box(Modifier.fillMaxSize().pointerInput(verrou, seul, zappe) { if (verrou) return@pointerInput
+                var mode = 0; var sx = 0f; var sy = 0f; var gauche = false; var fin = 0f; val son = ctx.getSystemService(android.media.AudioManager::class.java)
+                detectDragGestures(onDragStart = { o -> sx = 0f; sy = 0f; gauche = o.x < size.width / 2; mode = if (o.y < size.height * 0.08f || o.y > size.height * 0.84f) -1 else 0 }, onDragCancel = { niveau = null; glisse = 0f },
+                    onDragEnd = { if (mode == 2 && kotlin.math.abs(sx) > size.width * 0.18f) zapIci(if (sx < 0) 1 else -1) else if (mode == 3 && sy > size.height * 0.3f) quitter(); niveau = null; glisse = 0f }) { c, d ->
+                    sx += d.x; sy += d.y; if (mode < 0) return@detectDragGestures
+                    if (mode == 0) { mode = if (kotlin.math.abs(sx) > kotlin.math.abs(sy)) (if (zappe) 2 else -1) else if (seul) 1 else if (sy > 0) 3 else -1
+                        if (mode == 1) fin = if (gauche) act?.window?.attributes?.screenBrightness?.takeIf { it >= 0 } ?: runCatching { android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f) else son?.let { it.getStreamVolume(3).toFloat() / it.getStreamMaxVolume(3) } ?: 0f }
+                    c.consume(); if (mode == 2) glisse = sx * 0.35f
+                    if (mode == 1) { fin = (fin - d.y / (size.height * 0.75f)).coerceIn(0f, 1f); if (gauche) act?.window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = fin.coerceAtLeast(0.02f) } } else son?.setStreamVolume(3, Math.round(fin * son.getStreamMaxVolume(3)), 0); niveau = (if (gauche) "Luminosité " else "Volume ") + "${Math.round(fin * 100)} %" }
+                } }.pointerInput(verrou, direct, tampon) { detectTapGestures(onTap = { if (!verrou) { commandes = !commandes; tick++ } }, onDoubleTap = { o -> if (!verrou && (!direct || tampon)) { val s = if (o.x < large / 2) -1 else 1; saut = if (saut.compareTo(0) == s) saut + s else s; sauter(s * 10_000L); tick++ } }) })
+            if (glisse != 0f) Box(Modifier.align(if (glisse > 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 26.dp).size(58.dp).graphicsLayer { alpha = (kotlin.math.abs(glisse) / 60f).coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) { Dessin(if (glisse > 0) Signe.PRECEDENT else Signe.SUIVANT, Craie, 20.dp) }
+            niveau?.let { Box(Modifier.align(Alignment.TopCenter).padding(top = 58.dp).background(Color.Black.copy(alpha = 0.65f), CircleShape).padding(horizontal = 18.dp, vertical = 10.dp)) { Texte(it, taille = 15, gras = FontWeight.SemiBold) } }
+            if (bandeau > 0 && !commandes && direct && erreur == null) { val n = System.currentTimeMillis() / 1000; Row(Modifier.align(Alignment.BottomStart).padding(14.dp).background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(18.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) { Logo(affiche, titre, Modifier.size(66.dp, 46.dp)); Column(Modifier.padding(horizontal = 12.dp).widthIn(max = 300.dp)) { Texte(titre, taille = 13, gras = FontWeight.SemiBold, couleur = Brume); Texte(epg.firstOrNull { n in it.start until it.stop }?.title ?: "En direct", taille = 16, gras = FontWeight.Bold) } } }
             if (saut != 0) Box(Modifier.align(if (saut < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 40.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 18.dp, vertical = 12.dp)) { Texte("${if (saut < 0) "−" else "+"}${kotlin.math.abs(saut) * 10} s", taille = 18, gras = FontWeight.Bold) }
             val e = erreur
             if (e != null) Column(Modifier.align(Alignment.Center).padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Texte(e, taille = 15, lignes = 4, centre = true); Bouton("Réessayer", principal = true) { essais = 0; erreur = null; relance++ } }
@@ -415,7 +448,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                         Spacer(Modifier.width(8.dp)); Rond("Options", fond = Color.Black.copy(alpha = 0.35f), onClick = { options() }) { Dessin(Signe.POINTS, Craie, 18.dp) }
                     }
                     if (e == null) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (seul) 46.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val gs = if (direct) voisines(catalog, (cible as PlayerTarget.Live).cat, repo) else emptyList(); val i = gs.indexOfFirst { g -> g.variants.any { it.id == id } }
+                        val gs = voisins; val i = gs.indexOfFirst { g -> g.variants.any { it.id == id } }
                         if (direct && gs.size > 1 && i >= 0) Rond("Chaîne précédente", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { zapper(gs[(i - 1 + gs.size) % gs.size].primary.id) }) { Dessin(Signe.PRECEDENT, Craie, 18.dp) }
                         if (!direct) Rond("Reculer de 10 secondes", taille = 48.dp, fond = Color.Black.copy(alpha = 0.4f), onClick = { sauter(-10_000); tick++ }) { Texte("−10", taille = 14, gras = FontWeight.Bold) }
                         if (!attend || !player.playWhenReady) Rond(if (enLecture) "Pause" else "Lecture", taille = 66.dp, fond = Paille, onClick = { if (fini) { player.seekTo(0); fini = false }; if (player.playWhenReady && enLecture) player.pause() else if (direct && !enLecture && !tampon) relance++ else player.play(); tick++ }) { Dessin(if (enLecture) Signe.PAUSE else Signe.LECTURE, Nuit, 24.dp) } else Spacer(Modifier.size(66.dp))
@@ -446,14 +479,14 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                 Texte(if (enchaine) "Épisode suivant dans $compte s" else "Épisode suivant", taille = 13, couleur = Brume); Texte("S${suivant.season} E${suivant.number} · ${cleanEpisodeTitle(suivant.title)}", taille = 17, titre = true, lignes = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Bouton("Lecture", principal = true, icone = Signe.LECTURE) { aller(suivant) }; Bouton("Rester ici") { fini = false; commandes = true } }
             } else if (finProche) Bouton("Épisode suivant", Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bas), true, Signe.SUIVANT) { player.seekTo(duree - 1); aller(suivant!!) }
-            else if (passage != null && passage.kind != Passage.Kind.CREDITS) Bouton(passage.kind.label, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bas), true, Signe.AVANT) { passage.end?.let { player.seekTo(it) } }
+            else passage?.takeIf { it.kind != Passage.Kind.CREDITS }?.let { p -> Bouton(p.kind.label, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bas), true, Signe.AVANT) { p.end?.let { player.seekTo(it) } } }
         }
     }
 
     if (petit) Box(Modifier.fillMaxSize().padding(start = cote)) {
         val now = heure() - if (tampon) retard / 1000 else 0; val p = if (direct) epg.firstOrNull { now in it.start until it.stop } else null
         MiniLecteur(player, ratio.toFloat(), p?.title ?: titre, erreur?.substringBefore('.') ?: if (fini && suivant != null && enchaine) "Épisode suivant dans $compte s" else if (rec != null) "Enregistrement · $titre" else if (direct) (if (!enLecture && !attend) "Direct en pause" else if (p == null) "En direct" else titre) else sous, direct && erreur == null, 
-            if (p != null) ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else if (!direct && duree > 0) pos.toFloat() / duree else null, enLecture || attend && player.playWhenReady, attend && player.playWhenReady, erreur != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = bas),
+            if (p != null) ((now - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else if (!direct) avanceMini else null, enLecture || attend && player.playWhenReady, attend && player.playWhenReady, erreur != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = bas),
             { if (erreur != null) { essais = 0; erreur = null; relance++ } else if (enLecture || attend && player.playWhenReady) player.pause() else if (direct && !tampon) relance++ else { if (fini) { player.seekTo(0); fini = false }; player.play() } }, { onExit() }) { onReduire?.invoke(false) }
     } else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures {} }) { if (seul) Box(Modifier.fillMaxSize().background(Color.Black)) { Video(Modifier.fillMaxSize()) }
     else Column(Modifier.fillMaxSize().background(Nuit).statusBarsPadding()) {

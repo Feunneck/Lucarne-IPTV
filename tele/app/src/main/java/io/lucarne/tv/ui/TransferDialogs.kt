@@ -191,10 +191,10 @@ fun PhonePairDialog(phone: io.lucarne.tv.data.PhoneLink, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose) {
         DialogBox {
             val done = state.justPaired
-            Text(if (done == null) "Relier ton iPhone" else "C'est relié", fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold)
+            Text(if (done == null) "Relier ton téléphone" else "C'est relié", fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             if (done == null) {
-                Text("Sur l'iPhone, ouvre Lucarne, puis Réglages et « Lucarne sur la télé ». Il doit être sur le même Wi-Fi.", fontSize = LucarneType.Label, color = LucarneColors.Muted)
+                Text("Sur le téléphone, ouvre Lucarne, puis Réglages et « Lucarne sur la télé ». Il doit être sur le même Wi-Fi.", fontSize = LucarneType.Label, color = LucarneColors.Muted)
                 Spacer(Modifier.height(16.dp))
                 Text(code, fontSize = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 10.sp, color = LucarneColors.Accent, modifier = Modifier.align(Alignment.CenterHorizontally))
             } else Text("$done et cette télé partagent maintenant tes reprises, tes favoris et tes épisodes vus.", fontSize = LucarneType.Label, color = LucarneColors.Muted)

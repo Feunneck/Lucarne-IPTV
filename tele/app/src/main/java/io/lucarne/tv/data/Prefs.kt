@@ -203,11 +203,11 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     private fun activer(p: MutablePreferences, a: Account) {
         if (!Demo.isDemo(a)) {
             separer(p)
-            val avant = p[MARQUE]; val ici = ParCompte.marque(a)
+            val avant = p[MARQUE]; val ici = ParCompte.marque(a, p[PERSONNE].orEmpty())
             if (avant != null && !ParCompte.memeService(avant, ici)) {
                 ParCompte.ranger(rangement, avant, p.asMap().mapKeys { it.key.name })
                 // jamais vu, mais même nom d'utilisateur : le même abonnement à une nouvelle adresse, il garde tout
-                if (ParCompte.fichier(rangement, ici).exists() || !ParCompte.memeNom(avant, ici)) {
+                if (ParCompte.fichier(rangement, ici).exists() || !ParCompte.memeNom(avant, ici) || ParCompte.personne(avant) != ParCompte.personne(ici)) {
                     p.asMap().keys.filter { ParCompte.estLie(it.name) }.forEach { p.remove(it) }
                     poser(p, ParCompte.retrouver(rangement, ici))
                 }
@@ -219,6 +219,25 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     /** Le profil dont les données sont en place, lisible tout de suite. */
     val marqueNow: kotlinx.coroutines.flow.StateFlow<String?> = ds.data.map { it[MARQUE] }
         .stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    val compteNow: kotlinx.coroutines.flow.StateFlow<String?> = ds.data.map { it[MARQUE]?.let(ParCompte::sansPersonne) }
+        .stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+    suspend fun compteEnPlace(): String? = marqueEnPlace()?.let(ParCompte::sansPersonne)
+
+    // ---------- Profils : qui regarde ----------
+    private val PERSONNES get() = stringPreferencesKey("personnes"); private val PERSONNE get() = stringPreferencesKey("personne")
+    val personnes: Flow<List<Personne>> = lu { Personne.lire(it[PERSONNES]) }
+    val personne: Flow<Personne> = lu { p -> Personne.active(Personne.lire(p[PERSONNES]), p[PERSONNE]) }
+    /** Ajoute ou modifie ; le principal (identifiant vide) existe toujours. */
+    suspend fun garderPersonne(x: Personne) = ds.edit { p -> val l = Personne.lire(p[PERSONNES]); p[PERSONNES] = Personne.ecrire(if (l.any { it.id == x.id }) l.map { if (it.id == x.id) x else it } else l + x) }.let { }
+    suspend fun choisirPersonne(id: String) = changer { p ->
+        if (Personne.lire(p[PERSONNES]).any { it.id == id } && p[PERSONNE].orEmpty() != id) { separer(p); p[PERSONNE] = id; actif(p)?.takeIf { !Demo.isDemo(it) }?.let { a -> activer(p, a.copy(pass = Secret.open(p[K.PASS]).orEmpty(), name = p[K.NAME].orEmpty())) } }
+    }
+    /** Captures. */
+    internal suspend fun choisirSansRanger(id: String) { ds.edit { it[PERSONNE] = id } }
+    /** Ses favoris et ses reprises partent avec lui, chez tous les comptes. */
+    suspend fun retirerPersonne(id: String) { if (id.isEmpty()) return; if (personne.first().id == id) choisirPersonne("")
+        changer { p -> p[PERSONNES] = Personne.ecrire(Personne.lire(p[PERSONNES]).filter { it.id != id }); for (a in parseAccounts(p[K.ACCOUNTS])) ParCompte.fichier(rangement, ParCompte.marque(a, id)).delete() } }
+
     suspend fun marqueEnPlace(): String? = ds.data.first()[MARQUE]
     /** Sauvegarde complète : les réglages, les données du profil en place et celles des autres. */
     suspend fun exporter(): String = marqueEnPlace().let { m -> PrefsCodec.encode(exportValues(), profil = m, autres = if (m == null) emptyMap() else ParCompte.autres(rangement, m)) }
@@ -263,11 +282,13 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         p[K.ACCOUNTS] = encodeAccounts(list)
         if (p[K.HOST] == a.host && p[K.USER] == a.user) {
             val next = list.firstOrNull()
-            if (next == null) { p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME) }
+            if (next == null) { p.remove(K.HOST); p.remove(K.USER); p.remove(K.PASS); p.remove(K.NAME)
+                // Plus aucun compte : ses favoris et ses reprises ne doivent pas attendre le suivant.
+                p.asMap().keys.filter { ParCompte.estLie(it.name) }.forEach { p.remove(it) }; p.remove(MARQUE) }
             else activer(p, next)
         }
         val m = ParCompte.marque(a)
-        if (list.none { ParCompte.memeService(ParCompte.marque(it), m) }) ParCompte.fichier(rangement, m).delete()
+        if (list.none { ParCompte.memeService(ParCompte.marque(it), m) }) (listOf("") + Personne.lire(p[PERSONNES]).map { it.id }).distinct().forEach { ParCompte.fichier(rangement, ParCompte.marque(a, it)).delete() }
     }
 
     suspend fun migrateSecrets(): Int {
@@ -342,7 +363,10 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     /** Titres vus jusqu'au bout (✓ dans la fiche d'une série). Un épisode vu l'est dans toutes les versions de la série :
      *  clé commune [sharedEpisodeKey] en plus de « ep:SID:EID ». */
     val watched: Flow<Set<String>> = lu { it[K.WATCHED].orEmpty() }
+    /** Trakt écoute ici : (clé, position, durée, vu). */
+    @Volatile var suivi: ((String, Long, Long, Boolean) -> Unit)? = null
     suspend fun markWatched(key: String, on: Boolean = true) = ds.edit { p ->
+        if (on && !key.startsWith("epn:") && key !in p[K.WATCHED].orEmpty()) suivi?.invoke(key, 0, 0, true)
         val s = p[K.WATCHED].orEmpty()
         p[K.WATCHED] = if (on) (s + key).let { if (it.size > 20_000) it.toList().takeLast(20_000).toSet() else it } else s - key
     }
@@ -539,6 +563,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     private fun seriesPrefix(key: String): String? = if (key.startsWith("ep:")) key.substringBeforeLast(':') + ":" else null
 
     suspend fun savePosition(key: String, ms: Long, durationMs: Long = 0L, title: String = "", image: String? = null, subtitle: String = "") = ds.edit { p ->
+        suivi?.invoke(key, ms, durationMs, false)
         val old = parseContinue(p[K.CONTINUE]).firstOrNull { it.key == key }
         // épisode suivant juste ouvert puis quitté avant 30 s : on garde la carte « Épisode suivant »
         if (ms <= FinDeTitre.COUP_D_OEIL && old?.next == true) return@edit

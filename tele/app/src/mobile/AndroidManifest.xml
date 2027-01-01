@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Écran éteint : servir la vidéo au Chromecast, ou finir un téléchargement. Une notification le dit. -->
+    <!-- Enregistrement programmé et rappels : à la minute près, même téléphone en veille -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -19,6 +22,9 @@
             android:windowSoftInputMode="adjustResize"
             tools:replace="android:configChanges,android:screenOrientation" />
         <service android:name=".mobile.Fond" android:exported="false" android:foregroundServiceType="mediaPlayback|dataSync" />
+        <receiver android:name=".mobile.Reveil" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="io.lucarne.tv.mobile.cast.OptionsTele" />
         <!-- La bibliothèque Chromecast enverrait des statistiques d'usage à Google : sans ce service, rien ne part. -->
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />

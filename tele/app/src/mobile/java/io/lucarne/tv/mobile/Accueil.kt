@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 class Actions(
     val film: (Int) -> Unit, val serie: (Int) -> Unit, val chaine: (Int) -> Unit, val lireFilm: (Int) -> Unit, val lireEpisode: (Int, Int) -> Unit,
     val replay: (Int, Long, Int) -> Unit, val personne: (Int) -> Unit, val reglages: () -> Unit, val telechargements: () -> Unit, val enregistrement: (String) -> Unit, val sport: () -> Unit, val tout: (String) -> Unit,
+    val twitch: (String) -> Unit = {}, val plateforme: (String) -> Unit = {}, val qui: () -> Unit = {}, val manette: () -> Unit = {},
 )
 
 /** Les rangées de l'accueil, dans le même ordre et avec les mêmes règles que la télé et l'iPhone. */
@@ -77,7 +78,8 @@ fun rangeesAccueil(repo: Repository, catalog: Repository.Catalog): List<Rail> {
             Triple(sid, "S${n.first} E${n.second} · $quand", catalog.seriesById[sid]?.cover.orEmpty())
         }
     }
-    val veutSport = remember(ordre) { HomeRows.parse(ordre).any { it.shown && it.row == HomeRows.Row.SPORT } }
+    val masques by io.lucarne.tv.data.Menu.caches.collectAsState()
+    val veutSport = remember(ordre, masques) { io.lucarne.tv.data.Menu.SPORT !in masques && HomeRows.parse(ordre).any { it.shown && it.row == HomeRows.Row.SPORT } }
     val sport by produceState(emptyList<Item>(), veutSport, catalog) {
         val hub = repo.sportHub ?: return@produceState
         if (!veutSport) { value = emptyList(); return@produceState }
@@ -91,11 +93,16 @@ fun rangeesAccueil(repo: Repository, catalog: Repository.Catalog): List<Rail> {
     }.value
 }
 
+/** Captures : des rangées inventées à la place de TMDB. */
+var decouvrirDeBanc: List<Rail> = emptyList()
+
 @Composable
 fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
     val rails = rangeesAccueil(repo, catalog)
     val une = rails.firstOrNull { it.shape == Shape.UNE }?.items.orEmpty()
-    val suite = remember(rails) { rails.filter { it.shape != Shape.UNE } }
+    val decouvrir = if (UiMode.preview) decouvrirDeBanc else rememberDiscoverRails(repo, catalog)
+    val suite = remember(rails, decouvrir) { val l = rails.filter { it.shape != Shape.UNE }; l + decouvrir.filter { d -> l.none { it.id == d.id } } }
+    val personnes by repo.prefs.personnes.collectAsState(emptyList()); val moi by repo.prefs.personne.collectAsState(io.lucarne.tv.data.Personne.PRINCIPAL)
     val etat = rememberLazyListState()
     val teinte = une.firstOrNull()
     val ouvrir = ouvreur(repo, a); val menu = menus(repo, catalog, a)
@@ -105,6 +112,7 @@ fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
             item(key = "tete") {
                 Row(Modifier.statusBarsPadding().padding(horizontal = marge()).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!large()) { LucarneMark(size = 42.dp); Spacer(Modifier.width(10.dp)) }; Texte("Lucarne", Modifier.weight(1f), taille = 28, titre = true)
+                    if (personnes.size > 1) { Box(Modifier.size(42.dp).touche("Profil ${moi.nom}", onClick = a.qui), contentAlignment = Alignment.Center) { PastillePersonne(moi, 38.dp) }; Spacer(Modifier.width(8.dp)) }
                     BoutonTele(); Spacer(Modifier.width(8.dp)); Rond("Téléchargements", onClick = a.telechargements) { Dessin(Signe.TELECHARGER, Craie, 17.dp) }; Spacer(Modifier.width(8.dp))
                     Rond("Réglages", onClick = a.reglages) { LucarneIcon(EntryIcon.Gear, Craie, size = 19.dp) }
                 }
@@ -128,7 +136,7 @@ fun ouvreur(repo: Repository, a: Actions): (Item, Boolean) -> Unit = remember(a)
         when (p[0]) {
             "vod" -> if (joue) a.lireFilm(id) else a.film(id)
             "ep" -> p.getOrNull(2)?.toIntOrNull()?.let { a.lireEpisode(id, it) } ?: a.serie(id)
-            "series" -> a.serie(id); "live" -> a.chaine(id); "rec" -> a.enregistrement(p[1]); "m" -> a.sport(); "all" -> a.tout(x.id.removePrefix("all:"))
+            "series" -> a.serie(id); "live" -> a.chaine(id); "rec" -> a.enregistrement(p[1]); "m" -> a.sport(); "all" -> a.tout(x.id.removePrefix("all:")); "plat" -> a.plateforme(x.id.removePrefix("plat:"))
         }
     }
 }

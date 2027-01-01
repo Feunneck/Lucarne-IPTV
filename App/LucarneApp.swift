@@ -46,6 +46,8 @@ struct LucarneApp: App {
     @State private var preparation = Preparation()
     @State private var lien = LienTele()
     @State private var maj = MiseAJour()
+    @State private var twitch = Twitch()
+    @State private var trakt = Trakt()
     @Environment(\.scenePhase) private var phase
 
     /// Branche les morceaux entre eux, puis ouvre l'appli. Hors de l'écran : le compilateur n'arrivait plus à tout lire d'un coup.
@@ -75,6 +77,8 @@ struct LucarneApp: App {
         diffusion.programmes = { await magasin.programmes($0) }
         diffusion.enchaineVoulu = { magasin.enchainer }
         diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
+        trakt.personne = { magasin.personne.id }
+        magasin.suivi = { trakt.noter($0, $1, $2, vu: $3) }
         lecteur.pauseVoulue = { magasin.pauseDirect }
         lecteur.sauterSeul = { magasin.sauterGeneriques }
         lecteur.chercherPassages = { m, d in
@@ -103,6 +107,11 @@ struct LucarneApp: App {
         if magasin.demo { telechargements.adresse = { _ in nil } }
         #endif
         telechargements.relancer()
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-profils") { magasin.garder(Personne(id: "", nom: "Camille")); magasin.garder(Personne(id: "ab", nom: "Sacha", couleur: 1)); magasin.garder(Personne(id: "cd", nom: "Lou", couleur: 3, enfant: true)) }
+        if ProcessInfo.processInfo.arguments.contains("-twitch") { twitch.simuler() }
+        #endif
+        if magasin.personnes.count > 1, magasin.connecte { magasin.demanderQui = true }
         withAnimation(.easeOut(duration: 0.3)) { pret = true }
         Delegue.ouvrirRappel = { id, match in
             let jouer = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)
@@ -132,6 +141,7 @@ struct LucarneApp: App {
         ChainesSiri.garder(magasin)
         lien.guetter(magasin)
         await magasin.actualiserSiBesoin()
+        if !magasin.demo, let v = await trakt.vusAilleurs() { magasin.cocher(films: v.films, episodes: v.episodes) }
         if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Lucarne \(v) est disponible. Tu la trouveras en haut des réglages." }
         // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
         try? await Task.sleep(for: .seconds(40))
@@ -151,7 +161,7 @@ struct LucarneApp: App {
             Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
             Button("Tout garder", role: .cancel) {}
         } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(maj)
+        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(maj).environment(twitch).environment(trakt)
         .preferredColorScheme(.dark).tint(Color.paille)
         .environment(\.locale, Locale(identifier: "fr_FR"))
     }

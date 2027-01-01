@@ -193,7 +193,7 @@ class Telechargements(
         fun de(ctx: Context): Telechargements? = unique ?: (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.let { app -> synchronized(this) { unique ?: creer(app).also { unique = it } } }
         private fun creer(app: io.lucarne.tv.LucarneApp): Telechargements {
             val cm = app.getSystemService(ConnectivityManager::class.java)
-            val t = Telechargements(File(app.noBackupFilesDir, "telechargements"), Http.shared, app.scope, { x -> app.repo.client?.takeIf { x.compte == app.prefs.marqueNow.value.orEmpty() }?.let { c -> if (x.serie == null) c.vodUrl(x.numeroMedia, x.ext) else c.seriesUrl(x.numeroMedia, x.ext) } },
+            val t = Telechargements(File(app.noBackupFilesDir, "telechargements"), Http.shared, app.scope, { x -> app.repo.client?.takeIf { x.compte == app.prefs.compteNow.value.orEmpty() }?.let { c -> if (x.serie == null) c.vodUrl(x.numeroMedia, x.ext) else c.seriesUrl(x.numeroMedia, x.ext) } },
                 illimite = { cm.getNetworkCapabilities(cm.activeNetwork)?.takeIf { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) })
             val sp = reglages(app); t.wifiSeul = sp.getBoolean("wifi", true)
             t.surChangement = { Fond.ajuster(app) }
@@ -212,11 +212,11 @@ class Telechargements(
     }
 }
 
-suspend fun marque(repo: Repository): String = repo.prefs.marqueEnPlace().orEmpty()
+suspend fun marque(repo: Repository): String = repo.prefs.compteEnPlace().orEmpty()
 
 /** Les séries en cours se préparent toutes seules : le prochain épisode arrive en Wi-Fi, et s'efface une fois vu. */
 suspend fun preparerSeries(ctx: Context, repo: Repository, catalog: Repository.Catalog) {
-    val d = Telechargements.de(ctx) ?: return; val n = Telechargements.avance(ctx); val m = repo.prefs.marqueNow.value.orEmpty(); val vus = repo.prefs.watched.first()
+    val d = Telechargements.de(ctx) ?: return; val n = Telechargements.avance(ctx); val m = repo.prefs.compteNow.value.orEmpty(); val vus = repo.prefs.watched.first()
     fun vu(sid: Int, id: Int, s: Int, num: Int) = "ep:$sid:$id" in vus || catalog.seriesGroupById[sid]?.key?.let { Prefs.sharedEpisodeKey(it, s, num) in vus } == true
     val voulus = LinkedHashSet<String>(); val nouveaux = ArrayList<Telecharge>()
     if (n > 0) for (c in repo.prefs.continueWatching.first().filter { it.key.startsWith("ep:") && System.currentTimeMillis() - it.updated < 21 * 86_400_000L }.distinctBy { it.key.split(":")[1] }.take(4)) {
@@ -240,4 +240,4 @@ fun telecharge(compte: String, catalog: Repository.Catalog, v: VodItem) = Telech
 /** Les épisodes d'une série, dans l'ordre ; sans réseau, ceux qui sont sur le téléphone. */
 suspend fun episodesDe(ctx: Context, repo: Repository, sid: Int): List<Episode> =
     runCatching { repo.seriesInfo(sid) }.getOrNull()?.seasons?.let { s -> io.lucarne.tv.ui.saisonsEnOrdre(s.keys).flatMap { s[it].orEmpty() } }?.takeIf { it.isNotEmpty() }
-        ?: Telechargements.de(ctx)?.liste?.value.orEmpty().filter { it.serie == sid && it.compte == repo.prefs.marqueNow.value.orEmpty() && it.etat == EtatTelechargement.FINI }.sortedWith(compareBy({ it.saison }, { it.numero })).map { Episode(it.numeroMedia, it.nom.ifBlank { it.sous }, it.saison, it.numero, it.ext, null, null, null) }
+        ?: Telechargements.de(ctx)?.liste?.value.orEmpty().filter { it.serie == sid && it.compte == repo.prefs.compteNow.value.orEmpty() && it.etat == EtatTelechargement.FINI }.sortedWith(compareBy({ it.saison }, { it.numero })).map { Episode(it.numeroMedia, it.nom.ifBlank { it.sous }, it.saison, it.numero, it.ext, null, null, null) }

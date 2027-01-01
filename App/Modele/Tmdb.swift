@@ -10,7 +10,7 @@ struct Tmdb: Sendable {
     struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String?; var proches: [Ref] = []; var prochain: Prochain? }
     /// L'épisode annoncé, avec son jour de diffusion d'origine.
     struct Prochain: Hashable, Sendable { let saison: Int; let numero: Int; let jour: Date }
-    struct Ref: Hashable, Sendable { let serie: Bool; let id: Int }
+    struct Ref: Hashable, Codable, Sendable { let serie: Bool; let id: Int }
     let cle: String
 
     private static func image(_ v: Any?, _ taille: String) -> String? { (v as? String).flatMap { $0.hasPrefix("/") ? "https://image.tmdb.org/t/p/\(taille)\($0)" : nil } }
@@ -71,6 +71,30 @@ struct Tmdb: Sendable {
         var l: [Ref] = []
         for p in 1...3 { l += Self.refs((await lire("trending/all/week", "&page=\(p)", frais: true) as? [String: Any])?["results"]) }
         return l
+    }
+    /// Une plateforme, un genre ou le Top 10 : les titres selon TMDB, avant d'être cherchés dans le catalogue.
+    struct Etagere: Codable, Sendable { let id: String, titre: String, logo: String?, plateforme: Bool, refs: [Ref] }
+    private func pages(_ chemin: String, _ type: String, _ plus: String, _ n: Int) async -> [Ref] {
+        var l: [Ref] = []
+        for p in 1...n { l += Self.refs((await lire(chemin, plus + "&page=\(p)", frais: true) as? [String: Any])?["results"], type) }
+        return l
+    }
+    /// Les mêmes étagères que sur la télé. Une panne en route rend une liste vide : celles d'avant restent.
+    func etageres() async -> [Etagere] {
+        let top = await tendances(); guard !top.isEmpty else { return [] }
+        var r = [Etagere(id: "top", titre: "Top 10", logo: nil, plateforme: false, refs: top)]
+        let logos = (await lire("watch/providers/movie", "&watch_region=FR") as? [String: Any])?["results"] as? [[String: Any]] ?? []
+        for (id, nom) in [(8, "Netflix"), (119, "Prime Video"), (337, "Disney+"), (381, "Canal+"), (350, "Apple TV+"), (1899, "Max"), (531, "Paramount+")] {
+            let q = "&watch_region=FR&with_watch_providers=\(id)&sort_by=popularity.desc", f = await pages("discover/movie", "movie", q, 4), s = await pages("discover/tv", "tv", q, 4)
+            if Task.isCancelled { return [] }
+            // Films et séries en alternance, du plus vu au moins vu.
+            var m: [Ref] = []; for i in 0..<max(f.count, s.count) { if i < f.count { m.append(f[i]) }; if i < s.count { m.append(s[i]) } }
+            if !m.isEmpty { r.append(Etagere(id: "plat-\(id)", titre: nom, logo: Self.image(logos.first { $0["provider_id"] as? Int == id }?["logo_path"], "w185"), plateforme: true, refs: m)) }
+        }
+        for (id, nom, g) in [("rire", "Envie de rire", 35), ("frissons", "Frissons", 27), ("action", "Ça bouge", 28), ("sf", "Ailleurs et demain", 878), ("famille", "En famille", 10751), ("docu", "Histoires vraies", 99)] {
+            let l = await pages("discover/movie", "movie", "&with_genres=\(g)&sort_by=popularity.desc&vote_count.gte=200", 4); if !l.isEmpty { r.append(Etagere(id: id, titre: nom, logo: nil, plateforme: false, refs: l)) }
+        }
+        return r
     }
     func saga(_ id: Int) async -> [Ref] {
         let l = (await lire("collection/\(id)") as? [String: Any])?["parts"] as? [[String: Any]] ?? []

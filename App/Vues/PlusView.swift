@@ -49,10 +49,12 @@ struct TelechargementsView: View {
     @Environment(Diffusion.self) private var diffusion
     var body: some View {
         @Bindable var t = telechargements
+        // Un profil enfant ne trouve ici que les titres jeunesse, et pas les enregistrements du direct.
+        let liste = magasin.personne.enfant ? t.liste.filter { x in x.enregistrement != true && (x.serie.map { magasin.vitrine.serieParId[$0.id] != nil } ?? x.film.map { magasin.vitrine.filmParId[$0.id] != nil } ?? false) } : t.liste
         List {
-            if t.liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode, ou « Enregistrer » dans les options d'une chaîne.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            if liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode, ou « Enregistrer » dans les options d'une chaîne.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             else {
-                Section { ForEach(t.liste) { ligne($0) }.onDelete { i in for id in i.map({ t.liste[$0].id }) { t.retirer(id) } } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
+                Section { ForEach(liste) { ligne($0) }.onDelete { i in for id in i.map({ liste[$0].id }) { t.retirer(id) } } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
             if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
@@ -124,6 +126,7 @@ struct LienTeleView: View {
     var body: some View {
         Form {
             if !lien.reliees.isEmpty {
+                Section { NavigationLink(value: Etape.manette) { Label("Télécommande", systemImage: "appletvremote.gen4") } }.listRowBackground(Color.carte)
                 Section {
                     ForEach(lien.reliees) { t in
                         VStack(alignment: .leading, spacing: 3) {
@@ -134,7 +137,7 @@ struct LienTeleView: View {
                 } header: { Text("Reliée") } footer: { Text("Tes reprises, tes favoris, ta liste et tes épisodes vus passent d'un appareil à l'autre tout seuls, quand Lucarne est ouvert sur les deux. Fais glisser vers la gauche pour ne plus la relier.") }.listRowBackground(Color.carte)
             }
             Section {
-                Label("Sur la télé, ouvre Lucarne, puis Réglages, Sauvegarde et « Relier un iPhone ».", systemImage: "tv")
+                Label("Sur la télé, ouvre Lucarne, puis Réglages, Sauvegarde et « Relier un téléphone ».", systemImage: "tv")
                 if lien.trouvees.isEmpty { HStack(spacing: 12) { ProgressView(); Text("Recherche de la télé sur ce Wi-Fi…").foregroundStyle(.secondary) } }
                 ForEach(lien.trouvees) { t in
                     Button { choisie = t } label: { HStack { Image(systemName: "tv"); Text(t.nom); Spacer(); if cible == t { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }.foregroundStyle(.craie)

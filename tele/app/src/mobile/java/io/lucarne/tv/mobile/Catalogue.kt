@@ -1,5 +1,6 @@
 package io.lucarne.tv.mobile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -99,10 +100,13 @@ fun Recherche(repo: Repository, catalog: Repository.Catalog, a: Actions, initial
         if (!UiMode.preview) delay(180); value = bg { catalog.search(q) }
     }
     fun retenir() { if (q.trim().length > 1) scope.launch { repo.prefs.addRecentSearch(q.trim()) } }
-    val garde = remember(a) { Actions({ retenir(); a.film(it) }, { retenir(); a.serie(it) }, { retenir(); a.chaine(it) }, a.lireFilm, a.lireEpisode, a.replay, a.personne, a.reglages, a.telechargements, a.enregistrement, a.sport, a.tout) }
+    val garde = remember(a) { Actions({ retenir(); a.film(it) }, { retenir(); a.serie(it) }, { retenir(); a.chaine(it) }, a.lireFilm, a.lireEpisode, a.replay, a.personne, a.reglages, a.telechargements, a.enregistrement, a.sport, a.tout, a.twitch, a.plateforme, a.qui, a.manette) }
     val ouvrir = ouvreur(repo, garde); val menu = menus(repo, catalog, a)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Champ(q, { q = it }, "Chaîne, film ou série", Modifier.padding(horizontal = marge(), vertical = 10.dp), loupe = true, clavier = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { clavier.clearFocus(); retenir() }))
+        val ctxV = androidx.compose.ui.platform.LocalContext.current; val parle = remember { !UiMode.preview && dictee().resolveActivity(ctxV.packageManager) != null }
+        val ecoute = if (!parle) null else androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { x -> x.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { q = it } }
+        Row(Modifier.padding(horizontal = marge(), vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Champ(q, { q = it }, "Chaîne, film ou série", Modifier.weight(1f), loupe = true, clavier = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { clavier.clearFocus(); retenir() }))
+            if (parle || UiMode.preview) { Spacer(Modifier.width(10.dp)); Rond("Dicter", taille = 48.dp, onClick = { runCatching { ecoute?.launch(dictee()) } }) { Dessin(Signe.MICRO, Craie, 20.dp) } } }
         val s = r
         if (s == null) {
             if (recentes.isEmpty()) Vide("Que veux-tu voir ?", "Deux lettres suffisent. Une faute de frappe n'empêche pas de trouver.")
@@ -125,5 +129,17 @@ fun Recherche(repo: Repository, catalog: Repository.Catalog, a: Actions, initial
                 items(l, key = { it.id }) { x -> Carte(x, if (vue == 1) Shape.WIDE else Shape.POSTER, onLong = { menu(x, "") }) { ouvrir(x, false) } }
             }
         }
+    }
+}
+
+/** Les films et les séries d'une plateforme, parmi ceux du catalogue. */
+@Composable
+fun Plateforme(repo: Repository, catalog: Repository.Catalog, id: String, a: Actions, retour: () -> Unit) {
+    val d = io.lucarne.tv.data.Decouvrir; val nom = d.providers.firstOrNull { it.shelf == id }?.name ?: d.shelves.firstOrNull { it.id == id }?.title.orEmpty(); val ouvrir = ouvreur(repo, a); val menu = menus(repo, catalog, a)
+    val l by produceState<List<Rail>?>(null, catalog, id) { value = bg { io.lucarne.tv.v2.DecouvrirData.platformRails(catalog, repo, d.shelves.firstOrNull { it.id == id }, nom) } }
+    LazyColumn(Modifier.fillMaxSize().background(Nuit), contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        item { Row(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Rond("Retour", onClick = retour) { Dessin(Signe.RETOUR, Craie, 17.dp) }; Texte(nom, Modifier.padding(start = 14.dp), taille = 28, titre = true) } }
+        if (l?.isEmpty() == true) item { Vide("Rien pour l'instant", "Aucun titre de cette plateforme n'est au catalogue.") }
+        items(l.orEmpty(), key = { it.id }) { r -> Rangee(r, { menu(it, r.id) }) { ouvrir(it, false) } }
     }
 }
