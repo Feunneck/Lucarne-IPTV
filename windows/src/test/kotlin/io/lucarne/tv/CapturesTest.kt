@@ -47,5 +47,6 @@ class CapturesTest {
     @Test fun lecteur() { val j = app.joueur; j.pourCapture(cat.liveGroups[0]); photo("14-lecteur") { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF39586B), Color(0xFF9DB7A5))))) { LecteurVue(app, remember { EtatLecteur() }, false, {}) {} } }
         photo("15-lecteur-liste") { val e = remember { EtatLecteur() }; LaunchedEffect(Unit) { delay(200); e.liste = true }; Box(Modifier.fillMaxSize().background(Color(0xFF39586B))) { LecteurVue(app, e, false, {}) {} } }
         photo("16-lecteur-options") { val e = remember { EtatLecteur() }; LaunchedEffect(Unit) { delay(200); e.menu = 1 }; Box(Modifier.fillMaxSize().background(Color(0xFF39586B))) { LecteurVue(app, e, false, {}) {} } }
+        photo("18-flottante", 504, 286) { Box(Modifier.fillMaxSize().background(Color(0xFF39586B))) { LecteurVue(app, remember { EtatLecteur() }, false, {}) {} } }
         photo("17-mini", 384, 62) { MiniVue(j, Modifier.fillMaxSize()) } }
 }

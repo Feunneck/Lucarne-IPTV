@@ -84,8 +84,10 @@ internal fun lancer(args: Array<String>) {
         LaunchedEffect(pleinWin) { if (pleinWin) for (t in listOf(60L, 150L, 400L, 1000L)) { delay(t); bord?.tenir() } }
         // la fenêtre flottante : petite, en bas à droite, devant tout le reste ; on retrouve ensuite la même fenêtre qu'avant
         var garde by remember { mutableStateOf<Triple<WindowPlacement, DpSize, WindowPosition>?>(null) }
-        fun flotter() { val g = garde; if (g != null) { garde = null; lecteur.flotte = false; Presence.fenetre?.minimumSize = java.awt.Dimension(820, 560); e.size = g.second; e.position = g.third; e.placement = g.first }
+        fun flotter() { val g = garde; if (g != null) { garde = null; lecteur.flotte = false; e.size = g.second; e.position = g.third; e.placement = g.first }
             else { if (plein) pleinEcran(); garde = Triple(e.placement, e.size, e.position); lecteur.flotte = true; Presence.fenetre?.minimumSize = java.awt.Dimension(360, 230); e.placement = WindowPlacement.Floating; e.size = DpSize(520.dp, 325.dp); e.position = WindowPosition((ecran.x + ecran.width - 540).dp, (ecran.y + ecran.height - 345).dp) } }
+        // la taille minimale revient une fois la fenêtre agrandie : avant, elle la bloquerait à cette taille
+        LaunchedEffect(lecteur.flotte) { if (!lecteur.flotte) { delay(600); Presence.fenetre?.minimumSize = java.awt.Dimension(820, 560) } }
         SideEffect { lecteur.basculerFlottante = ::flotter }; LaunchedEffect(j.ouvert, j.taille) { if (garde != null && !(j.ouvert && j.taille == Taille.GRAND)) flotter() }
         fun quitter() { Unique.finit = true; if (garde != null) flotter(); if (!plein && e.position is WindowPosition.Absolute) sp.edit().putInt("x", e.position.x.value.toInt()).putInt("y", e.position.y.value.toInt()).apply(); if (!plein) sp.edit().putInt("l", e.size.width.value.toInt()).putInt("h", e.size.height.value.toInt()).putBoolean("grand", e.placement == WindowPlacement.Maximized).apply(); j.fermer(true); j.sansFenetre(); app.phone.stop(); exitApplication() }
         /** Un enregistrement ou un rappel est prévu : la fenêtre se range près de l'horloge au lieu de tout arrêter. */

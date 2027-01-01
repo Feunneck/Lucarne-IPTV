@@ -67,3 +67,18 @@ class Applis(private val ctx: Context) {
         fun garde(ctx: Context) = ComponentName(ctx, GardeAccueil::class.java)
     }
 }
+
+/** Une prise HDMI ou l'antenne. Vide sur un boîtier ; sur une télé, c'est ce qui manque le plus à un accueil venu d'ailleurs. */
+class Prise(val nom: String, val detail: String, val intent: Intent)
+object Prises {
+    fun lire(ctx: Context): List<Prise> = runCatching {
+        val tv = ctx.getSystemService(android.media.tv.TvInputManager::class.java) ?: return emptyList()
+        val l = tv.tvInputList.filter { !it.isHidden(ctx) && (it.isPassthroughInput && it.type != android.media.tv.TvInputInfo.TYPE_TUNER) && it.parentId == null }
+        fun nom(i: android.media.tv.TvInputInfo) = (i.loadCustomLabel(ctx) ?: i.loadLabel(ctx))?.toString().orEmpty().ifBlank { "Entrée" }
+        val prises = l.map { i -> val branche = tv.tvInputList.firstOrNull { it.parentId == i.id }   // un appareil HDMI annonce son nom
+            Prise(nom(i), branche?.let(::nom) ?: if (runCatching { tv.getInputState(i.id) }.getOrNull() == android.media.tv.TvInputManager.INPUT_STATE_CONNECTED) "Branché" else "",
+                Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.buildChannelUriForPassthroughInput(i.id))) }.sortedBy { it.nom }
+        val antenne = tv.tvInputList.any { it.type == android.media.tv.TvInputInfo.TYPE_TUNER && ctx.packageManager.getApplicationInfo(it.serviceInfo.packageName, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }
+        prises + if (antenne && prises.isNotEmpty()) listOf(Prise("Antenne TV", "", Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.Channels.CONTENT_URI))) else emptyList()
+    }.getOrDefault(emptyList())
+}

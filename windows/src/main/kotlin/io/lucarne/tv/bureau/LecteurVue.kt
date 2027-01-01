@@ -122,11 +122,11 @@ private fun Avancement(j: Joueur) {
 
 @Composable
 private fun Commandes(j: Joueur, e: EtatLecteur, options: () -> Unit, etroit: Boolean, zappe: Boolean, rec: Boolean, plein: Boolean, onPlein: () -> Unit, onReduire: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (etroit) 0.dp else 6.dp)) {
         if (zappe) Cmd("Chaîne précédente", Signe.PRECEDENT, 16.dp) { j.zap(-1) }
-        Cmd("Reculer de 10 secondes", null, texte = "−10") { j.sauter(-10_000); e.montrer() }
+        if (!etroit || !zappe) Cmd("Reculer de 10 secondes", null, texte = "−10") { j.sauter(-10_000); e.montrer() }
         Box(Modifier.size(56.dp).touche(if (j.pause) "Lecture" else "Pause") { j.basculer(); e.montrer() }.background(Paille, CircleShape), contentAlignment = Alignment.Center) { Dessin(if (j.pause) Signe.LECTURE else Signe.PAUSE, Nuit, 20.dp) }
-        Cmd("Avancer de 10 secondes", null, texte = "+10") { j.sauter(10_000); e.montrer() }
+        if (!etroit || !zappe) Cmd("Avancer de 10 secondes", null, texte = "+10") { j.sauter(10_000); e.montrer() }
         if (zappe) Cmd("Chaîne suivante", Signe.SUIVANT, 16.dp) { j.zap(1) } else j.suivant?.let { s -> Cmd("Épisode suivant", Signe.SUIVANT, 16.dp) { j.aller(s) } }
         Cmd(if (j.muet) "Remettre le son" else "Couper le son", if (j.muet || j.volume == 0) Signe.MUET else Signe.SON, 20.dp) { j.couperSon() }
         if (!etroit) Glissiere(if (j.muet) 0f else j.volume / 100f, 0f..0f, Modifier.width(110.dp), { null }) { j.regler((it * 100).toInt()) }

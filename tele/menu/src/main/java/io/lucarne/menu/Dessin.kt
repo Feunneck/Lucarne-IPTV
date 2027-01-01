@@ -86,6 +86,7 @@ object Trace {
     const val AVERSE = "M7 15a4.5 4.5 0 0 1-.5-8.97A5.5 5.5 0 0 1 17 6.5 4.3 4.3 0 0 1 17 15z"
     const val GOUTTES = "M8 18l-1 3M12.5 18l-1 3M17 18l-1 3"
     const val FLOCON = "M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"
+    const val PRISE = "M3 5h18v12h-18zM8 21h8M8 11h7M12 8l3 3l-3 3"
     const val GRILLE = "M4 4h6v6h-6zM14 4h6v6h-6zM4 14h6v6h-6zM14 14h6v6h-6z"
 }
 @Composable

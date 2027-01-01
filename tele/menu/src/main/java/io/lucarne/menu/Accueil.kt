@@ -32,7 +32,7 @@ class MenuApp : Application(), ImageLoaderFactory {
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(60L shl 20).build() }.crossfade(150).build()
 }
 
-enum class Page { ACCUEIL, APPLIS, REGLAGES, VILLE, TWITCH, VEILLE }
+enum class Page { ACCUEIL, APPLIS, REGLAGES, VILLE, TWITCH, VEILLE, MENAGE }
 
 class AccueilActivity : ComponentActivity() {
     private lateinit var m: Memoire
@@ -52,6 +52,9 @@ class AccueilActivity : ComponentActivity() {
     private var retour by mutableIntStateOf(0)
     private var coupe by mutableStateOf(false)
     private val souvenir = Souvenir()
+    private var prises by mutableStateOf<List<Prise>>(emptyList()); private var choisirPrise by mutableStateOf(false)
+    private var parution by mutableStateOf<Parution?>(null); private var pose by mutableStateOf<Int?>(null)
+    private val chef by lazy { ChefMenage(applicationContext, m) }
     private var filmsLus = 0L
 
     override fun onCreate(b: Bundle?) {
@@ -66,13 +69,16 @@ class AccueilActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 launch { while (true) { tic(); delay(60_000 - System.currentTimeMillis() % 60_000 + 20) } }
                 launch { lireApplis() }
+                launch { prises = withContext(Dispatchers.IO) { Prises.lire(this@AccueilActivity) } }
+                launch { delay(8000); if (System.currentTimeMillis() - m.vu > 20 * 3600_000L) chercherVersion() }
+                launch { if (page == Page.MENAGE && chef.etape is Etape.Guide) chef.voir() }   // de retour des réglages de la télé
                 launch { while (true) { lireFilms(); delay(if (films == null) 20_000 else 15 * 60_000L) } }
                 launch { while (true) { lireMeteo(); delay(20 * 60_000L) } }
                 launch { while (true) { lireDirects(); delay(75_000) } }
             }
         }
     }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME) || page != Page.ACCUEIL) { page = Page.ACCUEIL; menuDe = null; retour++ } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME) || page != Page.ACCUEIL) { page = Page.ACCUEIL; menuDe = null; choisirPrise = false; retour++ } }
     override fun onResume() { super.onResume(); A11yTrim.refresh(this) }
     override fun onTrimMemory(n: Int) { super.onTrimMemory(n); if (n >= TRIM_MEMORY_BACKGROUND) coil.Coil.imageLoader(this).memoryCache?.clear() }
 
@@ -100,6 +106,9 @@ class AccueilActivity : ComponentActivity() {
         suivis = if (l != null) Suivis.Liste(l) else if (!twitch.relie) Suivis.ARelier else suivis.takeIf { it is Suivis.Liste } ?: Suivis.Liste(emptyList())
     }
 
+    private suspend fun chercherVersion() { withContext(Dispatchers.IO) { Installe.menu() }?.let { m.vu = System.currentTimeMillis(); parution = it.takeIf { v -> v.code > BuildConfig.VERSION_CODE } } }
+    private fun poser(quoi: (( (Int) -> Unit) -> Unit)) { if (pose != null) return; pose = 0
+        lifecycleScope.launch { try { withContext(Dispatchers.IO) { quoi { n -> pose = n } } } catch (e: java.io.IOException) { dire("Téléchargement impossible : ${e.message}") } finally { pose = null } } }
     private fun dire(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
     private fun ouvrir(i: Intent): Boolean = runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     private fun lien(u: String) = ouvrir(Intent(Intent.ACTION_VIEW, Uri.parse(u)).setPackage(Applis.LUCARNE))
@@ -114,20 +123,27 @@ class AccueilActivity : ComponentActivity() {
         when (page) {
             Page.ACCUEIL -> {
                 BackHandler { retour++ }   // on ne quitte pas un accueil : Retour ramène au début
-                EcranAccueil(Etat(heure, remember(version) { m.ville?.nom }, meteo, ciel, films, choix.mapNotNull { p -> toutes.firstOrNull { it.paquet == p } }, suivis, coupe, films == null && toutes.any { it.paquet == Applis.LUCARNE } && Nouveautes.etrangere(this)), Actions(
+                EcranAccueil(Etat(heure, remember(version) { m.ville?.nom }, meteo, ciel, films, choix.mapNotNull { p -> toutes.firstOrNull { it.paquet == p } }, suivis, coupe, films == null && toutes.any { it.paquet == Applis.LUCARNE } && Nouveautes.etrangere(this),
+                    prises.isNotEmpty(), toutes.isNotEmpty() && toutes.none { it.paquet == Applis.LUCARNE }), Actions(
                     film = { if (!lien(it.lien)) dire("Lucarne n'est pas installée sur cette télé.") },
                     appli = { if (!applis.ouvrir(it.paquet)) dire("${it.nom} ne s'ouvre pas.") }, appliLong = { menuDe = it }, toutes = { page = Page.APPLIS },
                     direct = { if (!Applis.chaineTwitch(this, it.login)) dire("Installe l'appli Twitch pour regarder cette chaîne.") }, relier = { page = Page.TWITCH },
                     chercher = { if (!lien("lucarne://recherche") && !ouvrir(Intent("android.search.action.GLOBAL_SEARCH"))) dire("Aucune recherche disponible.") },
                     regler = { page = Page.REGLAGES }, veiller = { page = Page.VEILLE },
-                    lucarne = { if (!applis.ouvrir(Applis.LUCARNE)) dire("Installe d'abord l'appli Lucarne.") }), premier, retour, souvenir)
+                    lucarne = { if (!applis.ouvrir(Applis.LUCARNE)) { dire("Téléchargement de Lucarne…"); poser { Installe.poserLucarne(applicationContext, it) } } }, sources = { choisirPrise = true }), premier, retour, souvenir)
             }
             Page.APPLIS -> PageApplis(toutes, choix, { if (!applis.ouvrir(it.paquet)) dire("${it.nom} ne s'ouvre pas.") }, { menuDe = it }) { page = Page.ACCUEIL }
             Page.REGLAGES -> Reglages()
             Page.VILLE -> PageVille({ v -> m.ville = v; m.meteo = null; meteo = null; version++; page = Page.REGLAGES; lifecycleScope.launch { lireMeteo(true) } }) { page = Page.REGLAGES }
             Page.TWITCH -> PageTwitch(m, twitch) { page = Page.ACCUEIL; lifecycleScope.launch { lireDirects() } }
+            Page.MENAGE -> {}
             Page.VEILLE -> { BackHandler { page = Page.ACCUEIL }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.touche({ page = Page.ACCUEIL })) { AndroidView({ VueVeille(it) }) } }
         }
+        if (page == Page.MENAGE) { val e = chef.etape
+            PageMenage(e, chef::cochee, remember(e) { m.coupees }, remember(e) { gardeActive() || accueilParDefaut() }, remember(e) { Settings.Secure.getString(contentResolver, "screensaver_components").orEmpty().startsWith("$packageName/") }, GestesMenage({ page = Page.REGLAGES }, { chef.voir(true) },
+                { if (!ouvrir(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))) ouvrir(Intent(Settings.ACTION_SETTINGS)) }, { if (!ouvrir(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) { dire("Fais d'abord l'étape 1."); ouvrir(Intent(Settings.ACTION_SETTINGS)) } },
+                chef::couper, chef::cocher, chef::remettre, chef::animations, chef::filtre, chef::accueil, chef::veille, chef::caches, chef::redemarrer)) }
+        if (choisirPrise) Choix("Sources", prises.map { p -> Ligne(p.nom, p.detail) { choisirPrise = false; if (!ouvrir(p.intent)) dire("${p.nom} ne s'ouvre pas.") } }) { choisirPrise = false }
         menuDe?.let { p ->
             val dedans = p.paquet in choix; val i = choix.indexOf(p.paquet)
             fun fait(f: () -> Unit): () -> Unit = { f(); menuDe = null }
@@ -146,7 +162,9 @@ class AccueilActivity : ComponentActivity() {
         val v = version
         val noms = listOf("Selon l'heure et la météo", "Toujours la nuit", "Toujours l'aube", "Toujours le jour", "Toujours le soir", "Toujours la pluie", "Toujours la neige")
         val accueil = remember(v, page) { gardeActive() || accueilParDefaut() }
-        PageReglages("Réglages du menu", remember(v, accueil) { listOf(
+        PageReglages("Réglages du menu", remember(v, accueil, parution, pose) { listOfNotNull(
+            parution?.let { n -> Ligne("Mettre à jour le menu", pose?.let { "$it %" } ?: "Version ${n.nom}") { poser { Installe.poserMenu(applicationContext, n, it) } } },
+            Ligne("Ménage", "Pubs, mesures, applis inutiles") { page = Page.MENAGE; chef.voir(true) },
             Ligne("Ville", m.ville?.nom ?: "À choisir, pour la météo") { page = Page.VILLE },
             Ligne("Lumière de la lucarne", noms[m.ciel?.let { it.ordinal + 1 } ?: 0]) { val s = (m.ciel?.ordinal ?: -1) + 1; m.ciel = Ciel.entries.getOrNull(s); version++ },
             Ligne("Rangée Twitch", if (m.montrerTwitch) "Affichée" else "Masquée") { m.montrerTwitch = !m.montrerTwitch; version++; lifecycleScope.launch { lireDirects() } },
@@ -157,7 +175,7 @@ class AccueilActivity : ComponentActivity() {
                 if (!listOf("com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher").any { p -> ouvrir(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(p)) }) dire("Introuvable sur cette télé.") },
             Ligne("Écran de veille", "Choisir « La lucarne »") { if (!ouvrir(Intent(Settings.ACTION_DREAM_SETTINGS))) dire("Ouvre Paramètres, Système, Écran de veille.") },
             Ligne("Réglages de la télé") { ouvrir(Intent(Settings.ACTION_SETTINGS)) },
-            Ligne("Version", listOfNotNull(BuildConfig.VERSION_NAME, m.fenetre?.substringAfterLast("tv.")?.let { "accueil vu : $it" }).joinToString(" · ")) {},
-        ) }, "La météo vient d'Open-Meteo, qui reçoit la position de ta ville et rien d'autre.") { page = Page.ACCUEIL }
+            Ligne("Version", listOfNotNull(BuildConfig.VERSION_NAME, m.fenetre?.substringAfterLast("tv.")?.let { "accueil vu : $it" }).joinToString(" · ")) { lifecycleScope.launch { chercherVersion(); dire(parution?.let { "Version ${it.nom} disponible." } ?: "Le menu est à jour.") } },
+        ) }, "La météo vient d'Open-Meteo, qui reçoit la position de ta ville et rien d'autre. Le menu demande une fois par jour à GitHub s'il existe une nouvelle version.") { page = Page.ACCUEIL }
     }
 }
