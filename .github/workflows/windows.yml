@@ -1,22 +1,60 @@
 name: Windows
-on: {push: {branches: [prochaine]}}
+on:
+  push:
+    branches: [main, prochaine]
+    paths: ["windows/**", "tele/app/src/main/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+concurrency: {group: "windows-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
+env:
+  # Le lecteur vidéo : compilation publique de mpv, épinglée par son empreinte.
+  MPV_VERSION: 2027-01-01-d24e7fb002
+  MPV_FICHIER: mpv-dev-x86_64-20270101-git-d24e7fb002.7z
+  MPV_SHA256: adc8114ac6ef3b151cf12d833e922db87e5e5215933eb556eeb4e2971902ecb6
 jobs:
-  essai:
+  installateur:
     runs-on: windows-latest
-    timeout-minutes: 30
-    defaults: {run: {shell: bash}}
+    timeout-minutes: 45
+    defaults: {run: {shell: bash, working-directory: windows}}
     steps:
+      # Outils épinglés par empreinte : une étiquette de version peut être déplacée, pas un commit.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: {persist-credentials: false}
       - name: mpv
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          for r in zhongfly/mpv-winbuild shinchiro/mpv-winbuild-cmake; do gh release view -R $r --json tagName,assets --jq '.tagName,(.assets[]|[.name,.size]|@tsv)' || true; done
-          mkdir mpv && cd mpv && gh release download -R zhongfly/mpv-winbuild -p 'mpv-dev-x86_64-2*.7z' && sha256sum *.7z && 7z x -y *.7z > /dev/null && ls -la
-      - name: Essai
+          mkdir mpv ressources ressources/windows-x64 && cd mpv
+          gh release download -R zhongfly/mpv-winbuild -p "$MPV_FICHIER"
+          echo "$MPV_SHA256 *$MPV_FICHIER" | sha256sum -c
+          7z x -y "$MPV_FICHIER" > /dev/null; cp libmpv-2.dll ../ressources/windows-x64/; ls -la
+      - name: Essais
         run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")"; cd spike; chmod +x gradlew
-          for m in fenetre melange; do ./gradlew --no-daemon run --args=$m 2>&1 | tail -45; cp mpv.log $m.log || true; done; ls
+          export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")" CAPTURES="$(cygpath -w "$PWD/essai/ecrans")"
+          ./gradlew --no-daemon test
+      - name: Dans sa vraie fenêtre
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")"
+          ./gradlew --no-daemon essaiReel
+      - name: Installateur
+        if: always()
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon packageMsi
+          cp build/compose/binaries/main/msi/*.msi Lucarne-Windows.msi; ls -la Lucarne-Windows.msi; sha256sum Lucarne-Windows.msi
+      - name: Installé, puis lancé
+        if: always()
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec -ArgumentList '/i','Lucarne-Windows.msi','/qn','/l*v','essai\installation.log' -Wait -PassThru; "msiexec : $($p.ExitCode)"
+          $x = Get-ChildItem "$env:LOCALAPPDATA\Lucarne","$env:LOCALAPPDATA\Programs\Lucarne","$env:ProgramFiles\Lucarne" -Filter Lucarne.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; "installé dans $($x.FullName)"
+          $d = (Get-ChildItem $x.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB; "{0:N0} Mo sur le disque" -f $d
+          $a = Start-Process $x.FullName -PassThru; Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\essai\installee.png")
+          Get-Process Lucarne | Select-Object Id,MainWindowTitle,@{n='Mo';e={[int]($_.WorkingSet64/1MB)}} | Format-Table; if (-not (Get-Process Lucarne -ErrorAction SilentlyContinue)) { Get-ChildItem "$env:LOCALAPPDATA\Lucarne" -Recurse -Filter *.txt | Get-Content; exit 1 }
+          Stop-Process -Name Lucarne -Force
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
-        with: {name: essai, path: "spike/*.png\nspike/*.log", retention-days: 2}
+        with: {name: essai, path: "windows/essai/**\nwindows/build/reports/**", retention-days: 3}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: {name: installateur, path: windows/Lucarne-Windows.msi, retention-days: 7}

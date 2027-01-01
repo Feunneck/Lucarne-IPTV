@@ -1,0 +1,19 @@
+# Code compilé à l'avance (profil de référence). Règle générique : tout Lucarne, et ce qui tourne à chaque geste ou à l'ouverture.
+HSPLio/lucarne/tv/**;->**(**)**
+Lio/lucarne/tv/**;
+HSPLcoil/**;->**(**)**
+HSPLokhttp3/**;->**(**)**
+HSPLokio/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLkotlin/collections/**;->**(**)**
+HSPLkotlin/text/**;->**(**)**
+HSPLkotlin/coroutines/**;->**(**)**
+HSPLkotlin/sequences/**;->**(**)**
+HSPLkotlinx/serialization/json/**;->**(**)**
+HSPLandroidx/datastore/**;->**(**)**
+HSPLandroidx/tv/material3/**;->**(**)**
+HSPLandroidx/navigation/**;->**(**)**
+HSPLandroidx/compose/foundation/**;->**(**)**
+HSPLandroidx/compose/animation/core/**;->**(**)**
+HSPLandroidx/media3/exoplayer/**;->**(**)**
+HSPLandroidx/media3/extractor/ts/**;->**(**)**
