@@ -1,0 +1,22 @@
+name: Windows
+on: {push: {branches: [prochaine]}}
+permissions: {contents: read}
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: mpv
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for r in zhongfly/mpv-winbuild shinchiro/mpv-winbuild-cmake; do gh release view -R $r --json tagName,assets --jq '.tagName,(.assets[]|[.name,.size]|@tsv)' || true; done
+          mkdir mpv && cd mpv && gh release download -R zhongfly/mpv-winbuild -p 'mpv-dev-x86_64-2*.7z' && sha256sum *.7z && 7z x -y *.7z > /dev/null && ls -la
+      - name: Essai
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")"; cd spike; chmod +x gradlew
+          for m in fenetre melange; do ./gradlew --no-daemon run --args=$m 2>&1 | tail -45; cp mpv.log $m.log || true; done; ls
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: {name: essai, path: "spike/*.png\nspike/*.log", retention-days: 2}

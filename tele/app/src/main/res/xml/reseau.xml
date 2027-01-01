@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Le fournisseur IPTV est en HTTP : le trafic en clair reste autorisé partout, comme avec android:usesCleartextTraffic="true"
-     (un networkSecurityConfig remplace cet attribut). -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
-</network-security-config>
