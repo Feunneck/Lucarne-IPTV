@@ -12,6 +12,7 @@ AppPublisherURL=https://github.com/Feunneck/Lucarne-IPTV
 DefaultDirName={localappdata}\Programs\Lucarne
 DisableProgramGroupPage=yes
 DisableDirPage=auto
+ShowLanguageDialog=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

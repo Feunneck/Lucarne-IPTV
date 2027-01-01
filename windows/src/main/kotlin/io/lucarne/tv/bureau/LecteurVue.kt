@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -74,7 +76,9 @@ fun LecteurVue(app: LucarneApp, e: EtatLecteur, plein: Boolean, onPlein: () -> U
     remember { e.fond = androidx.activity.compose.Retours.pile.size; e.liste = false; e.menu = 0 }
     var haut by remember { mutableIntStateOf(1) }; var bas by remember { mutableIntStateOf(0) }; val montre = visible || j.fini || j.erreur != null; LaunchedEffect(montre, bas, haut) { j.marge(if (montre) bas else 0, haut) }
     val densite = androidx.compose.ui.platform.LocalDensity.current; var large by remember { mutableIntStateOf(1320) }; val etroit = large < 760
-    Box(Modifier.fillMaxSize().onSizeChanged { haut = it.height; large = with(densite) { it.width.toDp().value.toInt() } }.background(Color.Black.copy(alpha = 0.004f)).pointerHoverIcon(if (montre) PointerIcon.Default else FLECHE_NULLE)
+    // sans élément choisi, Windows n'envoie les touches à personne
+    val cible = remember { androidx.compose.ui.focus.FocusRequester() }; val devant = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused; LaunchedEffect(feuille.spec == null, devant, plein, e.flotte, e.liste) { if (feuille.spec == null) repeat(3) { runCatching { cible.requestFocus() }; delay(200) } }
+    Box(Modifier.focusRequester(cible).focusable().fillMaxSize().onSizeChanged { haut = it.height; large = with(densite) { it.width.toDp().value.toInt() } }.background(Color.Black.copy(alpha = 0.004f)).pointerHoverIcon(if (montre) PointerIcon.Default else FLECHE_NULLE)
         .onPointerEvent(PointerEventType.Move) { e.montrer() }.onPointerEvent(PointerEventType.Scroll) { if (!e.liste && feuille.spec == null) { j.regler(j.volume - it.changes.first().scrollDelta.y.toInt().coerceIn(-1, 1) * 5); e.dit = "Volume ${j.volume} %" } }
         .pointerInput(Unit) { awaitPointerEventScope { while (true) { val x = awaitPointerEvent(); if (x.type == PointerEventType.Press && x.buttons.isSecondaryPressed) options() } } }
         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onPlein() }, onTap = { if (e.liste) e.liste = false else { j.basculer(); e.montrer() } }) }) {

@@ -44,10 +44,10 @@ fun Modifier.touche(nom: String? = null, onLong: (() -> Unit)? = null, onClick: 
     val source = remember { MutableInteractionSource() }
     val appui by source.collectIsPressedAsState(); val dessus by source.collectIsHoveredAsState(); val choisi by source.collectIsFocusedAsState()
     val p by animateFloatAsState(if (appui) -1f else if (dessus) 1f else 0f, spring(stiffness = 900f), label = "souris"); val long by rememberUpdatedState(onLong)
-    graphicsLayer { val k = 1f + p * (if (p < 0) 9.dp.toPx() else 5.dp.toPx()) / size.width.coerceAtLeast(120.dp.toPx()); scaleX = k; scaleY = k; compositingStrategy = if (p != 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    graphicsLayer { val ligne = size.width > 360.dp.toPx() && size.height < 110.dp.toPx(); val k = 1f + (if (ligne) minOf(p, 0f) else p) * (if (p < 0) 9.dp.toPx() else 5.dp.toPx()) / size.width.coerceAtLeast(120.dp.toPx()); scaleX = k; scaleY = k; compositingStrategy = if (p != 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
         .drawWithContent {
             val c = CornerRadius(14.dp.toPx())
-            if (p > 0f && size.width > 420.dp.toPx() && size.height < 110.dp.toPx()) drawRoundRect(Color.White.copy(alpha = 0.05f * p), cornerRadius = c)
+            if (p > 0f && size.width > 360.dp.toPx() && size.height < 110.dp.toPx()) drawRoundRect(Color.White.copy(alpha = 0.05f * p), cornerRadius = c)
             drawContent(); if (p > 0f) drawRect(Color.White.copy(alpha = 0.07f * p), blendMode = BlendMode.SrcAtop)
             if (choisi && Clavier.actif) drawRoundRect(Paille, cornerRadius = c, style = Stroke(2.dp.toPx()))
         }
@@ -86,5 +86,5 @@ fun LazyVerticalGrid(columns: GridCells, modifier: Modifier = Modifier, state: L
 @Composable
 fun AvecFleches(p: PagerState, contenu: @Composable () -> Unit) {
     val s = remember { MutableInteractionSource() }; val dessus by s.collectIsHoveredAsState(); val scope = rememberCoroutineScope(); val n = p.pageCount
-    Box(Modifier.hoverable(s)) { contenu(); if (n > 1) { Fleche(Alignment.CenterStart, dessus, "Page précédente", Signe.RETOUR, 14.dp) { scope.launch { p.animateScrollToPage((p.currentPage - 1 + n) % n) } }; Fleche(Alignment.CenterEnd, dessus, "Page suivante", Signe.CHEVRON, 14.dp) { scope.launch { p.animateScrollToPage((p.currentPage + 1) % n) } } } }
+    Box(Modifier.hoverable(s)) { contenu(); if (n > 1) { Fleche(Alignment.CenterStart, dessus, "Page précédente", Signe.RETOUR, 3.dp) { scope.launch { p.animateScrollToPage((p.currentPage - 1 + n) % n) } }; Fleche(Alignment.CenterEnd, dessus, "Page suivante", Signe.CHEVRON, 3.dp) { scope.launch { p.animateScrollToPage((p.currentPage + 1) % n) } } } }
 }

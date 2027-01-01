@@ -186,7 +186,7 @@ class Joueur(private val app: LucarneApp) {
     fun depuisLeDebut() { val now = System.currentTimeMillis() / 1000; val p = epg.firstOrNull { now in it.start until it.stop } ?: return; val a = repo.catalog?.liveGroupById?.get(id)?.variants?.firstOrNull { it.hasArchive } ?: return; ouvrir(PlayerTarget.Timeshift(a.id, p.start, ((p.stop - p.start) / 60).toInt().coerceAtLeast(1))) }
     val replayPossible get() = direct && repo.catalog?.liveGroupById?.get(id)?.variants?.any { it.hasArchive } == true
     fun aller(e: Episode) { retenir(); annulerSuite(); id = e.id; depart = -1; fini = false; essais = 0; charger() }
-    fun zapper(n: Int) { retenir(); arreterEnregistrement(); secours = false; essais = 0; epg = emptyList(); id = n; charger() }
+    fun zapper(n: Int) { retenir(); arreterEnregistrement(); secours = false; essais = 0; epg = emptyList(); id = n; repo.catalog?.liveGroupById?.get(n)?.let { titre = it.title; affiche = it.icon; sous = "" }; zero(); charger() }
     var voisines: List<LiveGroup> = emptyList()
     fun zap(d: Int) { val l = voisines; val i = l.indexOfFirst { g -> g.variants.any { it.id == id } }; if (l.size > 1) zapper(l[if (i < 0) 0 else (i + d + l.size) % l.size].primary.id) }
     fun version(n: Int, nom: String) { val k = repo.catalog ?: return; val cleG = (if (direct) k.liveGroupById[id]?.key else k.vodGroupById[id]?.key) ?: return; scope.launch { prefs.setQuality(if (direct) "live" else "vod", cleG, nom) }; if (n == id) return; if (direct) { val r = rec.value; if (r != null) arreterEnregistrement(); id = n; secours = false; essais = 0; charger() } else { retenir(); depart = pos; id = n; charger() } }
