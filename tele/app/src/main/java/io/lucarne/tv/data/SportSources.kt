@@ -299,7 +299,7 @@ class SportHub(
     /** [at] : heure de la mise à jour retenue (une passe incomplète garde l'ancienne, pour être refaite). */
     private fun store(s: SportSource, list: List<SportEvent>, at: Long = System.currentTimeMillis()) {
         val now = at; mem[s] = now to list.sortedBy { it.startSec }
-        runCatching { val f = java.io.File(dir, s.file); val tmp = java.io.File(f.path + ".tmp"); tmp.writeText(FootballData.encode(now, mem[s]!!.second)); tmp.renameTo(f) }
+        runCatching { val f = java.io.File(dir, s.file); val tmp = java.io.File(f.path + ".tmp"); tmp.writeText(FootballData.encode(now, mem[s]!!.second)); tmp.remplacer(f) }
     }
 
     /** Tout ce qui est connu, fusionné (sources dans l'ordre de priorité), seulement les sports retenus. */

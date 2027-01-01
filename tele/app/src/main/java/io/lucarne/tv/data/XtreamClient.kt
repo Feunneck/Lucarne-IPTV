@@ -37,7 +37,6 @@ class XtreamClient(internal val account: Account) {
     fun tamponnable(id: Int) = m3u == null || m3u.adresse(id).let { u -> u !in M3u.hls && u.lowercase().let { ".m3u8" !in it && ".mpd" !in it && it.startsWith("http") } }
     /** Une adresse sans extension a échoué : était-ce une liste HLS ? On essaie l'autre lecture. */
     fun autreLecture(u: String) { if (m3u != null && M3u.sansExtension(u) && !M3u.hls.remove(u)) M3u.hls += u }
-    fun media(u: String): androidx.media3.common.MediaItem.Builder = androidx.media3.common.MediaItem.Builder().setUri(u).apply { if (u in M3u.hls) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
     fun vodUrl(id: Int, ext: String): String = if (m3u != null) m3u.adresse(id) else if (demo) Demo.VOD else "${account.base}/movie/${account.user}/${account.pass}/$id.${ext.ifBlank { "mp4" }}"
     fun seriesUrl(episodeId: Int, ext: String): String = if (m3u != null) m3u.adresse(episodeId) else if (demo) Demo.VOD else "${account.base}/series/${account.user}/${account.pass}/$episodeId.${ext.ifBlank { "mp4" }}"
 

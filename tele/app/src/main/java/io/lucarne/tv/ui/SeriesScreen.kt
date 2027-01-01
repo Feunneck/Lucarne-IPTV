@@ -34,9 +34,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import kotlinx.coroutines.launch
 
-/** Onglet Séries : en-tête de la série survolée, une affiche par titre, fenêtre de choix de la version au clic. */
-// expressions préparées une fois
-private val RX_EP_PREFIX = Regex("""^.*?\bS\d{1,2}\s*E\d{1,3}\b\s*[-–:·]*\s*""", RegexOption.IGNORE_CASE)
 
 /**
  * Onglet Séries (même écran que Films) : colonne de gauche « Mises à jour récentes », Toutes, Favoris, puis les catégories du
@@ -125,15 +122,8 @@ private fun SeriesCategories(repo: Repository, catalog: Repository.Catalog, onOp
     }
 }
 
-/** « VisionQuest (MULTI) FHD - S01E02 - Épisode 2 » → « Épisode 2 » : le nom de la série et la qualité sont déjà affichés. */
-fun cleanEpisodeTitle(t: String): String =
-    t.replace(RX_EP_PREFIX, "").replace(RX_LANG_TAG, " ").replace(Regex("\\s{2,}"), " ").trim().ifBlank { t }
 
-/** Étiquettes de langue du fournisseur (« |FR| », « [FR] », « (VF) ») à ne pas afficher dans un titre. */
-private val RX_LANG_TAG = Regex("""[|\[(]\s*(?:FR|VF|VOSTFR|MULTI|VO)\s*[|\])]""", RegexOption.IGNORE_CASE)
 
-/** « Romance, Téléfilm, Comédie » → « Romance » : une puce, pas une liste. */
-fun mainGenre(g: String?): String? = g?.split(",", "/", "|", "&")?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
 
 /** « 00:45:06 » → « 45 min », « 01:02:17 » → « 1 h 02 ». */
 /** Durée en minutes d'une durée du fournisseur (« 01:53:20 », « 113:20 ») ; null si illisible. */
@@ -142,8 +132,3 @@ fun durationMinutes(d: String?): Int? {
     return when (p.size) { 3 -> p[0] * 60 + p[1]; 2 -> p[0]; else -> null }?.takeIf { it > 0 }
 }
 
-fun prettyDuration(d: String?): String? {
-    val p = d?.split(":")?.mapNotNull { it.trim().toIntOrNull() } ?: return d
-    val (h, m) = when (p.size) { 3 -> p[0] to p[1]; 2 -> 0 to p[0]; else -> return d?.takeIf { it.isNotBlank() } }
-    return if (h > 0) "$h h %02d".format(m) else "$m min"
-}

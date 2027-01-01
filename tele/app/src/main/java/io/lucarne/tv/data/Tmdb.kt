@@ -155,7 +155,7 @@ class TmdbClient(private val dir: java.io.File, private val key: () -> String, p
         if (file.exists() && System.currentTimeMillis() - file.lastModified() < maxAgeMs) return@withContext runCatching { file.readText() }.getOrNull()
         runCatching {
             http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r -> if (r.code == 200) r.body?.string() else null }
-        }.getOrNull()?.also { t -> runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(t); tmp.renameTo(file) } }
+        }.getOrNull()?.also { t -> runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(t); tmp.remplacer(file) } }
             ?: runCatching { file.readText() }.getOrNull()   // hors ligne : l'ancienne copie
     }
 

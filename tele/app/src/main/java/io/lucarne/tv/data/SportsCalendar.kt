@@ -195,14 +195,14 @@ class SportsCalendar(private val dir: java.io.File, private val key: () -> Strin
         val byId = got.associateBy { it.id }
         val merged = known().map { byId[it.id] ?: it } + got.filter { g -> known().none { it.id == g.id } }
         mem = (mem?.first ?: System.currentTimeMillis()) to merged.sortedBy { it.startSec }
-        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(mem!!.first, mem!!.second)); tmp.renameTo(file) }
+        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(mem!!.first, mem!!.second)); tmp.remplacer(file) }
         return mem!!.second
     }
 
     private fun save(list: List<SportEvent>) {
         val now = System.currentTimeMillis()
         mem = now to list.sortedBy { it.startSec }
-        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(now, mem!!.second)); tmp.renameTo(file) }
+        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(now, mem!!.second)); tmp.remplacer(file) }
     }
 
     private suspend fun fetch(path: String): List<SportEvent>? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -302,7 +302,7 @@ class TeamBadges(private val dir: java.io.File) {
             val m = load(); m[k] = (found ?: "") to System.currentTimeMillis()
             runCatching {
                 val txt = buildJsonObject { m.forEach { (n, v) -> put(n, buildJsonArray { add(JsonPrimitive(v.first)); add(JsonPrimitive(v.second)) }) } }.toString()
-                val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(txt); tmp.renameTo(file)
+                val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(txt); tmp.remplacer(file)
             }
         }
         found

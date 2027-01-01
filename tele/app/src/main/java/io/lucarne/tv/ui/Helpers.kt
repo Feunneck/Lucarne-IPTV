@@ -9,15 +9,8 @@ import io.lucarne.tv.data.Repository
 
 /* Petites fonctions partagées (ex-AccueilScreen et Showcase, supprimés : anciens écrans plus utilisés). */
 
-/** Année entre parenthèses dans le nom du fournisseur (« Titre (2024) »), pour la 2e ligne sous l'affiche. */
-private val RX_YEAR = Regex("""\((19|20)\d{2}\)""")
-fun yearOf(name: String): String? = if ('(' !in name) null else RX_YEAR.find(name)?.value?.trim('(', ')')
 
-/** Note mise en avant seulement si elle sert le titre : à partir de 5,0 sur 10 (un « ★ 4,0 » en vedette le dessert). */
-fun usefulRating(r: String): String? = r.replace(',', '.').nombre()?.takeIf { it >= 5.0 }?.let { ratingChip(r) }
 
-/** Formate un nombre (« 12 573 »). */
-fun fmtCount(n: Int): String = if (n >= 1000) "%,d".format(n).replace(',', ' ') else n.toString()
 
 /**
  * Défilement vertical d'une page de rangées : rien si l'élément au focus est entièrement visible avec ses marges, sinon le
@@ -64,12 +57,6 @@ fun rememberGenre(repo: Repository, catalog: Repository.Catalog, kind: String, i
     return g
 }
 
-fun shortGenre(g: String): String = when (g) {
-    "Science-Fiction", "Science-Fiction & Fantastique", "Sci-Fi & Fantasy" -> "SF"
-    "Action & Adventure" -> "Action"; "War & Politics" -> "Guerre"; "Documentaire" -> "Docu"
-    "Kids" -> "Jeunesse"; "Reality" -> "Téléréalité"; "Talk" -> "Talk-show"; "Soap" -> "Feuilleton"; "News" -> "Infos"
-    else -> g.substringBefore(" & ")
-}
 
 @Composable
 fun rememberSubLine(repo: Repository, catalog: Repository.Catalog, kind: String, id: Int, year: String?): String? =

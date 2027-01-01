@@ -55,6 +55,7 @@ android {
         // Téléphones et pliants : même moteur, autre interface (src/mobile).
         create("mobile") {
             dimension = "boitier"
+            versionCode = 14; versionName = "3.0.1"
             versionNameSuffix = " Fold"
             ndk { abiFilters += "arm64-v8a" }
             buildConfigField("boolean", "LIGHT", "false")

@@ -35,6 +35,7 @@ import androidx.compose.foundation.border
 import io.lucarne.tv.data.EpgEntry
 import io.lucarne.tv.data.LiveGroup
 import io.lucarne.tv.data.Repository
+import io.lucarne.tv.v2.*
 import io.lucarne.tv.data.Sport
 import io.lucarne.tv.data.SportBoard
 import io.lucarne.tv.data.SourceState
@@ -50,7 +51,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-private typealias Card = SportBoard.Card
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -273,58 +273,10 @@ fun SportScreen(repo: Repository, catalog: Repository.Catalog, onPlayLive: (Int,
     }
 }
 
-/** 0 = aujourd'hui, 1 = demain… (jour local du coup d'envoi ; un match en cours compte pour aujourd'hui). */
-internal fun dayIndex(c: Card, nowSec: Long): Int {
-    if (c.liveAt(nowSec)) return 0
-    val now = java.util.Calendar.getInstance().apply { timeInMillis = nowSec * 1000 }
-    val at = java.util.Calendar.getInstance().apply { timeInMillis = c.start * 1000 }
-    return ((at.get(java.util.Calendar.YEAR) - now.get(java.util.Calendar.YEAR)) * 366 + at.get(java.util.Calendar.DAY_OF_YEAR) - now.get(java.util.Calendar.DAY_OF_YEAR)).coerceAtLeast(0)
-}
 
 private val KIND_ICON = mapOf(Sport.Kind.FOOT to "⚽", Sport.Kind.RUGBY to "🏉", Sport.Kind.BASKET to "🏀", Sport.Kind.MOTOR to "🏎", Sport.Kind.TENNIS to "🎾")
 private val KIND_LABEL = mapOf(Sport.Kind.FOOT to "Football", Sport.Kind.RUGBY to "Rugby", Sport.Kind.BASKET to "Basket", Sport.Kind.MOTOR to "Formule 1", Sport.Kind.TENNIS to "Tennis")
 
-private val JOURS_LONGS = listOf("Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi")
-/** « Aujourd'hui », « Demain », « Lundi 9 ». */
-internal fun dayName(d: Int, nowSec: Long): String = when (d) {
-    0 -> "Aujourd'hui"; 1 -> "Demain"
-    else -> java.util.Calendar.getInstance().apply { timeInMillis = nowSec * 1000; add(java.util.Calendar.DAY_OF_YEAR, d) }
-        .let { JOURS_LONGS[it.get(java.util.Calendar.DAY_OF_WEEK) - 1] + " " + it.get(java.util.Calendar.DAY_OF_MONTH) }
-}
 
-/** Couleur d'une compétition (liseré et teinte des cartes, bandeau) ; sobre : une seule touche de couleur par carte. */
-internal fun compColor(comp: String, kind: Sport.Kind): Color = when (comp) {
-    "Ligue 1" -> Color(0xFFD4E157)
-    "Ligue des champions" -> Color(0xFF5C7CFA)
-    "Europa League" -> Color(0xFFFF9F43)
-    "Conference League" -> Color(0xFF2ED573)
-    "Premier League" -> Color(0xFFB86BFF)
-    "Liga" -> Color(0xFFFF6B6B)
-    "Serie A" -> Color(0xFF39A0FF)
-    "Bundesliga" -> Color(0xFFFF4757)
-    "Ligue 2" -> Color(0xFFA3CB38)
-    "Coupe de France" -> Color(0xFF4DABF7)
-    "Ligue des nations", "Match amical", "Nations Championship", "Six Nations" -> Color(0xFF4C6EF5)
-    "Top 14" -> Color(0xFF22B8CF)
-    "Champions Cup", "Challenge Cup" -> Color(0xFF15AABF)
-    "NBA" -> Color(0xFFFF922B)
-    "Formule 1" -> Color(0xFFFF3B3B)
-    else -> when (kind) { Sport.Kind.TENNIS -> Color(0xFF51CF66); Sport.Kind.RUGBY -> Color(0xFF22B8CF); else -> LucarneColors.Accent2 }
-}
 
-/** Ligne « chaîne » d'une carte : la chaîne sûre, sinon le diffuseur et le nombre de chaînes possibles. */
-internal fun channelLine(c: Card): String = when {
-    !c.ready -> c.bcLabel
-    c.sure != null -> c.sure.title
-    c.tvName != null && c.channels.isEmpty() -> "${c.tvName} (absent de ton bouquet)"
-    c.tvName != null -> "Annoncé sur ${c.tvName}"
-    c.channels.size > 1 -> "${c.channels.size} chaînes ${c.bcLabel}"
-    c.bcs.isNotEmpty() -> "${c.bcLabel} (absent de ton bouquet)"
-    else -> "diffuseur inconnu en France"
-}
 
-/** Identifiant de la chaîne dans la qualité retenue pour ce groupe (sinon la meilleure). */
-suspend fun rememberedLiveId(repo: Repository, catalog: Repository.Catalog, g: LiveGroup): Int {
-    val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull()
-    return q?.let { liveOptions(catalog, g.variants).firstOrNull { o -> o.named(q) }?.id } ?: g.primary.id
-}

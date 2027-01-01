@@ -33,20 +33,7 @@ import io.lucarne.tv.data.Repository
 import io.lucarne.tv.data.VodInfo
 import kotlinx.coroutines.launch
 
-/** Versions d'un film : « Français · FHD », « VOSTFR · 4K »… (langue et qualité lisibles), le nom du fournisseur en dessous. */
-fun vodOptions(catalog: Repository.Catalog, variants: List<io.lucarne.tv.data.VodItem>) = variants.map {
-    val cat = catalog.vodCategoryName[it.categoryId]
-    val lang = io.lucarne.tv.data.Grouping.language(it.name, cat)
-    val q = io.lucarne.tv.data.Grouping.qualityLabel(it.name, cat)
-    val main = listOfNotNull(lang, q).joinToString(" · ").ifBlank { catalog.vodLabel(it) }
-    PickOption(it.id, main, listOfNotNull(catalog.vodLabel(it).takeIf { l -> l != main }, it.ext.uppercase()).distinct().joinToString("  ·  "), old = cat ?: it.name)
-}.apart { id -> variants.firstOrNull { it.id == id }?.let { catalog.vodCategoryName[it.categoryId] } }
 
-/** Deux versions au même libellé : leur catégorie les départage. */
-fun List<PickOption>.apart(category: (Int) -> String?): List<PickOption> {
-    val twice = groupingBy { it.label }.eachCount()
-    return map { o -> if (twice[o.label] == 1) o else o.copy(label = listOfNotNull(o.label, category(o.id)?.let { prettyCat(it) }).joinToString(" · ")) }
-}
 
 /**
  * Affiche d'un film : celle de la liste du fournisseur, sinon celle de sa fiche (demandée seulement pour les cartes
@@ -146,8 +133,4 @@ private fun VodCategories(repo: Repository, catalog: Repository.Catalog, onOpen:
     }
 }
 
-/** « Titre (2024) » : l'année passe sous l'affiche, le titre reste court. */
-val RX_YEAR_SUFFIX = Regex("""\s*\((19|20)\d{2}\)\s*$""")
 
-/** Titre sans « (2024) » final ; sans parenthèse fermante au bout, pas d'expression régulière (une par carte à l'ouverture d'un onglet). */
-fun stripYear(title: String): String = if (title.trimEnd().endsWith(')')) title.replace(RX_YEAR_SUFFIX, "") else title

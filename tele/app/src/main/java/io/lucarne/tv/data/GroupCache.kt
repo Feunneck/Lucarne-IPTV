@@ -49,7 +49,7 @@ object ItemCache {
                 cats(cat.seriesCategories)
                 d.writeInt(cat.series.size); for (x in cat.series) { d.writeInt(x.id); s(x.name); str(x.cover); str(x.plot); str(x.rating); s(x.categoryId); str(x.releaseDate); d.writeLong(x.lastModified); d.writeInt(x.tmdb) }
             }
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            if (!tmp.remplacer(f)) { f.delete(); tmp.remplacer(f) }
         }
     }
 }
@@ -97,7 +97,7 @@ object GroupCache {
                 list(cat.vodGroupsAll, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
                 list(cat.seriesGroupsAll, { it.key }, { it.title }, { g -> g.variants.map { it.id } })
             }
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            if (!tmp.remplacer(f)) { f.delete(); tmp.remplacer(f) }
         }
     }
 }

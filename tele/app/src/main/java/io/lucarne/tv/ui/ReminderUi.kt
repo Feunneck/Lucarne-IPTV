@@ -35,41 +35,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-/** Rappels posés (une fois ou récurrents), pour la cloche du Guide et le libellé du menu. */
-@Composable
-fun rememberReminders(repo: Repository): List<Reminder> {
-    val list by repo.prefs.reminders.collectAsState(initial = emptyList())
-    return list
-}
-/** Le rappel (une fois ou récurrent) qui couvre cette émission, s'il y en a un. */
-fun List<Reminder>.covering(r: Reminder): Reminder? = firstOrNull { it.matches(r.channelId, r.title, r.start) }
 
-private val JOURS = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-fun jourDe(sec: Long): String = java.util.Calendar.getInstance().apply { timeInMillis = sec * 1000 }
-    .get(java.util.Calendar.DAY_OF_WEEK).let { d -> JOURS[(d + 5) % 7] }
-/** « tous les jours » / « chaque lundi » / vide pour un rappel unique. */
-fun repeatLabel(r: Reminder) = when (r.repeat) { 1 -> "tous les jours"; 7 -> "chaque ${jourDe(r.start)}"; else -> "" }
 
-/** Le rappel d'une émission à venir, pour la chaîne [channelId] (identifiant du groupe de la chaîne). */
-fun reminderFor(repo: Repository, channelId: Int, e: EpgEntry): Reminder {
-    val g = repo.catalog?.liveGroupById?.get(channelId)
-    val id = g?.primary?.id ?: channelId
-    return Reminder(id, g?.title ?: repo.catalog?.liveById?.get(channelId)?.name ?: "", g?.icon, e.title, e.start, e.stop)
-}
 
-/**
- * Actions de rappel d'un menu d'appui long : une fois, tous les jours, chaque semaine (l'émission est suivie par son
- * titre, à cette heure) ; ou « Retirer le rappel » s'il y en a déjà un.
- */
-fun reminderActions(repo: Repository, scope: CoroutineScope, r: Reminder, existing: Reminder?): List<MenuAction> =
-    if (existing != null) {
-        val lbl = repeatLabel(existing)
-        listOf(MenuAction("Retirer le rappel" + (if (lbl.isEmpty()) "" else " ($lbl)"), existing.title) { scope.launch { repo.prefs.removeReminder(existing) } })
-    } else listOf(
-        MenuAction("🔔  Me prévenir", "2 min avant le début, même pendant un film") { scope.launch { repo.prefs.addReminder(r) } },
-        MenuAction("🔁  Tous les jours", "${r.title}, vers ${hhmm(r.start)}") { scope.launch { repo.prefs.addReminder(r.copy(repeat = 1)) } },
-        MenuAction("🔁  Chaque ${jourDe(r.start)}", "${r.title}, vers ${hhmm(r.start)}") { scope.launch { repo.prefs.addReminder(r.copy(repeat = 7)) } },
-    )
 
 /** Touche Menu (≡) pendant un rappel : le focus va sur le bandeau ; à sa fermeture, l'écran reprend le focus. */
 object ReminderFocus {

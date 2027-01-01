@@ -356,6 +356,8 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
     /** Recharge complète lancée hors de l'écran appelant : celui-ci disparaît pendant le chargement et annulerait la tâche. */
     fun reloadAsync() { if (loadMutex.isLocked || _refreshing.value) return; bg.launch { load(force = true) } }
 
+    /** À l'ouverture : continue même si l'écran qui le demande se redessine ou se ferme. */
+    fun loadAsync() { if (!loadMutex.isLocked) bg.launch { load() } }
     suspend fun load(force: Boolean = false) = loadMutex.withLock {
         prefs.favLiveNow   // prêt avant l'ouverture du Direct, qui s'ouvre sur les favoris
         if (!force && _state.value is State.Ready) return@withLock
@@ -659,7 +661,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         if (!sportDirty) return@withContext
         sportDirty = false
         val copy = synchronized(sportEpgCache) { HashMap(sportEpgCache) }
-        runCatching { val tmp = java.io.File(sportFile.path + ".tmp"); tmp.writeText(SportCache.encode(copy)); tmp.renameTo(sportFile) }
+        runCatching { val tmp = java.io.File(sportFile.path + ".tmp"); tmp.writeText(SportCache.encode(copy)); tmp.remplacer(sportFile) }
     }
 
     /** EPG complet (passé + futur) avec cache de 30 min, pour le guide et le replay. */
@@ -696,7 +698,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         synchronized(posters) { for (v in new.vod) if (v.icon == null) oldIcons[v.id]?.let { if (posters.put(v.id, it) == null) n++ } }
         runCatching {
             val txt = synchronized(posters) { kotlinx.serialization.json.buildJsonObject { posters.forEach { (k, v) -> put(k.toString(), kotlinx.serialization.json.JsonPrimitive(v)) } }.toString() }
-            val tmp = java.io.File(posterFile.path + ".tmp"); tmp.writeText(txt); tmp.renameTo(posterFile)
+            val tmp = java.io.File(posterFile.path + ".tmp"); tmp.writeText(txt); tmp.remplacer(posterFile)
         }
         runCatching { android.util.Log.i("Lucarne", "mise à jour : affiches de films $after / ${new.vod.size} (avant $before) → $n anciennes adresses gardées") }
     }
@@ -711,7 +713,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
         if (save) withContext(Dispatchers.IO) {
             val txt = synchronized(posters) { postersDirty = 0
                 kotlinx.serialization.json.buildJsonObject { posters.forEach { (k, v) -> put(k.toString(), kotlinx.serialization.json.JsonPrimitive(v)) } }.toString() }
-            runCatching { val tmp = java.io.File(posterFile.path + ".tmp"); tmp.writeText(txt); tmp.renameTo(posterFile) }
+            runCatching { val tmp = java.io.File(posterFile.path + ".tmp"); tmp.writeText(txt); tmp.remplacer(posterFile) }
         }
         return p
     }
@@ -752,7 +754,7 @@ class Repository(val prefs: Prefs, private val cacheRoot: java.io.File? = null) 
                         listOf(kotlinx.serialization.json.JsonPrimitive(e.title), kotlinx.serialization.json.JsonPrimitive(e.ext)))
                 }))
             }.toString()
-            val tmp = java.io.File(f.path + ".tmp"); tmp.writeText(txt); tmp.renameTo(f)
+            val tmp = java.io.File(f.path + ".tmp"); tmp.writeText(txt); tmp.remplacer(f)
         }
         info.seasons
     }

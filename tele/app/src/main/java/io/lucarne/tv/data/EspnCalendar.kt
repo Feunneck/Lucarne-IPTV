@@ -242,7 +242,7 @@ class EspnCalendar(private val dir: java.io.File) {
     private fun save(list: List<SportEvent>, keepTime: Boolean = false) {
         val at = if (keepTime) mem?.first ?: System.currentTimeMillis() else System.currentTimeMillis()
         mem = at to list.sortedBy { it.startSec }
-        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(at, mem!!.second)); tmp.renameTo(file) }
+        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(FootballData.encode(at, mem!!.second)); tmp.remplacer(file) }
     }
 
     /** Requêtes en parallèle (4 à la fois) ; null si rien n'a répondu. Renvoie aussi les compétitions qui ont répondu. */

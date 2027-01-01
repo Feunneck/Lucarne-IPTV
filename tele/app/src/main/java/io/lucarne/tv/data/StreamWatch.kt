@@ -1,13 +1,7 @@
-@file:androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-
 package io.lucarne.tv.data
 
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.TransferListener
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -69,28 +63,5 @@ object StreamWatch {
         owners.filter { it !== me }.forEach { runCatching { it.stopper?.invoke() } }
         val ok = withTimeoutOrNull(1_500) { while (open.values.any { it.owner !== me && it.kind.video }) delay(15) } != null
         if (!ok) log("prise de main : un flux d'un autre lecteur est resté ouvert plus d'1,5 s")
-    }
-
-    /** À brancher sur la source HTTP d'ExoPlayer : chaque transfert réseau est enregistré. */
-    fun listener(owner: Owner): TransferListener = object : TransferListener {
-        private val ids = IdentityHashMap<DataSource, Int>()
-        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
-        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
-            if (!isNetwork) return
-            val path = dataSpec.uri.path.orEmpty()
-            val kind = when {
-                path.endsWith(".m3u8") || path.endsWith(".m3u") -> Kind.HLS_LIST
-                path.contains("/hls/") || path.endsWith(".ts") && dataSpec.uri.query?.contains("token") == true -> Kind.HLS_SEGMENT
-                path.endsWith(".ts") || path.contains("timeshift") -> Kind.TS
-                else -> Kind.OTHER
-            }
-            if (kind == Kind.OTHER) log("  (requête courte : ${path.substringAfterLast('/').substringAfterLast('.', "sans extension").take(8)})")   // extension seulement, jamais l'adresse
-            synchronized(ids) { ids[source] = opened(owner, kind) }
-        }
-        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {}
-        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
-            if (!isNetwork) return
-            synchronized(ids) { ids.remove(source) }?.let(::closed)
-        }
     }
 }

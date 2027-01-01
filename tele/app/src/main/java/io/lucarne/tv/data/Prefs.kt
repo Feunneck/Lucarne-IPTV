@@ -195,7 +195,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         val a = actif(p)?.takeIf { !Demo.isDemo(it) } ?: tous.firstOrNull() ?: return
         // les copies automatiques d'avant la séparation vont avec lui aussi
         val copies = java.io.File(ctx.filesDir, "sauvegardes"); val chez = java.io.File(copies, ParCompte.service(ParCompte.marque(tous.firstOrNull() ?: a)))
-        copies.listFiles { f -> f.name.startsWith("prefs-") }?.takeIf { it.isNotEmpty() }?.let { l -> chez.mkdirs(); l.forEach { it.renameTo(java.io.File(chez, it.name)) } }
+        copies.listFiles { f -> f.name.startsWith("prefs-") }?.takeIf { it.isNotEmpty() }?.let { l -> chez.mkdirs(); l.forEach { it.remplacer(java.io.File(chez, it.name)) } }
         if (!ParCompte.separer(rangement, a, tous, p.asMap().mapKeys { it.key.name })) p.remove(K.HIDDEN_CATS)
         p[MARQUE] = ParCompte.marque(a)
     }
@@ -395,7 +395,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
             java.io.File(dir, "avant-nettoyage-vu.json").takeIf { !it.exists() }?.let { f ->
                 val tmp = java.io.File(dir, "avant-nettoyage-vu.json.tmp")
                 tmp.writeText(PrefsCodec.encode(exportValues()))
-                check(tmp.renameTo(f)) { "copie avant nettoyage non enregistrée" }
+                check(tmp.remplacer(f)) { "copie avant nettoyage non enregistrée" }
             }
             ds.edit { p -> p[K.WATCHED] = p[K.WATCHED].orEmpty() - bad.toSet() }
         }

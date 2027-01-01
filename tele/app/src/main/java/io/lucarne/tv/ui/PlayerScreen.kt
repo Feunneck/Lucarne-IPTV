@@ -1,5 +1,7 @@
 package io.lucarne.tv.ui
 
+import io.lucarne.tv.data.listener
+import io.lucarne.tv.data.media
 import io.lucarne.tv.data.LiveSession
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
@@ -59,12 +61,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-sealed class PlayerTarget {
-    data class Live(val id: Int, val cat: String) : PlayerTarget()
-    data class Vod(val id: Int) : PlayerTarget()
-    data class Episode(val seriesId: Int, val epId: Int) : PlayerTarget()
-    data class Timeshift(val channelId: Int, val startSec: Long, val durationMin: Int) : PlayerTarget()
-}
 
 private data class TrackOption(val label: String, val group: Tracks.Group?, val index: Int)
 
@@ -1846,19 +1842,6 @@ private fun PreRoll(title: String, subtitle: String, image: String?, logo: Boole
     }
 }
 
-/** Erreur du lecteur → phrase claire (le code technique reste en petit, utile pour un signalement). */
-internal fun friendlyPlaybackError(code: String): String {
-    val c = code.removePrefix("ERROR_CODE_")
-    val msg = when {
-        "TIMEOUT" in c || "CONNECTION_FAILED" in c || "NETWORK" in c -> "Le serveur ne répond pas. Vérifie la connexion Internet, puis réessaie."
-        "BAD_HTTP_STATUS" in c -> "Le serveur refuse ce flux pour l'instant (indisponible, ou trop de connexions en même temps)."
-        "FILE_NOT_FOUND" in c -> "Ce titre n'est plus disponible sur le serveur."
-        "PARSING" in c -> "Le flux reçu est illisible. Une autre qualité marche souvent."
-        "DECOD" in c || "AUDIO_TRACK" in c -> "Ce format n'est pas lu par cet appareil. Essaie une autre qualité."
-        else -> "Lecture impossible pour le moment."
-    }
-    return "$msg\n($c)"
-}
 private const val SUB_ID = "lucarne-srt"
 private const val ZAP_START_BYTES = 32 * 1024
 /** Heure (ms depuis 1970) → « 18:31:05 », pour le journal du replay. */

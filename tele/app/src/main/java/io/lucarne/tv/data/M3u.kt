@@ -122,7 +122,7 @@ object M3u {
                 if (!r.isSuccessful) throw XtreamException(XtreamClient.httpError(r.code))
                 GZIPOutputStream(neuf.outputStream().buffered(1 shl 16), 1 shl 16).use { o -> ouvrir(r.body!!.byteStream()).use { i -> val b = ByteArray(1 shl 16); var t = 0L; while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); t += n; recu(t) } } }
             }
-            traduire(neuf); neuf.renameTo(brut)
+            traduire(neuf); neuf.remplacer(brut)
         }
 
         private class Parties(dir: File, noms: List<String>) { val f = noms.associateWith { File(dir, "$it.gz.new") }; val o = f.mapValues { (_, x) -> GZIPOutputStream(x.outputStream().buffered(1 shl 16), 1 shl 16).bufferedWriter() }; val n = HashMap<String, Int>()
@@ -145,8 +145,8 @@ object M3u {
             for ((k, s) in series) p.ajouter("series", """{"series_id":${numeroDe(k)},"name":${q(s[0])},"cover":${q(s[1])},"category_id":"${s[2]}"}""")
             for ((k, l) in cats) for ((g, n) in l) p.ajouter(k, """{"category_id":"$n","category_name":${q(g)}}""")
             sortie.close(); java.util.Arrays.sort(index, 0, nb); DataOutputStream(java.io.BufferedOutputStream(File(dir, "index.new").outputStream())).use { o -> for (i in 0 until nb) o.writeLong(index[i]) }
-            synchronized(verrou) { fiches.renameTo(File(dir, "adresses.bin")); File(dir, "index.new").renameTo(File(dir, "index.bin")); index0 = null }
-            p.fermer(); p.f.forEach { (n, x) -> x.renameTo(File(dir, "$n.gz")) }
+            synchronized(verrou) { fiches.remplacer(File(dir, "adresses.bin")); File(dir, "index.new").remplacer(File(dir, "index.bin")); index0 = null }
+            p.fermer(); p.f.forEach { (n, x) -> x.remplacer(File(dir, "$n.gz")) }
             File(dir, "guides.txt").writeText((listOf(guide(compte)) + guides).filter { it.isNotBlank() }.distinct().joinToString("\n")); File(dir, "chaines.txt").writeText(ids.joinToString("\n"))
         }
         fun partie(action: String): File { preparer(false); return File(dir, when (action) { "get_live_categories" -> "live_cat"; "get_vod_categories" -> "vod_cat"; "get_series_categories" -> "series_cat"; "get_live_streams" -> "live"; "get_vod_streams" -> "vod"; else -> "series" } + ".gz") }
@@ -189,7 +189,7 @@ object M3u {
                 val tmp = File(dir, "guide.new"); val idx = ByteArrayOutputStream(); val di = DataOutputStream(idx); var pos = 0
                 DataOutputStream(tmp.outputStream().buffered(1 shl 16)).use { o -> for ((k, b) in m) { o.write(b.toByteArray()); di.writeUTF(k); di.writeInt(pos); di.writeInt(b.size()); pos += b.size() }; o.write(idx.toByteArray()); o.writeInt(idx.size()) }
                 // un guide injoignable ne remplace pas celui qu'on a
-                if (m.isNotEmpty() || !guideFichier.exists()) tmp.renameTo(guideFichier) else tmp.delete()
+                if (m.isNotEmpty() || !guideFichier.exists()) tmp.remplacer(guideFichier) else tmp.delete()
             } finally { travail.set(false) }
         }
     }

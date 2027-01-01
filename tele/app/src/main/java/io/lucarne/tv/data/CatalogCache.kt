@@ -28,7 +28,7 @@ class CatalogCache(root: File, account: Account) {
     fun open(f: File): InputStream = GZIPInputStream(f.inputStream().buffered(64 * 1024), 64 * 1024)
 
     fun commit(sizes: Map<String, Long>) {
-        for (p in PARTS) { val n = pending(p); if (n.exists()) n.renameTo(file(p)) }
+        for (p in PARTS) { val n = pending(p); if (n.exists()) n.remplacer(file(p)) }
         File(dir, "sizes").writeText(sizes.entries.joinToString("\n") { "${it.key}=${it.value}" })
     }
 

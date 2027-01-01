@@ -137,23 +137,6 @@ fun SortPill(sort: String, onSort: (String) -> Unit) {
 }
 private val SORTS = listOf("recent" to "Ajout récent", "rating" to "Mieux notés", "year" to "Plus récents", "az" to "De A à Z")
 
-/** Ce qu'on garde d'une grille avant de la trier. */
-enum class GridFilter(val label: String) { UNSEEN("Non vus"), UHD("En 4K"), RECENT("Sortis depuis ${java.time.LocalDate.now().year - 5}"), RATED("Notés 7 et plus") }
-val FilterSaver = androidx.compose.runtime.saveable.listSaver<Set<GridFilter>, String>({ s -> s.map { it.name } }, { l -> l.mapNotNull { n -> GridFilter.entries.firstOrNull { it.name == n } }.toSet() })
-/** Une note de 10 isolée est presque toujours une note fantaisiste : elle passe en dernier. */
-fun sortRating(r: String?): Double = (r?.nombre() ?: 0.0).let { if (it > 9.6) 0.0 else it }
-fun <G> gridItems(base: List<G>, sort: String, filter: Set<GridFilter>, title: (G) -> String, rating: (G) -> String?, uhd: (G) -> Boolean, seen: (G) -> Boolean, az: (G) -> Int): List<G> {
-    fun year(g: G) = yearOf(title(g))?.toIntOrNull() ?: 0
-    val from = java.time.LocalDate.now().year - 5
-    val l = if (filter.isEmpty()) base else base.filter { g ->
-        (GridFilter.UNSEEN !in filter || !seen(g)) && (GridFilter.UHD !in filter || uhd(g)) && (GridFilter.RECENT !in filter || year(g) >= from) && (GridFilter.RATED !in filter || sortRating(rating(g)) >= 7.0) }
-    return when (sort) {
-        "az" -> l.sortedBy(az)
-        "rating" -> l.map { it to sortRating(rating(it)) }.sortedByDescending { it.second }.map { it.first }
-        "year" -> l.map { it to year(it) }.sortedByDescending { it.second }.map { it.first }
-        else -> l
-    }
-}
 @Composable
 private fun FilterPill(filter: Set<GridFilter>, onFilter: (Set<GridFilter>) -> Unit) {
     val menu = LocalActionMenu.current; val me = remember { FocusRequester() }

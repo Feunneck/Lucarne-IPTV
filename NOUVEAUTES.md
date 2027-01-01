@@ -1,5 +1,11 @@
 # Nouveautés
 
+## Galaxy Fold 3.0.1 (1er janvier 2027)
+
+[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/e2dbb25391fa92feed602276fba3f86f60f87cd0/Lucarne-Fold.apk)
+
+* Corrigé : au premier lancement, l'appli pouvait rester bloquée sur « Connexion… » sans jamais ouvrir le catalogue
+
 ## 3.0, tous les appareils (1er janvier 2027)
 
 [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa) · [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk)

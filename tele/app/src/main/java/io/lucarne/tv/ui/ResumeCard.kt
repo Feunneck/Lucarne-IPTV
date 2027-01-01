@@ -79,9 +79,3 @@ fun ResumeCard(
     }
 }
 
-/** « 22 min restantes » (ou « 1 h 05 restantes »), null si la durée est inconnue. */
-fun remainingLabel(positionMs: Long, durationMs: Long): String? {
-    if (durationMs <= 0 || positionMs >= durationMs) return null
-    val m = ((durationMs - positionMs) / 60_000).coerceAtLeast(1)
-    return if (m >= 60) "${m / 60} h ${"%02d".format(m % 60)} restantes" else "$m min restantes"
-}

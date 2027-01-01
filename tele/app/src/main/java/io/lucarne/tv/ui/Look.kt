@@ -42,12 +42,6 @@ import kotlinx.coroutines.withContext
 
 val LocalImages = staticCompositionLocalOf<((String) -> android.graphics.Bitmap?)?> { null }
 
-object UiMode {
-    @Volatile var preview = false
-    @Volatile var focus: String? = null
-    @Volatile var videoStill: ((Int) -> String?)? = null
-    @Volatile var scrollY: Int = 0
-}
 
 fun Modifier.previewFocus(tag: String): Modifier = if (!UiMode.preview || UiMode.focus != tag) this else composed {
     val r = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -56,14 +50,7 @@ fun Modifier.previewFocus(tag: String): Modifier = if (!UiMode.preview || UiMode
     // élément d'une liste paresseuse : il n'est accroché qu'à la mise en page, le focus est demandé à ce moment-là
     this.focusRequester(r).onGloballyPositioned { if (!done) { done = true; runCatching { r.requestFocus() } } }
 }
-suspend fun pause(ms: Long) { if (!UiMode.preview) kotlinx.coroutines.delay(ms) }
-@Composable
-fun LoadEffect(vararg keys: Any?, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
-    if (UiMode.preview) remember(*keys) { runCatching { kotlinx.coroutines.runBlocking { block() } }; 0 }
-    else LaunchedEffect(*keys, block = block)
-}
 
-suspend fun <T> bg(block: () -> T): T = if (UiMode.preview) block() else withContext(Dispatchers.Default) { block() }
 
 @Composable
 fun Img(url: String?, contentDescription: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop,

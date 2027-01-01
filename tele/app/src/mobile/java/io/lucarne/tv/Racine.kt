@@ -116,7 +116,7 @@ private fun Rappel(onVoir: (Int) -> Unit) {
 @Composable
 private fun AvecCatalogue(repo: Repository, onCompte: () -> Unit, horsLigne: (() -> Unit)? = null, contenu: @Composable (Repository.Catalog) -> Unit) {
     val s by repo.state.collectAsState()
-    LaunchedEffect(s is Repository.State.Idle) { if (s is Repository.State.Idle) repo.load() }
+    LaunchedEffect(s is Repository.State.Idle) { if (s is Repository.State.Idle) repo.loadAsync() }
     when (val x = s) {
         is Repository.State.Ready -> contenu(x.catalog)
         is Repository.State.Error -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) { Vide("Serveur injoignable", x.message); Bouton("Réessayer", principal = true) { repo.reloadAsync() }; if (horsLigne != null) Bouton("Mes téléchargements", icone = Signe.TELECHARGER, onClick = horsLigne); Bouton("Autre compte", onClick = onCompte) }

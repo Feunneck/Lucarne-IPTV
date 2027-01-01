@@ -206,8 +206,6 @@ fun VodDetailScreen(repo: Repository, id: Int, onPlay: (Int) -> Unit, onOpenVod:
     }
 }
 
-/** Les saisons dans l'ordre, les bonus (saison 0) à la fin, comme sur l'iPhone. */
-internal fun saisonsEnOrdre(s: Collection<Int>): List<Int> = s.sortedBy { if (it == 0) Int.MAX_VALUE else it }
 
 private class Voisin(val key: String, val id: Int, val title: String, val image: String?, val rating: String?, val year: String?, val film: io.lucarne.tv.data.VodGroup? = null)
 
@@ -548,20 +546,5 @@ fun PersonScreen(repo: Repository, personId: Int, onOpenVod: (Int) -> Unit, onOp
     }
 }
 
-/** Version d'une série : « VOSTFR · FHD », « MULTI · 4K »… (repli : l'étiquette du fournisseur). */
-fun seriesVersionLabel(catalog: io.lucarne.tv.data.Repository.Catalog, s: io.lucarne.tv.data.SeriesItem): String {
-    val cat = catalog.seriesCategoryName[s.categoryId]
-    return listOfNotNull(io.lucarne.tv.data.Grouping.language(s.name, cat), io.lucarne.tv.data.Grouping.qualityLabel(s.name, cat)).joinToString(" · ").ifBlank { catalog.seriesLabel(s) }
-}
 
-fun seriesOptions(catalog: io.lucarne.tv.data.Repository.Catalog, l: List<io.lucarne.tv.data.SeriesItem>): List<PickOption> = l.map { v ->
-    val main = seriesVersionLabel(catalog, v)
-    PickOption(v.id, main, catalog.seriesLabel(v).takeIf { it != main }, old = catalog.seriesCategoryName[v.categoryId] ?: v.name)
-}.apart { id -> l.firstOrNull { it.id == id }?.let { catalog.seriesCategoryName[it.categoryId] } }
 
-/** « fin à 23:41 » : maintenant + la durée (moins la position de reprise) ; rien si la durée est inconnue. */
-fun endAt(minutes: Int?, resumeMs: Long?, now: Long): String? {
-    val m = minutes?.takeIf { it > 0 } ?: return null
-    val left = (m * 60_000L - (resumeMs ?: 0L)).takeIf { it > 60_000L } ?: return null
-    return "fin à " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(now + left))
-}

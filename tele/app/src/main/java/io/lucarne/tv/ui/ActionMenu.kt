@@ -20,27 +20,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 
-/** Une ligne du menu d'options. */
-data class MenuAction(val label: String, val secondary: String? = null, val run: () -> Unit)
 
-/** Menu d'options (appui long sur OK) : [back] reçoit le focus à la fermeture (l'élément d'où il a été ouvert). */
-class MenuSpec(val title: String, val subtitle: String? = null, val actions: List<MenuAction>, val back: FocusRequester? = null)
 
-/** Menu d'un film (grille Films, rangées de l'accueil). */
-fun vodMenu(g: io.lucarne.tv.data.VodGroup, fav: Boolean, back: FocusRequester?, onOpen: (Int) -> Unit, onPlay: () -> Unit, toggleFav: () -> Unit,
-            extra: List<MenuAction> = emptyList()) = MenuSpec(
-    g.title, if (g.variants.size > 1) "${g.variants.size} versions" else null,
-    listOf(MenuAction("Voir la fiche") { onOpen(g.primary.id) }, MenuAction("Lecture") { onPlay() }) + extra +
-        MenuAction(if (fav) "Retirer de ma liste" else "Ajouter à ma liste") { toggleFav() },
-    back)
 
-/** Menu d'une série. */
-fun seriesMenu(g: io.lucarne.tv.data.SeriesGroup, fav: Boolean, back: FocusRequester?, onOpen: (Int) -> Unit, toggleFav: () -> Unit,
-               extra: List<MenuAction> = emptyList()) = MenuSpec(
-    g.title, if (g.variants.size > 1) "${g.variants.size} versions" else null,
-    listOf(MenuAction("Voir la fiche et les épisodes") { onOpen(g.primary.id) }) + extra +
-        MenuAction(if (fav) "Retirer de ma liste" else "Ajouter à ma liste") { toggleFav() },
-    back)
 
 /** Ouvre un menu d'options ; fourni par [ActionMenuHost]. */
 val LocalActionMenu = staticCompositionLocalOf<(MenuSpec) -> Unit> { {} }

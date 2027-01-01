@@ -27,9 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 
-data class PickOption(val id: Int, val label: String, val secondary: String? = null, /** Nom d'avant la 2.4, pour retrouver un choix déjà fait. */ val old: String? = null) {
-    fun named(q: String) = label == q || old == q
-}
 
 /**
  * Fenêtre de choix quand un même titre (chaîne, film, série) existe dans plusieurs catégories / qualités.
@@ -84,11 +81,6 @@ fun VariantPicker(
     }
 }
 
-/** La qualité [label] passe en tête (les autres gardent leur ordre). */
-fun List<PickOption>.preferring(label: String?): List<PickOption> {
-    val i = if (label == null) -1 else indexOfFirst { it.named(label) }
-    return if (i <= 0) this else listOf(this[i]) + filterIndexed { j, _ -> j != i }
-}
 
 /** Le focus de la télécommande reste dans cette fenêtre (il ne passe plus aux éléments cachés derrière). */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)

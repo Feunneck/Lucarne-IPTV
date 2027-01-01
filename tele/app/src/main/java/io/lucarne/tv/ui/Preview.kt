@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DefaultHttpDataSource
+import io.lucarne.tv.data.listener
 import io.lucarne.tv.data.XtreamClient
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView

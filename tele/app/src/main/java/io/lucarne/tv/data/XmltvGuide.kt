@@ -180,7 +180,7 @@ class XmltvGuide(private val dir: java.io.File) {
         }.getOrNull() ?: return false
         if (progs.isEmpty()) return false
         val at = System.currentTimeMillis()
-        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(encode(at, progs)); tmp.renameTo(file) }
+        runCatching { val tmp = java.io.File(file.path + ".tmp"); tmp.writeText(encode(at, progs)); tmp.remplacer(file) }
         mem = at to Xmltv.Index(progs)
         return true
     }

@@ -464,9 +464,3 @@ private fun HelpScreen(onBack: () -> Unit) {
 
 /** « dupont42 » → « dupo••• » (au moins 3 caractères cachés). */
 fun maskSecret(s: String): String = if (s.length <= 3) "•••" else s.take(minOf(4, s.length - 3)) + "•••"
-/** « http://iptv.exemple.fr:8080 » → « http://ipt••• » : assez pour reconnaître son serveur, pas pour le recopier. */
-fun maskHost(s: String): String {
-    val scheme = s.substringBefore("://", "").let { if (it.isEmpty()) "" else "$it://" }
-    val rest = s.removePrefix(scheme)
-    return scheme + rest.take(3) + "•••"
-}

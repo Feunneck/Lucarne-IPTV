@@ -46,36 +46,12 @@ import kotlinx.coroutines.launch
 /** Regroupe les éléments focalisables (nécessaire pour que les règles d'entrée/sortie de focus s'appliquent). */
 private fun Modifier.focusGroupCompat(): Modifier = this.focusGroup()
 
-const val CAT_ALL = "all"
 /** À l'ouverture du Direct, comme sur l'iPhone : tes favoris, sinon la première catégorie du fournisseur. */
 fun startCat(repo: Repository, catalog: Repository.Catalog): String =
     if (repo.prefs.favLiveNow.value?.let { catalog.favLive(it).isNotEmpty() } == true) CAT_FAV else catalog.liveColumn.firstOrNull()?.id ?: CAT_ALL
-const val CAT_FAV = "fav"
-/** Style streaming : chaînes regardées dernièrement (historique des Préférences), la plus récente d'abord. */
-const val CAT_RECENT = "recent"
-/** Style streaming : chaînes ajoutées dernièrement chez le fournisseur (date « added »). */
-const val CAT_NEW = "new"
-/** Catégories virtuelles (pas des catégories du fournisseur) : toutes les qualités d'une chaîne y sont proposées. */
-fun isVirtualCat(cat: String) = cat == CAT_ALL || cat == CAT_FAV || cat == CAT_RECENT || cat == CAT_NEW
 
-/** Les 60 chaînes les plus récemment ajoutées (date d'ajout de leur version la plus récente) ; vide si le fournisseur n'en donne pas. */
-fun newestGroups(catalog: Repository.Catalog): List<LiveGroup> =
-    catalog.liveGroups.filter { g -> g.variants.any { it.added > 0 } }.sortedByDescending { g -> g.variants.maxOf { it.added } }.take(60)
 
-fun channelsFor(catalog: Repository.Catalog, cat: String, favs: Set<Int>): List<LiveChannel> = when (cat) {
-    CAT_ALL, CAT_RECENT -> catalog.liveGroups.map { it.primary }
-    CAT_FAV -> catalog.favLive(favs).map { g -> g.variants.firstOrNull { it.id in favs } ?: g.primary }
-    CAT_NEW -> newestGroups(catalog).map { it.primary }
-    else -> catalog.liveGroupsIn(cat).map { it.primary }
-}
 
-fun groupsFor(catalog: Repository.Catalog, cat: String, favs: Set<Int>, recent: List<Int> = emptyList()): List<LiveGroup> = when (cat) {
-    CAT_ALL -> catalog.liveGroups
-    CAT_FAV -> catalog.favLive(favs)
-    CAT_RECENT -> recent.mapNotNull { catalog.liveGroupById[it] }.distinctBy { it.key }
-    CAT_NEW -> newestGroups(catalog)
-    else -> catalog.liveGroupsIn(cat)
-}
 
 /** Colonne de catégories commune (direct / films / séries) avec masquage par appui long. */
 @Composable
@@ -581,23 +557,7 @@ private fun LiveRow(repo: Repository, g: LiveGroup, ch: LiveChannel, variants: I
     }
 }
 
-/** Lignes de la fenêtre de choix d'une chaîne : la qualité en titre, la catégorie seulement si elle diffère d'une version à l'autre. */
-fun liveOptions(catalog: Repository.Catalog, variants: List<LiveChannel>): List<PickOption> {
-    val multiCat = variants.map { catalog.liveCat(it) }.distinct().size > 1
-    return variants.map { ch ->
-        val from = catalog.liveCategoryName[ch.categoryId]
-        val q = io.lucarne.tv.data.Grouping.clearLabel(ch.name, from)
-        val cat = catalog.liveMergedName[catalog.liveCat(ch)]?.let(::prettyCat)
-        PickOption(ch.id, q, listOfNotNull(if (multiCat) cat else null, if (ch.hasArchive) "↺ replay" else null).joinToString("  ·  ").ifBlank { null },
-            old = io.lucarne.tv.data.Grouping.label(ch.name, null, io.lucarne.tv.data.Grouping.channel(ch.name).first.substringBefore(" · ")))
-    }
-}
 
-/** « Monter » et « Descendre » d'une chaîne parmi les favoris. */
-fun favMoves(catalog: Repository.Catalog, favs: Set<Int>, g: LiveGroup): List<Pair<String, Int>> {
-    val l = catalog.favLive(favs); val i = l.indexOfFirst { it.key == g.key }
-    return if (i < 0) emptyList() else listOfNotNull(if (i > 0) "Monter dans mes favoris" to -1 else null, if (i < l.lastIndex) "Descendre dans mes favoris" to 1 else null)
-}
 
 
 /** Nombre aligné à droite dans une ligne de catégorie. */

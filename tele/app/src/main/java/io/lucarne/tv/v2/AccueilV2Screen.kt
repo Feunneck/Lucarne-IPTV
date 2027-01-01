@@ -252,11 +252,3 @@ fun AccueilV2Screen(
     AccueilAffiche(rails, actions, Modifier, restoreKeyOf = { AccueilV2Return.key }, restoreTick = tick, userMoved = { StartKeys.touched })
 }
 
-/** Les matchs en cours puis ceux des 24 prochaines heures, les grandes compétitions d'abord : la rangée « Sport du jour » de l'iPhone. */
-internal fun sportToday(events: List<io.lucarne.tv.data.SportEvent>, nowSec: Long): List<Item> {
-    val cards = io.lucarne.tv.data.SportBoard.build(events, null, { null }, nowSec, nowSec + 86_400, nowSec + 2 * 86_400, "", null).cards
-        .filter { it.liveAt(nowSec) || !it.ev.finished && it.start > nowSec && it.start < nowSec + 86_400 }
-        .sortedWith(compareBy({ if (it.liveAt(nowSec)) 0 else 1 }, { io.lucarne.tv.data.SportBoard.compRank(it.comp) }, { it.start })).take(12)
-    val byId = sportRails(cards, nowSec, null).first.flatMap { it.items }.associateBy { it.id }
-    return cards.mapNotNull { byId["m:" + it.key] }
-}

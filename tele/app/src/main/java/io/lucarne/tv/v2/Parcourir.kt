@@ -303,28 +303,3 @@ fun SportAffiche(cards: List<io.lucarne.tv.data.SportBoard.Card>, nowSec: Long, 
     }
 }
 
-/** Rangées de l'écran Sport (une par jour) et table id → match ; pur, sans état (testable). */
-internal fun sportRails(cards: List<io.lucarne.tv.data.SportBoard.Card>, nowSec: Long, filterLabel: String?): Pair<List<Rail>, Map<String, io.lucarne.tv.data.SportBoard.Card>> {
-    val order = compareBy<io.lucarne.tv.data.SportBoard.Card>({ it.start }, { io.lucarne.tv.data.SportBoard.compRank(it.comp) }, { it.key })
-    val byDay = cards.filter { it.liveAt(nowSec) || it.stop >= nowSec - 3 * 3600 }.groupBy { io.lucarne.tv.ui.dayIndex(it, nowSec) }
-        .filterKeys { it in 0 until 21 }.toSortedMap()
-    val map = HashMap<String, io.lucarne.tv.data.SportBoard.Card>()
-    val rails = byDay.map { (d, l) ->
-        Rail("d$d", io.lucarne.tv.ui.dayName(d, nowSec) + (filterLabel?.let { " · $it" } ?: ""), Shape.MATCH, l.sortedWith(order).take(40).map { c ->
-            val live = c.liveAt(nowSec); val done = c.ev.finished
-            val id = "m:" + c.key; map[id] = c
-            val showScore = (live || done) && c.ev.scoreHome != null && c.ev.scoreAway != null
-            Item(id, if (c.home != null && c.away != null) "${c.home} – ${c.away}" else c.title,
-                sub = listOfNotNull(c.comp, if (live || done) null else hhmm(c.start), c.sure?.title ?: c.bcLabel.ifBlank { null }).joinToString(" · "),
-                caption = listOfNotNull(if (live) "En cours" else if (done) "Terminé" else hhmm(c.start), c.sure?.title ?: c.bcLabel.ifBlank { null }).joinToString(" · "),
-                at = c.start, span = when (c.kind) { io.lucarne.tv.data.Sport.Kind.FOOT -> 90; io.lucarne.tv.data.Sport.Kind.RUGBY -> 80; else -> null },
-                comp = c.comp, chan = if (c.canWatch) (c.sure?.title ?: io.lucarne.tv.ui.channelLine(c)) else null,
-                badge = if (live) (c.ev.liveLabel() ?: "En direct") else if (done) "Terminé" else null,
-                overview = null,
-                tint = io.lucarne.tv.ui.compColor(c.comp, c.kind).toArgb(), crestA = c.homeCrest, crestB = c.awayCrest, nameA = c.home, nameB = c.away,
-                score = if (showScore) "${c.ev.scoreHome} – ${c.ev.scoreAway}" else hhmm(c.start), live = live)
-        }, play = true)
-    }
-    val out = if (rails.isEmpty() && filterLabel != null) listOf(Rail("flt", "Aucun match pour ce sport", Shape.WIDE, listOf(Item("flt:all", "Tous les sports", sub = "Retirer le filtre")))) else rails
-    return out to map
-}

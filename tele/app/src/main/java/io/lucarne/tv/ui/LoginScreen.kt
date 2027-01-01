@@ -82,11 +82,3 @@ Text(when (choix) { 0 -> "Comment te connectes-tu ?"; 1 -> "L'adresse du serveur
 }
 
 private fun champ(cle: String, nom: String, secret: Boolean = false, libre: Boolean = false) = io.lucarne.tv.data.SaisieTel.Champ(cle, nom, secret, libre)
-/** Le compte tel qu'il a été saisi, ou ce qui ne va pas. Un lien Xtream collé côté M3U est reconnu, et l'inverse aussi. */
-fun compteDepuis(m3u: Boolean, lien: String, guide: String, user: String, pass: String, nom: String): Pair<Account?, String?> {
-    io.lucarne.tv.data.LoginLink.read(lien)?.let { return Account(it.first, it.second, it.third, nom.trim()) to null }
-    if (m3u || io.lucarne.tv.data.M3u.fichier(lien) && user.isBlank()) { val l = io.lucarne.tv.data.M3u.lien(lien) ?: return null to "Colle le lien en entier, avec http:// ou https://"
-        if (guide.isNotBlank() && !io.lucarne.tv.data.M3u.web(guide)) return null to "L'adresse du guide doit commencer par http:// ou https://"; return io.lucarne.tv.data.M3u.compte(l, guide.trim(), nom.trim()) to null }
-    val h = io.lucarne.tv.data.LoginLink.host(lien) ?: return null to "Vérifie l'adresse du serveur, par exemple serveur.tld:8080"
-    return if (user.isBlank() || pass.isBlank()) null to "Utilisateur et mot de passe obligatoires" else Account(h, user.trim(), pass.trim(), nom.trim()) to null
-}

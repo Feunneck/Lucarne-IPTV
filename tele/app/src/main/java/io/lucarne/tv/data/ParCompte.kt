@@ -27,7 +27,7 @@ object ParCompte {
     fun ranger(dossier: File, marque: String, v: Map<String, Any>) {
         val f = fichier(dossier, marque); val neuf = File(dossier, f.name + ".neuf")
         neuf.writeText(PrefsCodec.encode(v.filterKeys(::estLie)))
-        if (!neuf.renameTo(f)) { f.writeText(neuf.readText()); neuf.delete() }
+        if (!neuf.remplacer(f)) { f.writeText(neuf.readText()); neuf.delete() }
     }
     fun retrouver(dossier: File, marque: String): Map<String, Any> =
         runCatching { PrefsCodec.decode(fichier(dossier, marque).readText()) }.getOrNull().orEmpty().filterKeys(::estLie)

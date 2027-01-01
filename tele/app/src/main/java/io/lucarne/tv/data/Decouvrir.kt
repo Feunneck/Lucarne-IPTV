@@ -100,7 +100,7 @@ object Decouvrir {
         if (key.isBlank() || DataMode.offline || System.currentTimeMillis() - loadedAt < FRESH_MS) return@withContext
         runCatching {
             val t = build(System.currentTimeMillis()) { page(it, key) }; val p = parse(t)
-            if (p.isNotEmpty()) { shelves = p; providers = parseProviders(t); val tmp = File(f.path + ".tmp"); tmp.writeText(t); tmp.renameTo(f); loadedAt = System.currentTimeMillis() }
+            if (p.isNotEmpty()) { shelves = p; providers = parseProviders(t); val tmp = File(f.path + ".tmp"); tmp.writeText(t); tmp.remplacer(f); loadedAt = System.currentTimeMillis() }
         }.onFailure { android.util.Log.w("Lucarne", "découvrir : indisponible (${it.javaClass.simpleName})") }
     }
 }

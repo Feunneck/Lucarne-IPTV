@@ -29,8 +29,6 @@ fun PastillePersonne(p: Personne, taille: Dp, modifier: Modifier = Modifier) = B
     Text(p.initiale, fontSize = (taille.value * 0.44f).sp, fontFamily = TitleFont, color = LucarneColors.Bg)
 }
 
-/** Passer d'un profil enfant, ou d'un foyer qui en a un, à un profil d'adulte demande le code s'il existe. */
-fun demandeCode(ctx: android.content.Context, tous: List<Personne>, vers: Personne) = !vers.enfant && tous.any { it.enfant } && CodeParental.actif(ctx)
 
 /** « Qui regarde ? » : à l'ouverture dès qu'il y a deux profils, et depuis les Réglages. */
 @Composable
