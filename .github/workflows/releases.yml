@@ -1,0 +1,15 @@
+name: Releases
+
+# À lancer à la main : onglet Actions, Releases, Run workflow.
+on: workflow_dispatch
+
+permissions: {contents: write}
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Créer les releases qui manquent
+        shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: ./.github/releases.ps1
