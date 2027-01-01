@@ -110,6 +110,13 @@ private fun AvecCatalogue(repo: Repository, onCompte: () -> Unit, horsLigne: (()
     }
 }
 
+/** La barre d'un enregistrement qui continue sans lecteur ouvert. */
+@Composable
+private fun EnCours(repo: Repository, a: Actions, modifier: Modifier) {
+    val app = LocalContext.current.applicationContext as? io.lucarne.tv.LucarneApp ?: return; val id = remember { EnregistreFond.de(app) }.chaine.collectAsState().value ?: return; val r = app.recordings.live.collectAsState().value ?: return
+    MiniEnregistrement(r.title, repo.catalog?.liveGroupById?.get(id)?.title ?: "direct", { app.recordings.finish() }, modifier) { a.chaine(id) }
+}
+
 object Onglets { val demande = kotlinx.coroutines.flow.MutableStateFlow<Pair<Int, Int>?>(null) }
 
 /** Les cinq onglets : en bas sous le pouce, ou sur le côté quand le pliant est ouvert. */
@@ -124,10 +131,10 @@ fun Onglets(repo: Repository, catalog: Repository.Catalog, a: Actions, initial: 
         Column(Modifier.width(88.dp).fillMaxHeight().systemBarsPadding().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LucarneMark(size = 44.dp); Spacer(Modifier.height(14.dp)); l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.fillMaxWidth()) { i = k } }
         }
-        Box(Modifier.weight(1f)) { page(); MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 460.dp)) }
+        Box(Modifier.weight(1f)) { page(); MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 460.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp).widthIn(max = 460.dp)) }
     } else Box(Modifier.fillMaxSize().background(Nuit)) {
         page()
-        MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp))
+        MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp))
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().background(LucarneColors.Panel.copy(alpha = 0.97f), RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 5.dp)) { l.forEachIndexed { k, (n, ic) -> Onglet(n, ic, k == i, Modifier.weight(1f)) { i = k } } }
     }
 }

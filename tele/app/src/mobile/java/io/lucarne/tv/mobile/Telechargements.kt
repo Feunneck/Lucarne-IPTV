@@ -204,6 +204,8 @@ class Telechargements(
             }) }
             return t
         }
+        /** La connexion de l'abonnement est libre : la file repart. Sans effet tant qu'un lecteur, une télé ou un enregistrement s'en sert. */
+        fun rendre(ctx: Context) { val app = ctx.applicationContext as? io.lucarne.tv.LucarneApp ?: return; if (io.lucarne.tv.data.Playback.active == 0 && !io.lucarne.tv.mobile.cast.Tele.enCours && !EnregistreFond.de(app).actif) de(app)?.bloquer(false) }
         fun reglages(ctx: Context) = ctx.getSharedPreferences("telechargements", Context.MODE_PRIVATE)
         /** Épisodes d'avance gardés pour chaque série en cours ; 0 : aucun. */
         fun avance(ctx: Context) = reglages(ctx).getInt("avance", 1)

@@ -47,6 +47,17 @@ fun MiniTele(modifier: Modifier = Modifier) {
     }
 }
 
+/** Une chaîne s'enregistre alors que son lecteur est fermé. */
+@Composable
+fun MiniEnregistrement(titre: String, chaine: String, arreter: () -> Unit, modifier: Modifier = Modifier, ouvrir: () -> Unit) {
+    val feuille = LocalFeuille.current
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).background(LucarneColors.Panel, RoundedCornerShape(18.dp)).border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp)).touche("Revoir $chaine", onClick = ouvrir).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(start = 10.dp).size(11.dp).background(LucarneColors.Danger, androidx.compose.foundation.shape.CircleShape))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Texte(titre, taille = 15, gras = FontWeight.Bold); Texte("Enregistrement · $chaine", taille = 12, couleur = Brume) }
+        Bouton("Arrêter") { feuille.spec = MenuSpec(titre, "Ce qui est enregistré est gardé dans Téléchargements", listOf(MenuAction("Arrêter et garder") { arreter() })) }
+    }
+}
+
 /** Le téléphone devient la télécommande. */
 @Composable
 fun Telecommande(fermer: () -> Unit) {

@@ -1,5 +1,13 @@
 # Nouveautés
 
+## Galaxy Fold 2.9.1 (1er janvier 2027)
+
+[Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/4e196e616170a1d813aae4c384853e7f251bf0d0/Lucarne-Fold.apk)
+
+* L'enregistrement du direct continue quand tu quittes l'appli, fermes le lecteur ou verrouilles le téléphone
+* Une notification montre l'enregistrement en cours et permet de l'arrêter ; une barre dans l'appli ramène à la chaîne
+* Les téléchargements attendent la fin de l'enregistrement : une seule connexion à la fois
+
 ## Galaxy Fold 2.9 (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/34290ca49c94a8566bd09dfb517b590a58cf5beb/Lucarne-Fold.apk)

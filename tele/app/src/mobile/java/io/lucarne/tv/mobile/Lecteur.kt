@@ -103,12 +103,15 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     var fini by remember { mutableStateOf(false) }; var essais by remember { mutableIntStateOf(0) }; var relance by remember { mutableIntStateOf(0) }; var secours by remember { mutableStateOf(false) }
     var depart by remember { mutableLongStateOf(-1L) }; var cleEnCours by remember { mutableStateOf<String?>(null) }; var ratio by remember { mutableStateOf(Rational(16, 9)) }
 
-    val proprio = remember { StreamWatch.Owner("lecteur") }
+    val fond = remember { if (UiMode.preview) null else (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.let { EnregistreFond.de(it) } }
+    /** Cette chaîne s'enregistrait sans lecteur ouvert : on reprend sa connexion, le fichier n'a pas de trou. */
+    val tenue = remember { if (direct) fond?.reprendre(catalog.liveGroupById[id]?.key ?: "#$id") else null }; val adopter = remember { booleanArrayOf(tenue != null) }
+    val proprio = remember { tenue?.second ?: StreamWatch.Owner("lecteur") }; val droitNotif = demandeNotifications()
     // ---- pause du direct, enregistrement, téléchargements, télé ----
     val app = ctx.applicationContext as? io.lucarne.tv.LucarneApp; val dl = remember { if (UiMode.preview) null else Telechargements.de(ctx) }; val tele by Tele.etat.collectAsState()
     val enregistreur = remember { if (UiMode.preview) null else app?.recordings }; val rec by (enregistreur?.live ?: remember { kotlinx.coroutines.flow.MutableStateFlow<Recordings.Live?>(null) }).collectAsState()
     /** Le direct s'écrit sur le téléphone et le lecteur le lit de là : une seule connexion, et on peut mettre en pause ou revenir en arrière. */
-    val session = remember { if (!direct || client.demo || UiMode.preview) null else minOf(Boitier.profil.differe.toLong() shl 20, ctx.cacheDir.usableSpace * 4 / 10).let { if (it < 150L shl 20) null else LiveSession(java.io.File(ctx.cacheDir, "direct").also { d -> if (Playback.active == 0) d.deleteRecursively() }.resolve("${System.nanoTime()}"), it, XtreamClient.USER_AGENT) } }
+    val session = remember { if (tenue != null) tenue.first else if (!direct || client.demo || UiMode.preview) null else minOf(Boitier.profil.differe.toLong() shl 20, ctx.cacheDir.usableSpace * 4 / 10).let { if (it < 150L shl 20) null else LiveSession(java.io.File(ctx.cacheDir, "direct").also { d -> if (Playback.active == 0 && fond?.actif != true) d.deleteRecursively() }.resolve("${System.nanoTime()}"), it, XtreamClient.USER_AGENT) } }
     var tampon by remember { mutableStateOf(false) }; var debutSource by remember { mutableLongStateOf(0L) }; var differe by remember { mutableStateOf(false) }; var retard by remember { mutableLongStateOf(0L) }
     /** Replay : heure de début de ce qui joue, et forme d'adresse qui a répondu. */
     var base by remember { mutableLongStateOf(0L) }; var forme by remember { mutableIntStateOf(-1) }; var baseVoulue by remember { mutableLongStateOf(0L) }
@@ -169,7 +172,8 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                 enregistreur?.live?.value?.let { if (it.key != (g?.key ?: "#$id")) enregistreur.finish() }
                 val x = session?.takeIf { !secours && repo.prefs.livePause.first() }; tampon = false; differe = false; retard = 0
                 if (arrete) { enAttente = true; return@LaunchedEffect }
-                if (x != null) {
+                if (x != null && adopter[0]) { adopter[0] = false; erreur = null; tampon = true; auDirect() }
+                else if (x != null) {
                     x.owner = proprio; attend = true; erreur = null; player.stop(); x.start(client.liveUrlTs(id))
                     val ok = kotlinx.coroutines.withTimeoutOrNull(9_000) { while (x.buffer.writeOffset < 32 * 1024 && x.failed == null) delay(20); x.failed == null } == true
                     if (ok) { tampon = true; lireTampon(0) } else { x.stop(); jouer(client.liveUrl(id)) }
@@ -253,11 +257,13 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
                 reconnecter(friendlyPlaybackError(e.errorCodeName).substringBefore('\n'))
             }
         }
-        player.addListener(l); proprio.stopper = { player.stop(); session?.stop() }; session?.tap = enregistreur?.let { x -> { b, n -> x.write(b, n) } }; StreamWatch.register(proprio); Playback.active++
+        player.addListener(l); proprio.stopper = { player.stop(); if (session != null) enregistreur?.finish(); session?.stop() }; session?.tap = enregistreur?.let { x -> { b, n -> x.write(b, n) } }; StreamWatch.register(proprio); Playback.active++
         onDispose {
-            retenir(); session?.tap = null; if (enregistreur?.finish() == true) android.widget.Toast.makeText(ctx, "Enregistrement gardé : il est dans Téléchargements.", android.widget.Toast.LENGTH_LONG).show()
-            player.removeListener(l); StreamWatch.unregister(proprio); player.release(); session?.release(); Playback.active--; feuille.spec = null; if (LectureEnCours.id == cle()) LectureEnCours.id = null
-            if (Playback.active == 0 && !Tele.enCours) dl?.bloquer(false)
+            retenir(); player.removeListener(l); player.release()
+            if (session != null && tampon && fond?.garder(session, proprio, id) == true) { android.widget.Toast.makeText(ctx, "L'enregistrement continue.", android.widget.Toast.LENGTH_SHORT).show() }
+            else { session?.tap = null; enregistreur?.finish(); StreamWatch.unregister(proprio); session?.release() }
+             Playback.active--; feuille.spec = null; if (LectureEnCours.id == cle()) LectureEnCours.id = null
+            if (dl != null) Telechargements.rendre(ctx)
             // un autre lecteur a déjà pris la suite (replay, retour au direct) : la fenêtre est à lui
             if (Playback.active == 0) { Flottant.actif.value = false; if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { act?.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }; act?.barres(false); act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         }
@@ -290,7 +296,7 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     }
     // Une télé vient d'être choisie : elle prend la suite, au même endroit.
     LaunchedEffect(tele.connecte) { if (tele.connecte && !UiMode.preview) {
-        val p = player.currentPosition; retenir(); player.stop(); session?.stop()
+        val p = player.currentPosition; retenir(); player.stop(); if (session != null) enregistreur?.finish(); session?.stop()
         val m = if (enregistrement != null) MediaTele(cible, enregistrement, titre, sous, affiche, false, null) else mediaTele(ctx, repo, when (cible) { is PlayerTarget.Live -> PlayerTarget.Live(id, cible.cat); is PlayerTarget.Vod -> PlayerTarget.Vod(id); is PlayerTarget.Episode -> PlayerTarget.Episode(sid, id); is PlayerTarget.Timeshift -> PlayerTarget.Timeshift(id, if (base > 0) (base + p / 1000) / 60 * 60 else cible.startSec, cible.durationMin) })
         if (m != null) Tele.envoyer(m, if (direct || cible is PlayerTarget.Timeshift) 0 else p); onExit()
     } }
@@ -306,9 +312,12 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
     val vie = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(vie) {
         // En pause derrière une autre appli : au bout d'une minute, la connexion est rendue et les téléchargements repartent.
-        var repos: kotlinx.coroutines.Job? = null; var rendu = false
+        var repos: kotlinx.coroutines.Job? = null; var rendu = false; var garde = false
         val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) { repos?.cancel(); if (rendu) { rendu = false; scope.launch { StreamWatch.takeOver(proprio); dl?.bloquer(true); player.prepare() } } }
-            if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct) { if (enregistreur?.finish() == true) android.widget.Toast.makeText(ctx, "Enregistrement arrêté et gardé : il est dans Téléchargements.", android.widget.Toast.LENGTH_LONG).show(); player.stop(); session?.stop(); tampon = false } else { player.pause(); if (!local) repos = scope.launch { delay(60_000); if (!Tele.enCours) { rendu = true; player.stop(); dl?.bloquer(false) } } } } else if (e == Lifecycle.Event.ON_START && arrete) { arrete = false; if (direct || enAttente) { enAttente = false; relance++ } } }
+            if (e == Lifecycle.Event.ON_STOP) { arrete = true; retenir(); if (direct && tampon && enregistreur?.live?.value != null) {
+                // l'enregistrement continue derrière, seule la lecture s'arrête ; une fois fini, la connexion est rendue
+                player.stop(); garde = true; repos = scope.launch { while (enregistreur.live.value != null) { if (session?.failed != null) enregistreur.finish(); delay(500) }; garde = false; session?.stop(); tampon = false; dl?.bloquer(false) }
+            } else if (direct) { player.stop(); session?.stop(); tampon = false } else { player.pause(); if (!local) repos = scope.launch { delay(60_000); if (!Tele.enCours) { rendu = true; player.stop(); dl?.bloquer(false) } } } } else if (e == Lifecycle.Event.ON_START && arrete) { arrete = false; if (garde) { garde = false; auDirect() } else if (direct || enAttente) { enAttente = false; relance++ } } }
         vie.addObserver(o); onDispose { repos?.cancel(); vie.removeObserver(o) }
     }
     fun flotter() { runCatching { act?.enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(ratio).build()) } }
@@ -358,7 +367,8 @@ fun Lecteur(repo: Repository, cible: PlayerTarget, onSwitch: (PlayerTarget) -> U
             if (cle() != null) add(MenuAction("Chercher des sous-titres", if (SousTitres.srt(ctx, cle()!!) != null) "Déjà ajoutés à ce titre" else "En français, sur OpenSubtitles") { chercher() })
             if (direct && tampon && enregistreur != null) { val x = rec
                 if (x != null) add(MenuAction("Arrêter l'enregistrement", "Depuis ${hhmm(x.start / 1000)}" + if (x.until > 0) " · s'arrête à ${hhmm(x.until / 1000)}" else "") { enregistreur.finish(); note = "Enregistrement gardé dans Téléchargements" })
-                else add(MenuAction("Enregistrer", "Tant que cette chaîne reste à l'écran ou en fenêtre flottante") {
+                else add(MenuAction("Enregistrer", "Continue même si tu quittes l'appli ou verrouilles le téléphone") {
+                    droitNotif()
                     val nowS = System.currentTimeMillis() / 1000; val prog = epg.firstOrNull { nowS in it.start until it.stop }; val g = catalog.liveGroupById[id]
                     fun go(fin: Long) { note = enregistreur.start(prog?.title ?: titre, titre, affiche, g?.key ?: "#$id", fin) ?: "Enregistrement en cours" }
                     feuille.spec = MenuSpec("Enregistrer", prog?.title ?: titre, listOfNotNull(prog?.let { p -> MenuAction("Jusqu'à la fin de l'émission", "Vers ${hhmm(p.stop)}, plus 5 minutes") { go(p.stop * 1000 + 300_000) } }, MenuAction("Pendant 1 heure") { go((nowS + 3600) * 1000) }, MenuAction("Pendant 2 heures") { go((nowS + 7200) * 1000) }, MenuAction("Jusqu'à ce que j'arrête") { go(0) }))

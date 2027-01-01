@@ -93,7 +93,7 @@ object Tele {
     private fun fermee() {
         noter(); envoi?.cancel(); garde?.cancel(); horloge?.cancel(); annulerSuite(); numero++; val r = relais; if (r != null) scope.launch(Dispatchers.IO) { r.arreter() }
         StreamWatch.unregister(proprio); plan = emptyList(); ouvrir.value = false
-        changer { EtatTele(appareil = it.appareil) }; ctx?.let { Telechargements.de(it)?.bloquer(false) }
+        changer { EtatTele(appareil = it.appareil) }; ctx?.let { Telechargements.rendre(it) }
     }
 
     // ---- envoyer ----
@@ -130,7 +130,7 @@ object Tele {
         reprise = scope.launch { delay(1_000L * reprises); if (n != numero || _etat.value.media == null) return@launch; reprise = null; essayer() }
     }
     /** Plus rien ne vient du fournisseur : les téléchargements repartent. */
-    private fun liberer() { val n = numero; val r = relais; scope.launch { withContext(Dispatchers.IO) { r?.couper() }; if (n == numero && io.lucarne.tv.data.Playback.active == 0) ctx?.let { Telechargements.de(it)?.bloquer(false) } } }
+    private fun liberer() { val n = numero; val r = relais; scope.launch { withContext(Dispatchers.IO) { r?.couper() }; if (n == numero) ctx?.let { Telechargements.rendre(it) } } }
     fun resterIci() { annulerSuite(); liberer() }
     private fun essayer() {
         envoi?.cancel(); garde?.cancel(); aLu = false; langueReglee = false; val n = ++numero; val m = _etat.value.media ?: return; val app = ctx ?: return; val rp = repo ?: return
@@ -247,7 +247,7 @@ object Tele {
     /** Arrête la lecture en gardant la liaison avec la télé. */
     fun arreter(prevenir: Boolean = true) {
         noter(); annulerSuite(); envoi?.cancel(); garde?.cancel(); horloge?.cancel(); numero++; if (prevenir) client?.stop(); val r = relais; if (r != null) scope.launch(Dispatchers.IO) { r.arreter() }
-        StreamWatch.unregister(proprio); ouvrir.value = false; plan = emptyList(); changer { EtatTele(it.connecte, it.appareil, volume = it.volume) }; ctx?.let { Telechargements.de(it)?.bloquer(false) }
+        StreamWatch.unregister(proprio); ouvrir.value = false; plan = emptyList(); changer { EtatTele(it.connecte, it.appareil, volume = it.volume) }; ctx?.let { Telechargements.rendre(it) }
     }
 }
 

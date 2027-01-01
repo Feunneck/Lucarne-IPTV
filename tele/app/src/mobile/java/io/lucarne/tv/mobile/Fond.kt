@@ -37,6 +37,7 @@ class Fond : Service() {
         when (i?.action) {
             "pause" -> Tele.pauseOuLecture(); "arreter" -> Tele.arreter(); "moins" -> Tele.sauter(-10_000); "plus" -> Tele.sauter(10_000)
             "suspendre" -> d?.toutArreter()
+            "finenr" -> (application as? io.lucarne.tv.LucarneApp)?.recordings?.finish()
         }
         val n = notification(this)
         // Android exige une notification dans les secondes qui suivent, même pour repartir aussitôt
@@ -46,7 +47,7 @@ class Fond : Service() {
         return START_NOT_STICKY
     }
     /** Android 15 limite les téléchargements de fond à six heures par jour : la suite attend que l'appli soit ouverte. */
-    override fun onTimeout(startId: Int, fgsType: Int) { if (Tele.enCours) runCatching { ServiceCompat.startForeground(this, 41, notification(this) ?: vide(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }.onFailure { stopSelf() } else { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
+    override fun onTimeout(startId: Int, fgsType: Int) { if (Tele.enCours) runCatching { ServiceCompat.startForeground(this, 41, notification(this) ?: vide(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }.onFailure { stopSelf() } else { (application as? io.lucarne.tv.LucarneApp)?.recordings?.let { if (it.finish()) it.note = "Enregistrement arrêté : Android limite le travail en fond à six heures par jour." }; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf() } }
 
     companion object {
         @Volatile private var vivant = false; private var dernier = 0L
@@ -67,6 +68,8 @@ class Fond : Service() {
         private fun geste(ctx: Context, a: String) = PendingIntent.getService(ctx, a.hashCode(), Intent(ctx, Fond::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         private fun base(ctx: Context) = NotificationCompat.Builder(ctx, "fond").setSmallIcon(R.drawable.ic_rail_live).setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setShowWhen(false).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(ctx, 41, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        /** Fini pendant qu'on faisait autre chose : on le dit, une fois. */
+        fun annoncer(ctx: Context, titre: String, motif: String?) = runCatching { canal(ctx); ctx.getSystemService(NotificationManager::class.java).notify(42, base(ctx).setOngoing(false).setAutoCancel(true).setContentTitle(titre).setContentText(motif ?: "Enregistrement terminé : il est dans Téléchargements").build()) }
         private fun vide(ctx: Context): Notification { canal(ctx); return base(ctx).setContentTitle("Lucarne").build() }
         fun notification(ctx: Context): Notification? {
             val e = Tele.etat.value; val m = e.media
@@ -79,6 +82,8 @@ class Fond : Service() {
                 if (!m.direct && e.duree > 0) b.setProgress(1000, (e.position * 1000 / e.duree).toInt().coerceIn(0, 1000), false)
                 return b.build()
             }
+            (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.recordings?.live?.value?.let { r -> canal(ctx)
+                return base(ctx).setContentTitle(r.title).setContentText("Enregistrement en cours" + if (r.until > 0) ", jusqu'à ${io.lucarne.tv.ui.hhmm(r.until / 1000)}" else "").setShowWhen(true).setWhen(r.start).setUsesChronometer(true).addAction(0, "Arrêter et garder", geste(ctx, "finenr")).build() }
             val d = Telechargements.de(ctx) ?: return null; val t = d.liste.value.firstOrNull { it.etat == EtatTelechargement.ENCOURS && !it.auto } ?: return null
             canal(ctx); val reste = d.liste.value.count { it.etat == EtatTelechargement.ATTENTE && !it.auto }
             return base(ctx).setContentTitle(t.titre).setContentText(listOf(t.sous, if (t.total > 0) "${fmtSize(t.octets)} sur ${fmtSize(t.total)}" else fmtSize(t.octets), if (reste > 0) "$reste en attente" else "").filter { it.isNotBlank() }.joinToString(" · "))
