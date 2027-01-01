@@ -39,7 +39,7 @@ fun menuTelecharge(t: Telecharge, dl: Telechargements, lire: (() -> Unit)? = nul
     if (lire != null && t.etat == EtatTelechargement.FINI) MenuAction("Lecture") { lire() } else null,
     when (t.etat) { EtatTelechargement.ENCOURS, EtatTelechargement.ATTENTE -> MenuAction("Mettre en pause") { dl.basculer(t) }; EtatTelechargement.PAUSE, EtatTelechargement.ERREUR -> MenuAction(if (t.etat == EtatTelechargement.PAUSE) "Reprendre" else "Réessayer") { dl.basculer(t) }; else -> null },
     if (t.auto) MenuAction("Garder", "Sinon, il s'efface une fois vu") { dl.ajouter(t.copy(auto = false)) } else null,
-    MenuAction("Supprimer", if (t.octets > 0) "Libère ${fmtSize(t.octets)}" else null) { dl.retirer(t) }))
+    MenuAction("Supprimer", if (t.octets > 0) "Libère ${fmtSize(t.octets)}" else null) { if (LectureEnCours.id == t.id) Lectures.app.joueur.fermer(true); dl.retirer(t) }))
 fun detail(t: Telecharge) = when (t.etat) { EtatTelechargement.FINI -> fmtSize(t.octets) + if (t.auto) " · préparé" else ""; EtatTelechargement.ENCOURS -> if (t.total > 0) "${fmtSize(t.octets)} sur ${fmtSize(t.total)}" else fmtSize(t.octets); EtatTelechargement.ATTENTE -> "En attente"; EtatTelechargement.PAUSE -> "En pause"; EtatTelechargement.ERREUR -> t.motif ?: "Échec" }
 
 /** Ce qui se regarde sans réseau : films et épisodes téléchargés, et émissions enregistrées. */

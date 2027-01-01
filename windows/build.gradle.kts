@@ -1,5 +1,3 @@
-import org.jetbrains.compose.desktop.application.dsl.TargetFormat
-
 plugins {
     kotlin("jvm") version "2.2.21"
     kotlin("plugin.serialization") version "2.2.21"
@@ -46,11 +44,10 @@ compose.desktop.application {
     mainClass = "io.lucarne.tv.MainKt"
     jvmArgs("-Xmx1600m", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-Dfile.encoding=UTF-8")
     nativeDistributions {
-        targetFormats(TargetFormat.Msi)
         packageName = "Lucarne"; packageVersion = "3.0.0"; vendor = "Lucarne"; description = "Lucarne, lecteur IPTV"
         modules("java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
         // libmpv-2.dll y est déposé avant l'empaquetage (voir .github/workflows/windows.yml)
         appResourcesRootDir = layout.projectDirectory.dir("ressources")
-        windows { iconFile = file("icones/lucarne.ico"); perUserInstall = true; shortcut = true; menu = true; menuGroup = "Lucarne"; upgradeUuid = "7d0c3c0e-5a0b-4f7e-9f5c-2b6f1c9f4a31" }
+        windows { iconFile = file("icones/lucarne.ico") }
     }
 }

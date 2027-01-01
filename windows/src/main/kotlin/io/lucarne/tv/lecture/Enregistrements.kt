@@ -22,12 +22,17 @@ class Enregistrements(val dossier: File, private val index: File) {
     fun commencer(titre: String, chaine: String, logo: String?, cle: String, fin: Long): Pair<File?, String?> {
         dossier.mkdirs(); if (dossier.usableSpace < 2L shl 30) return null to "Il faut au moins 2 Go libres pour enregistrer."
         val t = System.currentTimeMillis(); val id = "$t"; val jour = java.text.SimpleDateFormat("yyyy-MM-dd HH'h'mm", java.util.Locale.FRANCE).format(t)
-        val nom = "$titre - $chaine - $jour".map { if (it in "\\/:*?\"<>|" || it.code < 32) ' ' else it }.joinToString("").replace(Regex(" +"), " ").trim().trimEnd('.').take(150) + ".ts"
+        val nom = "$titre - $chaine - $jour".map { if (it in "\\/:*?\"<>|" || it.code < 32) ' ' else it }.joinToString("").replace(Regex(" +"), " ").trim().trimEnd('.').take(150).let { b -> generateSequence(1) { it + 1 }.map { if (it == 1) "$b.ts" else "$b ($it).ts" }.first { !File(dossier, it).exists() } }
         synchronized(noms) { noms[id] = nom }; val r = Recording(id, titre, chaine, logo, t, 0, 0); enCours = r; garder(r);   // noté tout de suite : un plantage ne le fait pas perdre
         _direct.value = Direct(id, cle, titre, t, fin); return file(id) to null
     }
-    fun terminer() { val d = _direct.value ?: return; _direct.value = null; val f = file(d.id); val r = enCours; enCours = null
-        if (f.length() < 200_000) f.delete() else if (r != null) _liste.value = listOf(r.copy(durationMs = System.currentTimeMillis() - d.debut, bytes = f.length())) + _liste.value; garder() }
+    private val suites = ArrayList<File>()
+    /** Après une coupure, mpv repart d'un fichier vide : la suite s'écrit à part, et se recolle à la fin. */
+    fun suite(): File? { val d = _direct.value ?: return null; return File(dossier, file(d.id).name.removeSuffix(".ts") + " - suite ${suites.size + 1}.ts").also { suites += it } }
+    fun terminer() { val d = _direct.value ?: return; _direct.value = null; val f = file(d.id); val r = enCours; enCours = null; val l = suites.toList(); suites.clear(); val fin = System.currentTimeMillis()
+        fun noter() { synchronized(this) { if (f.length() < 200_000) f.delete() else if (r != null) _liste.value = listOf(r.copy(durationMs = fin - d.debut, bytes = f.length())) + _liste.value; garder(enCours) } }
+        // plusieurs morceaux à recoller : à part, car une longue émission pèse des gigaoctets ; l'appli attend la fin avant de se fermer
+        if (l.isEmpty()) noter() else kotlin.concurrent.thread(name = "recoller") { runCatching { java.io.FileOutputStream(f, true).use { o -> for (s in l) { if (s.exists()) { s.inputStream().use { it.copyTo(o, 1 shl 20) }; s.delete() } } } }; noter() } }
     fun savePosition(id: String, ms: Long) { _liste.value = _liste.value.map { if (it.id == id) it.copy(position = ms) else it }; garder(enCours) }
     fun delete(id: String) { if (_direct.value?.id == id) return; if (!file(id).delete() && file(id).exists()) return; _liste.value = _liste.value.filter { it.id != id }; garder(enCours) }
 }

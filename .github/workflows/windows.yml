@@ -39,22 +39,26 @@ jobs:
         if: always()
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon packageMsi
-          cp build/compose/binaries/main/msi/*.msi Lucarne-Windows.msi; ls -la Lucarne-Windows.msi; sha256sum Lucarne-Windows.msi
-      - name: Installé, puis lancé
+          ./gradlew --no-daemon createDistributable
+          du -sm build/compose/binaries/main/app/Lucarne/*; ls -laS build/compose/binaries/main/app/Lucarne/app | head -25
+          I="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; [ -f "$I" ] || choco install innosetup -y --no-progress
+          "$I" //Qp installateur.iss; ls -la Lucarne-Windows.exe; sha256sum Lucarne-Windows.exe
+      - name: Installé, lancé, mis à jour
         if: always()
         shell: pwsh
         run: |
-          $p = Start-Process msiexec -ArgumentList '/i','Lucarne-Windows.msi','/qn','/l*v','essai\installation.log' -Wait -PassThru; "msiexec : $($p.ExitCode)"
-          $x = Get-ChildItem "$env:LOCALAPPDATA\Lucarne","$env:LOCALAPPDATA\Programs\Lucarne","$env:ProgramFiles\Lucarne" -Filter Lucarne.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; "installé dans $($x.FullName)"
-          $d = (Get-ChildItem $x.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB; "{0:N0} Mo sur le disque" -f $d
-          $a = Start-Process $x.FullName -PassThru; Start-Sleep 20
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\essai\installee.png")
-          Get-Process Lucarne | Select-Object Id,MainWindowTitle,@{n='Mo';e={[int]($_.WorkingSet64/1MB)}} | Format-Table; if (-not (Get-Process Lucarne -ErrorAction SilentlyContinue)) { Get-ChildItem "$env:LOCALAPPDATA\Lucarne" -Recurse -Filter *.txt | Get-Content; exit 1 }
-          Stop-Process -Name Lucarne -Force
+          function photo($n) { Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\essai\$n.png") }
+          $a = Start-Process .\Lucarne-Windows.exe -PassThru; Start-Sleep 5; photo "installateur"; Get-Process Lucarne-Windows* | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+          $p = Start-Process .\Lucarne-Windows.exe -ArgumentList '/VERYSILENT','/SANSOUVRIR','/LOG=essai\installation.log' -Wait -PassThru; "installateur : $($p.ExitCode)"
+          $x = "$env:LOCALAPPDATA\Programs\Lucarne\Lucarne.exe"; "{0:N0} Mo sur le disque" -f ((Get-ChildItem (Split-Path $x) -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+          Start-Process $x; Start-Sleep 20; photo "installee"
+          Get-Process Lucarne | Select-Object Id,MainWindowTitle,@{n='Mo';e={[int]($_.WorkingSet64/1MB)}} | Format-Table
+          $avant = (Get-Process Lucarne).Id; $p = Start-Process .\Lucarne-Windows.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; "mise à jour par-dessus : $($p.ExitCode)"; Start-Sleep 12; $apres = (Get-Process Lucarne -ErrorAction SilentlyContinue).Id; "avant $avant, après $apres"; photo "mise-a-jour"
+          Get-ChildItem "$env:LOCALAPPDATA\Lucarne" -Recurse -Filter *.txt | Get-Content
+          if (-not $apres -or $apres -eq $avant) { exit 1 }; Stop-Process -Name Lucarne -Force
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: {name: essai, path: "windows/essai/**\nwindows/build/reports/**", retention-days: 3}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
-        with: {name: installateur, path: windows/Lucarne-Windows.msi, retention-days: 7}
+        with: {name: installateur, path: windows/Lucarne-Windows.exe, retention-days: 7}

@@ -45,21 +45,24 @@ class Joueur(private val app: LucarneApp) {
     val episode get() = episodes.firstOrNull { it.id == id }
     val suivant: Episode? get() = if (cible is PlayerTarget.Episode) episodes.getOrNull(episodes.indexOfFirst { it.id == id }.let { if (it < 0) Int.MAX_VALUE else it + 1 }) else null
     /** Le direct est en différé de plus de quinze secondes. */
-    val differe get() = direct && retard > 15_000
-    val passage: Passage? get() = if (duree <= 0 || direct) null else IntroSkip.at(pos, passages, duree)
-    val finProche: Boolean get() = suivant != null && !fini && (passage?.kind == Passage.Kind.CREDITS || passages.none { it.kind == Passage.Kind.CREDITS } && UpNextRule.show(duree, pos))
+    val differe by derivedStateOf { direct && retard > 15_000 }
+    val passage: Passage? by derivedStateOf { if (duree <= 0 || direct) null else IntroSkip.at(pos, passages, duree) }
+    val finProche: Boolean by derivedStateOf { suivant != null && !fini && (passage?.kind == Passage.Kind.CREDITS || passages.none { it.kind == Passage.Kind.CREDITS } && UpNextRule.show(duree, pos)) }
 
     // ---- mpv ----
     private var mpv: Mpv? = null; private var pret = CompletableDeferred<Mpv>(); private var tache: Job? = null; private var compteur: Job? = null; private var reconnexion: Job? = null
-    private var charge = 0; private var depart = -1L; private var secours = false; private var essais = 0; private var cle: String? = null; private var debutCache = 0.0; private var voulu = false
+    private var depart = -1L; private var secours = false; private var essais = 0; private var cle: String? = null; private var debutCache = 0.0; private var voulu = false
     private var base = 0L; private var forme = -1; private var depuis = 0L; private val abr = AutoQuality(System.currentTimeMillis()); private val sautes = HashSet<Long>(); private var local = false; private var dernierDemarrage = 0L
 
     /** La fenêtre de la vidéo existe : mpv peut y dessiner. */
-    fun fenetre(n: Long) { runCatching { Mpv(n, File(app.cacheDir, "direct"), options()) { e -> scope.launch { recevoir(e) } } }.onSuccess { mpv = it; it.poser("volume", "$volume"); pret.complete(it) }.onFailure { erreur = "Le lecteur vidéo n'a pas pu démarrer."; attend = false } }
+    fun fenetre(n: Long) { File(app.cacheDir, "direct").listFiles()?.forEach { it.delete() }; runCatching { Mpv(n, File(app.cacheDir, "direct"), options()) { e -> scope.launch { recevoir(e) } } }.onSuccess { mpv = it; it.poser("volume", "$volume"); pret.complete(it) }.onFailure { erreur = "Le lecteur vidéo n'a pas pu démarrer."; attend = false } }
     fun sansFenetre() { val m = mpv ?: return; mpv = null; pret = CompletableDeferred(); m.fermer(); File(app.cacheDir, "direct").listFiles()?.forEach { it.delete() } }
     private fun options(): Map<String, String> = buildMap { put("user-agent", XtreamClient.USER_AGENT); put("media-controls", "yes"); if (sons.getBoolean("passthrough", false)) put("audio-spdif", "ac3,eac3,dts,dts-hd,truehd") }
 
-    init { scope.launch { while (true) { delay(250); suivre() } } }
+    init { scope.launch { while (true) { delay(250); suivre(); eveiller() } } }
+    /** L'ordinateur ne s'endort pas pendant un enregistrement ; l'écran reste allumé quand on regarde. */
+    private var eveil = 0
+    private fun eveiller() { val n = if (!ouvert) 0 else (if (rec.value != null || !pause && !fini) 1 else 0) or (if (taille != Taille.CACHE && !pause && !fini && erreur == null) 2 else 0); if (n == eveil) return; eveil = n; if (com.sun.jna.Platform.isWindows()) runCatching { com.sun.jna.platform.win32.Kernel32.INSTANCE.SetThreadExecutionState(0x80000000.toInt() or n) } }
 
     fun memeQue(c: PlayerTarget, enr: String?): Boolean { val k = repo.catalog; return when { enr != null -> enr == enregistrement; c is PlayerTarget.Live -> direct && (c.id == id || k?.liveGroupById?.get(c.id)?.let { g -> g.key == k.liveGroupById[id]?.key } == true); c is PlayerTarget.Vod -> cible is PlayerTarget.Vod && c.id == id; c is PlayerTarget.Episode -> cible is PlayerTarget.Episode && c.epId == id; else -> c == cible } && ouvert }
     /** Ce qui joue déjà s'agrandit ; tout le reste le remplace. */
@@ -87,13 +90,16 @@ class Joueur(private val app: LucarneApp) {
         val k = cleDe() ?: return; if (k != cle || duree <= 0 || pos <= 0) return; val i = episodes.indexOfFirst { it.id == id }
         garderPosition(repo, k, sid, episodes.getOrNull(i), if (i < 0) null else episodes.getOrNull(i + 1), if (fini) duree else pos, duree, titre, sous, affiche) }
 
-    private suspend fun jouer(u: String, a: Long = 0) { val m = pret.await(); erreur = null; zero(); abr.onSourceLoaded(); voulu = false; dernierDemarrage = System.currentTimeMillis(); flux(!local)
+    private suspend fun jouer(u: String, a: Long = 0) { val m = pret.await(); rendre(m); if (direct && rec.value != null) app.recordings.suite()?.let { m.poser("stream-record", it.path) }; erreur = null; zero(); abr.onSourceLoaded(); voulu = false; dernierDemarrage = System.currentTimeMillis(); flux(!local)
         m.poser("start", if (a > 0) "${a / 1000.0}" else "none"); m.poser("pause", "no"); m.poser("speed", "$vitesse"); m.poser("mute", if (muet || taille == Taille.CACHE) "yes" else "no"); m.poser("force-media-title", titre)
         val l = prefs.audioLang.first(); val s = prefs.subLang.first(); m.poser("alang", if (l == "fr") "fr,fra,fre" else if (l == "en") "en,eng" else ""); m.poser("slang", if (s == "fr") "fr,fra,fre" else if (s == "en") "en,eng" else ""); m.poser("sid", if (s == "off") "no" else "auto")
         // un direct ne se relance pas tout seul à l'intérieur de mpv : Lucarne choisit une autre adresse
-        m.poser("demuxer-max-back-bytes", if (direct && prefs.livePause.first()) "3GiB" else "200MiB"); charge++
-        // l'abonnement n'accepte souvent qu'une connexion : l'ancienne est rendue avant d'ouvrir la suivante
-        if (!m.oui("idle-active")) { m.faire("stop"); withContext(Dispatchers.IO) { var n = 0; while (!m.oui("idle-active") && n++ < 60) Thread.sleep(25); Thread.sleep(100) } }; voulu = true; m.faire("loadfile", u, "replace") }
+        m.poser("demuxer-max-back-bytes", if (direct && prefs.livePause.first()) "3GiB" else "200MiB"); reserve(m, rec.value != null);         voulu = true; m.faire("loadfile", u, "replace") }
+
+    /** L'abonnement n'accepte souvent qu'une connexion : l'ancienne est rendue avant toute nouvelle demande. */
+    private suspend fun rendre(m: Mpv) { voulu = false; if (m.oui("idle-active")) return; m.poser("stream-record", ""); m.faire("stop"); withContext(Dispatchers.IO) { var n = 0; while (!m.oui("idle-active") && n++ < 60) Thread.sleep(25); Thread.sleep(100) } }
+    /** De la place pour une longue pause, et davantage pendant un enregistrement : il s'écrit au rythme où le direct arrive. */
+    private fun reserve(m: Mpv, enregistre: Boolean) { val libre = app.cacheDir.usableSpace; val n = if (!direct) 400L shl 20 else if (enregistre) maxOf(1L shl 30, libre / 2) else (libre / 4).coerceIn(400L shl 20, 6L shl 30); m.poser("demuxer-max-bytes", "$n") }
 
     private fun charger() { tache?.cancel(); tache = scope.launch {
         val k = repo.catalog; val client = repo.client; val c = cible ?: return@launch; if (k == null || client == null) { erreur = "Catalogue pas encore chargé. Reviens dans un instant."; attend = false; return@launch }
@@ -105,7 +111,7 @@ class Joueur(private val app: LucarneApp) {
             is PlayerTarget.Live -> { val g = k.liveGroupById[id]; val ch = k.liveById[id] ?: run { erreur = "Cette chaîne n'existe plus chez ton fournisseur."; attend = false; return@launch }
                 titre = g?.title ?: ch.name; affiche = g?.icon ?: ch.icon; sous = liveOptions(k, g?.variants ?: listOf(ch)).firstOrNull { it.id == id }?.label.orEmpty(); jouer(if (secours != client.demo) client.liveUrl(id) else client.liveUrlTs(id))
                 launch { delay(2_500); prefs.setLastLive(id, titre, affiche) }; epg = runCatching { repo.epg(g?.epgVariant?.id ?: id) }.getOrDefault(emptyList()) }
-            is PlayerTarget.Timeshift -> { titre = k.liveGroupById[id]?.title ?: "Replay"; affiche = k.liveGroupById[id]?.icon; if (epg.isEmpty()) epg = runCatching { repo.fullEpg(id).ifEmpty { repo.epg(id) } }.getOrDefault(emptyList()); sous = epg.firstOrNull { it.start == c.startSec }?.title ?: "Depuis ${hhmm(c.startSec)}"
+            is PlayerTarget.Timeshift -> { rendre(pret.await()); attend = true; titre = k.liveGroupById[id]?.title ?: "Replay"; affiche = k.liveGroupById[id]?.icon; if (epg.isEmpty()) epg = runCatching { repo.fullEpg(id).ifEmpty { repo.epg(id) } }.getOrDefault(emptyList()); sous = epg.firstOrNull { it.start == c.startSec }?.title ?: "Depuis ${hhmm(c.startSec)}"
                 val debut = if (depuis > 0) depuis else c.startSec; val min = (c.durationMin + 30 - ((debut - c.startSec) / 60).toInt()).coerceAtLeast(30)
                 if (forme >= 0) { base = debut; jouer(client.timeshiftForm(forme, id, debut, min), depart.coerceAtLeast(0)); depart = -1; return@launch }
                 val p = prefs.replayKind().coerceIn(0, 2); val ordre = listOf(p) + (0..2).filter { it != p }; val l = (listOf(id) + k.liveGroupById[id]?.variants.orEmpty().filter { it.id != id && it.hasArchive }.map { it.id }).flatMap { x -> ordre.map { x to it } }
@@ -119,7 +125,7 @@ class Joueur(private val app: LucarneApp) {
                 val a = depart.takeIf { it >= 0 } ?: prefs.getPosition("ep:$sid:$id").let { if (it > 15_000) it - 5_000 else it }; depart = -1; cle = "ep:$sid:$id"; jouer(fichier?.path ?: client.seriesUrl(e.id, e.ext), a); sousTitresAjoutes() }
         } } }
 
-    private fun recevoir(e: Mpv.Evenement) { when (e) {
+    private suspend fun recevoir(e: Mpv.Evenement) { when (e) {
         Mpv.Evenement.Charge -> { lirePistes() }
         Mpv.Evenement.Image -> { attend = false; image = true; if (direct) abr.onReady(System.currentTimeMillis()); val m = mpv; val l = m?.nombre("video-params/w"); val h = m?.nombre("video-params/h"); val r = m?.nombre("video-params/aspect"); if (r != null && r > 0.3) format = r.toFloat()
             infos = listOfNotNull(if (l != null && h != null) "${l.toInt()} × ${h.toInt()}" else null, m?.lire("video-codec")?.substringBefore(' ')?.uppercase(), m?.lire("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }?.let { "décodé par la carte graphique" }, m?.lire("video-params/gamma")?.let { if (it == "pq") "HDR10" else if (it == "hlg") "HLG" else null }).joinToString(" · ") }
@@ -152,7 +158,7 @@ class Joueur(private val app: LucarneApp) {
         if (!p.pause && ++garde >= 240) { garde = 0; retenir() }
         val e = episode; if (e != null && duree > 0 && cle != vuPassages) { vuPassages = cle; val tm = repo.catalog?.seriesGroupById?.get(sid)?.variants?.firstOrNull { it.tmdb > 0 }?.tmdb ?: 0; if (tm > 0) scope.launch { runCatching { IntroSkip.load(tm, e.season, e.number, duree) }; if (episode?.id == e.id) passages = IntroSkip.all(tm, e.season, e.number) } }
         val x = passage; if (x != null && x.kind != Passage.Kind.CREDITS && x.start !in sautes && prefs.autoSkip.first()) { sautes += x.start; x.end?.let { allerA(it); note = if (x.kind == Passage.Kind.RECAP) "Résumé passé" else "Générique passé" } }
-        val f = Minuterie.fin.value; if (f > 0 && Minuterie.reste(f) == null) { Minuterie.annuler(); if (rec.value == null) fermer(true) else { pausePour(true); fermer() }; Dire.mot.value = "Minuterie : la lecture s'est arrêtée." }
+        val f = Minuterie.fin.value; if (f > 0 && Minuterie.reste(f) == null) { Minuterie.annuler(); if (rec.value == null) fermer(true) else fermer(); Dire.mot.value = "Minuterie : la lecture s'est arrêtée." }
     }
     private class Etat(val pos: Double?, val duree: Double?, val pause: Boolean, val attend: Boolean, val cache: String?, val avance: Double?)
     private var vuPassages: String? = null; private var dernierTic = 0L
@@ -200,8 +206,8 @@ class Joueur(private val app: LucarneApp) {
     // ---- enregistrer ----
     /** [fin] en millisecondes ; 0 : jusqu'à ce qu'on arrête. */
     fun enregistrer(nom: String, fin: Long) { val g = repo.catalog?.liveGroupById?.get(id); val (f, e) = app.recordings.commencer(nom, titre, affiche, g?.key ?: "#$id", fin); if (f == null) { note = e; return }; tailleVue = 0; tailleDepuis = System.currentTimeMillis()
-        if (mpv?.poser("stream-record", f.path) == true) note = "Enregistrement en cours" else { app.recordings.terminer(); note = "Cette chaîne ne peut pas être enregistrée." } }
-    fun arreterEnregistrement() { val r = rec.value ?: return; mpv?.poser("stream-record", ""); app.recordings.terminer(); note = "Enregistrement gardé dans Vidéos › Lucarne"; if (taille == Taille.CACHE) Dire.mot.value = "« ${r.titre} » est enregistré dans Vidéos › Lucarne." }
+        mpv?.let { reserve(it, true) }; if (mpv?.poser("stream-record", f.path) == true) note = "Enregistrement en cours" else { app.recordings.terminer(); note = "Cette chaîne ne peut pas être enregistrée." } }
+    fun arreterEnregistrement() { val r = rec.value ?: return; mpv?.poser("stream-record", ""); mpv?.let { reserve(it, false) }; app.recordings.terminer(); note = "Enregistrement gardé dans Vidéos › Lucarne"; if (taille == Taille.CACHE) Dire.mot.value = "« ${r.titre} » est enregistré dans Vidéos › Lucarne." }
     private var tailleVue = 0L; private var tailleDepuis = 0L
     private fun surveillerEnregistrement(now: Long) { val r = rec.value ?: return; if (r.fin in 1..now) { arreterEnregistrement(); if (taille == Taille.CACHE) fermer(true); return }
         if (app.recordings.dossier.usableSpace < 1L shl 30) { arreterEnregistrement(); Dire.mot.value = "Plus assez de place : l'enregistrement s'est arrêté."; return }

@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Ce que le clavier demande au lecteur, que le curseur soit sur la vidéo ou dans la fenêtre. */
-class EtatLecteur { /** Retours déjà empilés par les écrans du dessous. */ var fond = 0; var tick by mutableIntStateOf(0); var liste by mutableStateOf(false); var menu by mutableIntStateOf(0); var dit by mutableStateOf<String?>(null); var enregistrer by mutableStateOf(false); fun montrer() { tick++ } }
+class EtatLecteur { /** Retours déjà empilés par les écrans du dessous. */ var fond = 0; var tick by mutableIntStateOf(0); var liste by mutableStateOf(false); var menu by mutableIntStateOf(0); var dit by mutableStateOf<String?>(null); var enregistrer by mutableStateOf(false); /** La vidéo seule, toujours devant les autres fenêtres. */ var flotte by mutableStateOf(false); var basculerFlottante: () -> Unit = {}; fun montrer() { tick++ } }
 
 private val VERRE = Color.Black.copy(alpha = 0.42f)
 private val FLECHE_NULLE by lazy { PointerIcon(java.awt.Toolkit.getDefaultToolkit().createCustomCursor(java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB), java.awt.Point(0, 0), "rien")) }
@@ -73,7 +73,8 @@ fun LecteurVue(app: LucarneApp, e: EtatLecteur, plein: Boolean, onPlein: () -> U
         feuille.spec = MenuSpec("Enregistrer", "$nom, dans Vidéos › Lucarne. La pause et le retour en arrière restent possibles.", listOfNotNull(p?.let { MenuAction("Jusqu'à la fin de l'émission", "Vers ${hhmm(it.stop)}, plus 5 minutes") { j.enregistrer(nom, it.stop * 1000 + 300_000) } }, MenuAction("Pendant 1 heure") { j.enregistrer(nom, (t + 3600) * 1000) }, MenuAction("Pendant 2 heures") { j.enregistrer(nom, (t + 7200) * 1000) }, MenuAction("Jusqu'à ce que j'arrête") { j.enregistrer(nom, 0) })) }
     remember { e.fond = androidx.activity.compose.Retours.pile.size; e.liste = false; e.menu = 0 }
     var haut by remember { mutableIntStateOf(1) }; var bas by remember { mutableIntStateOf(0) }; val montre = visible || j.fini || j.erreur != null; LaunchedEffect(montre, bas, haut) { j.marge(if (montre) bas else 0, haut) }
-    Box(Modifier.fillMaxSize().onSizeChanged { haut = it.height }.background(Color.Black.copy(alpha = 0.004f)).pointerHoverIcon(if (montre) PointerIcon.Default else FLECHE_NULLE)
+    val densite = androidx.compose.ui.platform.LocalDensity.current; var large by remember { mutableIntStateOf(1320) }; val etroit = large < 760
+    Box(Modifier.fillMaxSize().onSizeChanged { haut = it.height; large = with(densite) { it.width.toDp().value.toInt() } }.background(Color.Black.copy(alpha = 0.004f)).pointerHoverIcon(if (montre) PointerIcon.Default else FLECHE_NULLE)
         .onPointerEvent(PointerEventType.Move) { e.montrer() }.onPointerEvent(PointerEventType.Scroll) { if (!e.liste && feuille.spec == null) { j.regler(j.volume - it.changes.first().scrollDelta.y.toInt().coerceIn(-1, 1) * 5); e.dit = "Volume ${j.volume} %" } }
         .pointerInput(Unit) { awaitPointerEventScope { while (true) { val x = awaitPointerEvent(); if (x.type == PointerEventType.Press && x.buttons.isSecondaryPressed) options() } } }
         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onPlein() }, onTap = { if (e.liste) e.liste = false else { j.basculer(); e.montrer() } }) }) {
@@ -87,7 +88,7 @@ fun LecteurVue(app: LucarneApp, e: EtatLecteur, plein: Boolean, onPlein: () -> U
                 if (rec != null) { Box(Modifier.size(10.dp).background(LucarneColors.Live, CircleShape)); Texte("Enregistrement", Modifier.padding(start = 7.dp, end = 16.dp), taille = 13, gras = FontWeight.SemiBold) }
                 Rond("Fermer la vidéo", fond = VERRE, onClick = { if (plein) onPlein(); j.fermer() }) { Dessin(Signe.CROIX, Craie, 14.dp) }
             }
-            if (j.erreur == null && !j.fini) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bas = it.height }.onPointerEvent(PointerEventType.Enter) { tientBarre = true }.onPointerEvent(PointerEventType.Exit) { tientBarre = false }.pointerInput(Unit) { detectTapGestures {} }.padding(horizontal = 24.dp, vertical = 12.dp)) { Avancement(j); Commandes(j, e, options, voisins.size > 1, rec != null, plein, onPlein, onReduire) }
+            if (j.erreur == null && !j.fini) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bas = it.height }.onPointerEvent(PointerEventType.Enter) { tientBarre = true }.onPointerEvent(PointerEventType.Exit) { tientBarre = false }.pointerInput(Unit) { detectTapGestures {} }.padding(horizontal = if (etroit) 12.dp else 24.dp, vertical = if (etroit) 4.dp else 12.dp)) { Avancement(j); Commandes(j, e, options, etroit, voisins.size > 1, rec != null, plein, onPlein, onReduire) }
         } }
         j.erreur?.let { Column(Modifier.align(Alignment.Center).widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) { Texte(it, taille = 17, lignes = 5, centre = true); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Bouton("Réessayer", principal = true) { j.reessayer() }; if (voisins.size > 1) Bouton("Autres chaînes") { e.liste = true } } } }
         val s = j.suivant
@@ -116,7 +117,7 @@ private fun Avancement(j: Joueur) {
 }
 
 @Composable
-private fun Commandes(j: Joueur, e: EtatLecteur, options: () -> Unit, zappe: Boolean, rec: Boolean, plein: Boolean, onPlein: () -> Unit, onReduire: () -> Unit) {
+private fun Commandes(j: Joueur, e: EtatLecteur, options: () -> Unit, etroit: Boolean, zappe: Boolean, rec: Boolean, plein: Boolean, onPlein: () -> Unit, onReduire: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (zappe) Cmd("Chaîne précédente", Signe.PRECEDENT, 16.dp) { j.zap(-1) }
         Cmd("Reculer de 10 secondes", null, texte = "−10") { j.sauter(-10_000); e.montrer() }
@@ -124,13 +125,13 @@ private fun Commandes(j: Joueur, e: EtatLecteur, options: () -> Unit, zappe: Boo
         Cmd("Avancer de 10 secondes", null, texte = "+10") { j.sauter(10_000); e.montrer() }
         if (zappe) Cmd("Chaîne suivante", Signe.SUIVANT, 16.dp) { j.zap(1) } else j.suivant?.let { s -> Cmd("Épisode suivant", Signe.SUIVANT, 16.dp) { j.aller(s) } }
         Cmd(if (j.muet) "Remettre le son" else "Couper le son", if (j.muet || j.volume == 0) Signe.MUET else Signe.SON, 20.dp) { j.couperSon() }
-        Glissiere(if (j.muet) 0f else j.volume / 100f, 0f..0f, Modifier.width(110.dp), { null }) { j.regler((it * 100).toInt()) }
-        if (j.direct) Row(Modifier.padding(start = 10.dp).height(38.dp).touche(if (j.differe) "Revenir au direct" else "En direct") { j.auDirect() }.background(Color.White.copy(alpha = if (j.differe) 0.16f else 0f), CircleShape).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(if (j.differe) Brume else LucarneColors.Live, CircleShape)); Texte(if (j.differe) "−" + msToClock(j.retard) + "  ·  Revenir au direct" else "En direct", Modifier.padding(start = 9.dp), taille = 13, gras = FontWeight.SemiBold) }
+        if (!etroit) Glissiere(if (j.muet) 0f else j.volume / 100f, 0f..0f, Modifier.width(110.dp), { null }) { j.regler((it * 100).toInt()) }
+        if (j.direct) Row(Modifier.padding(start = 10.dp).height(38.dp).touche(if (j.differe) "Revenir au direct" else "En direct") { j.auDirect() }.background(Color.White.copy(alpha = if (j.differe) 0.16f else 0f), CircleShape).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(if (j.differe) Brume else LucarneColors.Live, CircleShape)); Texte(if (j.differe) "−" + msToClock(j.retard) + if (etroit) "" else "  ·  Revenir au direct" else "En direct", Modifier.padding(start = 9.dp), taille = 13, gras = FontWeight.SemiBold) }
         Spacer(Modifier.weight(1f))
-        if (j.direct) Pastille(if (rec) "Arrêter l'enregistrement" else "Enregistrer", rec) { if (rec) j.arreterEnregistrement() else e.enregistrer = true }
-        if (zappe) Cmd("Liste des chaînes", Signe.LISTE, 19.dp, e.liste) { e.liste = !e.liste } else if (j.episodes.size > 1) Cmd("Épisodes", Signe.EPISODES, 19.dp, e.liste) { e.liste = !e.liste }
+        if (j.direct && !etroit) Pastille(if (rec) "Arrêter l'enregistrement" else "Enregistrer", rec) { if (rec) j.arreterEnregistrement() else e.enregistrer = true }
+        if (etroit) Unit else if (zappe) Cmd("Liste des chaînes", Signe.LISTE, 19.dp, e.liste) { e.liste = !e.liste } else if (j.episodes.size > 1) Cmd("Épisodes", Signe.EPISODES, 19.dp, e.liste) { e.liste = !e.liste }
         Cmd("Options", Signe.POINTS, 20.dp) { options() }
-        Cmd("Vidéo en petit", Signe.FENETRE, 20.dp) { if (plein) onPlein(); onReduire() }
+        Cmd(if (e.flotte) "Revenir dans Lucarne" else "Fenêtre flottante, toujours devant", Signe.FENETRE, 20.dp, e.flotte) { e.basculerFlottante() }
         Cmd(if (plein) "Quitter le plein écran" else "Plein écran", if (plein) Signe.REDUIRE else Signe.PLEIN, 18.dp) { onPlein() }
     }
 }
@@ -174,7 +175,7 @@ private fun optionsLecture(app: LucarneApp): () -> Unit {
             add(MenuAction("Raccourcis clavier") { feuille.spec = MenuSpec("Raccourcis clavier", null, RACCOURCIS.map { (a, b) -> MenuAction(a, b) {} }) })
         }) }
 }
-val RACCOURCIS = listOf("Espace" to "Lecture, pause", "← et →" to "10 secondes en arrière, en avant", "↑ et ↓, ou la molette" to "Volume", "M" to "Couper le son", "F ou double clic" to "Plein écran", "Page préc. et Page suiv." to "Chaîne précédente, suivante", "N" to "Épisode suivant", "L" to "Chaînes ou épisodes", "O ou clic droit" to "Options", "Échap" to "Quitter le plein écran, puis réduire", "Ctrl + F" to "Rechercher, partout dans l'appli")
+val RACCOURCIS = listOf("Espace" to "Lecture, pause", "← et →" to "10 secondes en arrière, en avant", "↑ et ↓, ou la molette" to "Volume", "M" to "Couper le son", "F ou double clic" to "Plein écran", "Page préc. et Page suiv." to "Chaîne précédente, suivante", "N" to "Épisode suivant", "P" to "Fenêtre flottante, toujours devant", "L" to "Chaînes ou épisodes", "O ou clic droit" to "Options", "Échap" to "Quitter le plein écran, puis réduire", "Ctrl + F" to "Rechercher, partout dans l'appli")
 
 /** La vidéo dans un coin pendant qu'on parcourt l'appli : ses commandes sont sous l'image. */
 @Composable

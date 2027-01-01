@@ -67,7 +67,11 @@ object Programmes {
     fun retirer(c: Context, p: Prevu) = garder(c, liste(c).value.filter { it.id != p.id })
 
     /** Un regard toutes les dix secondes : la sortie de veille de l'ordinateur ne fait rien manquer. */
-    suspend fun veiller(app: LucarneApp) { while (true) { val t = System.currentTimeMillis() / 1000; liste(app).value.firstOrNull { it.debut - MARGE <= t }?.let { p -> if (t >= p.fin) { retirer(app, p); Avis.montrer(p.titre, "Pas enregistré : l'ordinateur ou Lucarne était éteint.") } else if (app.repo.catalog != null) { retirer(app, p); lancer(app, p) } }; delay(10_000) } }
+    private val prevenus = HashSet<String>()
+    suspend fun veiller(app: LucarneApp) { while (true) { val t = System.currentTimeMillis() / 1000
+        // la chaîne prend la place de ce qu'on regarde : on le dit une minute avant
+        liste(app).value.firstOrNull { it.debut - MARGE - 60 <= t && t < it.fin }?.let { p -> if (app.joueur.ouvert && app.recordings.live.value == null && !app.joueur.memeQue(PlayerTarget.Live(p.chaine, CAT_ALL), null) && prevenus.add(p.id)) Avis.montrer("Dans une minute", "Lucarne passe sur ${p.nom} pour enregistrer « ${p.titre} ». Réglages, Programmes pour annuler") }
+        liste(app).value.firstOrNull { it.debut - MARGE <= t }?.let { p -> if (t >= p.fin) { retirer(app, p); Avis.montrer(p.titre, "Pas enregistré : l'ordinateur ou Lucarne était éteint.") } else if (app.repo.catalog != null) { retirer(app, p); lancer(app, p) } }; delay(10_000) } }
     private suspend fun lancer(app: LucarneApp, p: Prevu) { val j = app.joueur; fun echec(m: String) = Avis.montrer(p.titre, "Pas enregistré : $m")
         if (app.prefs.compteEnPlace().orEmpty() != p.compte) return echec("ce programme est sur un autre compte.")
         if (app.recordings.live.value != null) return echec("un autre enregistrement est en cours.")
@@ -96,3 +100,10 @@ fun reglagesPc(c: Context) = c.getSharedPreferences("bureau", 0)
 suspend fun choisirFichier(titre: String, ecrire: Boolean): java.io.File? = withContext(Dispatchers.Main) {
     val d = java.awt.FileDialog(Presence.fenetre as? java.awt.Frame, titre, if (ecrire) java.awt.FileDialog.SAVE else java.awt.FileDialog.LOAD); d.file = if (ecrire) "Lucarne-preferences.json" else "*.json"; d.isVisible = true
     d.files.firstOrNull()?.let { if (ecrire && it.extension.isEmpty()) java.io.File(it.path + ".json") else it } }
+
+/** L'ouverture avec la session Windows, réduite près de l'horloge. */
+object Demarrage { private const val CLE = "Software\\Microsoft\\Windows\\CurrentVersion\\Run"; private val exe = ProcessHandle.current().info().command().orElse("").takeIf { it.endsWith("Lucarne.exe", true) }
+    private val racine get() = com.sun.jna.platform.win32.WinReg.HKEY_CURRENT_USER
+    val possible get() = exe != null
+    val actif: Boolean get() = possible && runCatching { com.sun.jna.platform.win32.Advapi32Util.registryValueExists(racine, CLE, "Lucarne") }.getOrDefault(false)
+    fun poser(oui: Boolean) { runCatching { if (oui) com.sun.jna.platform.win32.Advapi32Util.registrySetStringValue(racine, CLE, "Lucarne", "\"$exe\" --reduit") else com.sun.jna.platform.win32.Advapi32Util.registryDeleteValue(racine, CLE, "Lucarne") } } }

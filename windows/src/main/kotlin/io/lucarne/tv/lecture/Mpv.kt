@@ -35,12 +35,15 @@ class Mpv(fenetre: Long, cache: File, reglages: Map<String, String> = emptyMap()
             7 -> e.getPointer(16)?.let { d -> val r = d.getInt(0); if (r == 0 || r == 4) evenement(Evenement.Fin(if (r == 4) lib.mpv_error_string(d.getInt(4)) else null)) }
             8 -> evenement(Evenement.Charge); 21 -> evenement(Evenement.Image) } } }
     }
-    fun lire(n: String): String? = if (ferme) null else lib.mpv_get_property_string(h, n)?.let { p -> val s = p.getString(0, "UTF-8"); lib.mpv_free(p); s }
+    // personne ne parle à mpv pendant qu'il se ferme
+    private val porte = java.util.concurrent.locks.ReentrantReadWriteLock()
+    private inline fun <T> dedans(sinon: T, f: () -> T): T { val r = porte.readLock(); r.lock(); try { return if (ferme) sinon else f() } finally { r.unlock() } }
+    fun lire(n: String): String? = dedans(null) { lib.mpv_get_property_string(h, n)?.let { p -> val s = p.getString(0, "UTF-8"); lib.mpv_free(p); s } }
     fun nombre(n: String): Double? = lire(n)?.toDoubleOrNull()
     fun oui(n: String) = lire(n) == "yes"
-    fun poser(n: String, v: String): Boolean = !ferme && lib.mpv_set_property_string(h, n, v) >= 0
-    fun faire(vararg a: String): Boolean = !ferme && lib.mpv_command(h, arrayOf(*a, null)) >= 0
-    fun fermer() { if (ferme) return; ferme = true; if (Thread.currentThread() !== fil) fil.join(1500); lib.mpv_terminate_destroy(h) }
+    fun poser(n: String, v: String): Boolean = dedans(false) { lib.mpv_set_property_string(h, n, v) >= 0 }
+    fun faire(vararg a: String): Boolean = dedans(false) { lib.mpv_command(h, arrayOf(*a, null)) >= 0 }
+    fun fermer() { if (ferme) return; ferme = true; if (Thread.currentThread() !== fil) fil.join(1500); porte.writeLock().lock(); try { lib.mpv_terminate_destroy(h) } finally { porte.writeLock().unlock() } }
 
     companion object {
         private val lib: Lib by lazy {

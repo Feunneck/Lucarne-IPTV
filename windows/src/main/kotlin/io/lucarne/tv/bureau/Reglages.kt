@@ -136,6 +136,8 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             if (l.isEmpty()) Ligne("Aucun pour l'instant", "Dans le guide, clique sur une émission à venir, puis « Enregistrer »")
             for (x in l) Ligne(x.titre, "${x.nom} · ${jourNom(x.debut)}, ${hhmm(x.debut)} à ${hhmm(x.fin)}") { feuille.spec = MenuSpec(x.titre, x.nom, listOf(MenuAction("Ne plus enregistrer") { Programmes.retirer(ctx, x) })) }
         }
+        if (page == "Accueil et menus" && (Demarrage.possible || apercu)) groupe("Avec Windows") { var on by remember { mutableStateOf(Demarrage.actif) }
+            Ligne("Ouvrir Lucarne au démarrage", "Réduit près de l'horloge : les rappels et les enregistrements prévus partent tout seuls", coche = on) { Demarrage.poser(!on); on = Demarrage.actif } }
         if (page == "Accueil et menus") groupe("Menus affichés") {
             for (x in Menu.entries.filter { it != Menu.FAVORIS }) { val vu = x !in masques; Ligne(x.nom, x.detail, coche = vu) { Menu.cacher(ctx, x, vu) } }
         }
@@ -182,7 +184,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             Ligne("Code parental", if (aCode && personnes.any { it.enfant }) "Nécessaire tant qu'un profil enfant existe" else "Quatre chiffres demandés pour les catégories adultes, les comptes et quitter un profil enfant", coche = aCode) { if (!aCode) nouveau = true else if (personnes.none { it.enfant }) garde = { CodeParental.poser(ctx, null); aCode = false } }
         }
         if (page == "Appareils" && app != null) groupe("Avec ton iPhone") {
-            Ligne(if (code == null) "Relier un iPhone" else tel?.justPaired?.let { "$it est relié" } ?: "Code : $code", if (code == null) "Reprises, favoris et épisodes vus partagés, sur le même réseau. Jamais le compte." else "Sur l'iPhone : Réglages, « Lucarne sur la télé »") { code = if (code == null) app.phone.openPairing() else { app.phone.closePairing(); null } }
+            Ligne(if (code == null) "Relier un iPhone" else tel?.justPaired?.let { "$it est relié" } ?: "Code : $code", if (code == null) "Reprises, favoris et épisodes vus partagés, sur le même réseau. Jamais le compte. Si Windows demande d'autoriser Lucarne sur le réseau, accepte." else "Sur l'iPhone : Réglages, « Lucarne sur la télé »") { code = if (code == null) app.phone.openPairing() else { app.phone.closePairing(); null } }
             for (x in tel?.paired.orEmpty()) Ligne(x.name, if (x.lastSync > 0) "Dernier échange à ${hhmm(x.lastSync / 1000)}" else "Pas encore d'échange") { feuille.spec = MenuSpec(x.name, null, listOf(MenuAction("Ne plus relier cet iPhone") { app.phone.forget(x.id) })) }
         }
         if (page == "Services") groupe("Fiches TMDB") {
@@ -215,7 +217,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             var service by remember { mutableStateOf<String?>(null) }
             Ligne("État du service", service ?: "Internet, serveur du fournisseur et connexions en cours") { service = "Vérification…"; scope.launch { service = etatService(repo) } }
             if (app != null) when (maj) {
-                is Updates.State.Available -> Ligne("Installer Lucarne ${maj.v.name}", maj.v.notes.ifBlank { null }) { scope.launch { app.updates.install(maj.v, Presence.quitter) } }
+                is Updates.State.Available -> Ligne("Installer Lucarne ${maj.v.name}", maj.v.notes.ifBlank { null }) { fun faire() { scope.launch { app.updates.install(maj.v, Presence.quitter) } }; if (app.recordings.live.value == null) faire() else feuille.spec = MenuSpec("Un enregistrement est en cours", "L'installation l'arrête. Ce qui est déjà écrit est gardé.", listOf(MenuAction("Installer maintenant") { faire() }, MenuAction("Plus tard") {})) }
                 is Updates.State.Loading -> Ligne("Téléchargement…", "${maj.percent} %")
                 is Updates.State.Failed -> Ligne("Réessayer la mise à jour", maj.why) { scope.launch { app.updates.install(maj.v, Presence.quitter) } }
                 else -> Ligne("Chercher une mise à jour", cherche ?: "Sur la page GitHub du projet") { cherche = "Recherche…"; scope.launch { app.updates.check(force = true); cherche = "Aucune nouvelle version" } }
