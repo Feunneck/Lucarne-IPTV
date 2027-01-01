@@ -47,5 +47,5 @@ fun main() {
         } catch (e: Throwable) { rates += "$e"; e.printStackTrace() }
         println("RÉSULTAT ${if (rates.isEmpty()) "tout est bon" else "raté : $rates"}"); Thread { Thread.sleep(8_000); println("RÉSULTAT l'appli ne s'est pas fermée"); Runtime.getRuntime().halt(3) }.apply { isDaemon = true }.start(); quitter() }
     Thread { Thread.sleep(240_000); println("RÉSULTAT trop long"); Runtime.getRuntime().halt(2) }.apply { isDaemon = true }.start()
-    main(emptyArray()); exitProcess(if (rates.isEmpty()) 0 else 1)
+    lancer(emptyArray()); exitProcess(if (rates.isEmpty()) 0 else 1)
 }

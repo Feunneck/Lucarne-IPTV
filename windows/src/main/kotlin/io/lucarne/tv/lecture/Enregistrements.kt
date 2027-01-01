@@ -33,8 +33,10 @@ class Enregistrements(val dossier: File, private val index: File) {
         fun noter() { synchronized(this) { if (f.length() < 200_000) f.delete() else if (r != null) _liste.value = listOf(r.copy(durationMs = fin - d.debut, bytes = f.length())) + _liste.value; garder(enCours) } }
         // mpv écrit par blocs et vide le dernier en fermant le fichier ; puis les morceaux se recollent. À part, car une longue émission pèse des gigaoctets ;
         // l'appli attend la fin avant de se fermer
-        kotlin.concurrent.thread(name = "recoller") { var n = -1L; var i = 0; do { n = taille(f, l); Thread.sleep(400) } while (taille(f, l) != n && i++ < 20)
+        travail = kotlin.concurrent.thread(name = "recoller") { var n = -1L; var i = 0; do { n = taille(f, l); Thread.sleep(400) } while (taille(f, l) != n && i++ < 20)
             runCatching { if (l.any { it.exists() }) java.io.FileOutputStream(f, true).use { o -> for (s in l) if (s.exists()) { s.inputStream().use { it.copyTo(o, 1 shl 20) }; s.delete() } } }; noter() } }
+    @Volatile private var travail: Thread? = null
+    fun attendre() { travail?.join() }
     private fun taille(f: File, l: List<File>) = f.length() + l.sumOf { it.length() }
     fun savePosition(id: String, ms: Long) { _liste.value = _liste.value.map { if (it.id == id) it.copy(position = ms) else it }; garder(enCours) }
     fun delete(id: String) { if (_direct.value?.id == id) return; if (!file(id).delete() && file(id).exists()) return; _liste.value = _liste.value.filter { it.id != id }; garder(enCours) }

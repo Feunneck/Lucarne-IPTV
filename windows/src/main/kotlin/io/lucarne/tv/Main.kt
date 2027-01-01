@@ -64,14 +64,17 @@ fun dossiers(): Triple<File, File, File> { val m = File(System.getProperty("user
     if (test != null) return Triple(test, File(test, "cache"), File(test, "videos"))
     val l = System.getenv("LOCALAPPDATA")?.let(::File) ?: File(m, ".local/share"); val v = if (Platform.isWindows()) runCatching { File(com.sun.jna.platform.win32.Shell32Util.getKnownFolderPath(com.sun.jna.platform.win32.KnownFolders.FOLDERID_Videos)) }.getOrNull() else null; return Triple(File(l, "Lucarne/donnees"), File(l, "Lucarne/cache"), v ?: File(m, "Videos")) }
 
+/** La fenêtre fermée, un enregistrement qui se recolle va au bout avant que tout s'arrête. */
+fun main(args: Array<String>) { lancer(args); kotlin.system.exitProcess(0) }
+
 @OptIn(ExperimentalComposeUiApi::class)
-fun main(args: Array<String>) {
+internal fun lancer(args: Array<String>) {
     val (d, c, v) = dossiers(); val reduit = "--reduit" in args; if (!Unique.prendre(d)) return
     Journal.poser(d); System.setProperty("sun.awt.noerasebackground", "true")
     val app = LucarneApp(d, c, v); Lectures.app = app; EssaiReel.avant(app)
     SingletonImageLoader.setSafe { x -> coil3.ImageLoader.Builder(x).components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.shared })); add(coil3.map.Mapper<String, String> { u, _ -> PetiteAffiche.small(u).takeIf { it != u } }) }.memoryCache { MemoryCache.Builder().maxSizeBytes(Boitier.profil.images.toLong() shl 20).build() }.diskCache { DiskCache.Builder().directory(File(c, "img").toOkioPath()).maxSizeBytes(Boitier.profil.imagesDisque.toLong() shl 20).build() }.crossfade(150).build() }
     val image = ImageIO.read(app.javaClass.getResource("/icone.png")); val icone = BitmapPainter(image.toComposeImageBitmap())
-    application {
+    application(exitProcessOnExit = false) {
         val sp = remember { reglagesPc(app) }; val ecran = remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }; val e = rememberWindowState(if (sp.getBoolean("grand", false)) WindowPlacement.Maximized else WindowPlacement.Floating, size = DpSize(sp.getInt("l", 1320).coerceIn(820, 4000).coerceAtMost(ecran.width).dp, sp.getInt("h", 840).coerceIn(560, 3000).coerceAtMost(ecran.height).dp), position = place(sp))
         var montree by remember { mutableStateOf(!reduit) }; var avant by remember { mutableStateOf(e.placement) }; val tray = rememberTrayState(); val j = app.joueur; val lecteur = remember { EtatLecteur() }
         var bord by remember { mutableStateOf<PleinEcran?>(null) }; var pleinWin by remember { mutableStateOf(false) }; val plein = pleinWin || e.placement == WindowPlacement.Fullscreen
@@ -90,7 +93,7 @@ fun main(args: Array<String>) {
             launch { Programmes.veiller(app) }; if (app.phone.state.value.paired.isNotEmpty()) app.phone.start(); delay(8_000); while (true) { app.updates.check()?.let { Dire.mot.value = "Lucarne ${it.name} est disponible : Réglages, Aide" }; delay(6 * 3600_000L) } }
         if (isTraySupported) Tray(icone, tray, "Lucarne", { montree = true }) { Item("Ouvrir Lucarne") { montree = true }; j.rec.collectAsState().value?.let { Item("Arrêter l'enregistrement de « ${it.titre} »") { j.arreterEnregistrement() } }; Separator(); Item("Quitter") { quitter() } }
         Window(::fermer, e, montree, "Lucarne", icone, alwaysOnTop = lecteur.flotte, onKeyEvent = { touchesAppli(it, ::pleinEcran) { if (plein) pleinEcran() } }) {
-            window.minimumSize = java.awt.Dimension(820, 560); LaunchedEffect(Unit) { Presence.fenetre = window; sombre(window); if (Platform.isWindows()) bord = runCatching { PleinEcran(window) }.getOrNull(); EssaiReel.detail = { "$bord" }; EssaiReel.lancer(app, window, lecteur, ::quitter) }
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(820, 560); Presence.fenetre = window; sombre(window); if (Platform.isWindows()) bord = runCatching { PleinEcran(window) }.getOrNull(); EssaiReel.detail = { "$bord" }; EssaiReel.lancer(app, window, lecteur, ::quitter) }
             val info = LocalWindowInfo.current; LaunchedEffect(info.isWindowFocused, montree, e.isMinimized) { Presence.active = montree && !e.isMinimized }
             BoxWithConstraints(Modifier.fillMaxSize().background(Nuit).onPointerEvent(PointerEventType.Move, PointerEventPass.Initial) { Clavier.actif = false }.onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.buttons.isBackPressed) { Navigation.revenir(); it.changes.forEach { c -> c.consume() } } }) {
                 CompositionLocalProvider(LocalContext provides app, LocalConfiguration provides Configuration(maxWidth.value.toInt(), maxHeight.value.toInt())) {
@@ -106,6 +109,7 @@ fun main(args: Array<String>) {
             if (j.ouvert && j.taille == Taille.GRAND && montree && !e.isMinimized) Commandes(app, window, lecteur, plein, ::pleinEcran)
         }
     }
+    app.recordings.attendre()
 }
 
 /** Une vitre sans bord, posée exactement sur la vidéo : Windows n'accepte pas de dessiner sur l'image elle-même. */
