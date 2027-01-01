@@ -19,7 +19,8 @@ $versions = @(
     @{ tag = 'v2.8'; commit = '0d9080f13ba26515edb27b99303f966904546d9a'; titre = 'Android 2.8'; fichiers = @('9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-GoogleTV.apk', '9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-SHIELD.apk', '9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-FreeboxPop.apk', '9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-Fold.apk', '9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-Menu.apk', 'e0cf973bffcb7d9a3f4faaedbb2cd6043f935b8e/Lucarne.ipa') },
     @{ tag = 'fold-2.9'; commit = 'c86c62eaf50728f573648c6e1f0d1db1a84c8ee9'; titre = 'Galaxy Fold 2.9 '; fichiers = @('34290ca49c94a8566bd09dfb517b590a58cf5beb/Lucarne-Fold.apk') },
     @{ tag = 'fold-2.9.1'; commit = 'c5e14bfd6f9dc7984e6b7e65e0378ff26123d979'; titre = 'Galaxy Fold 2.9.1'; fichiers = @('4e196e616170a1d813aae4c384853e7f251bf0d0/Lucarne-Fold.apk') },
-    @{ tag = 'v2.10'; commit = '23258fb9d65c38bfdb57579fcc3f38aeedabedf1'; titre = 'Galaxy Fold 2.10'; fichiers = @('6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk', '5ad28b6987240f039ca99fc8788b825011d8f7ab/Lucarne.ipa'); derniere = $true }
+    @{ tag = 'v2.10'; commit = '23258fb9d65c38bfdb57579fcc3f38aeedabedf1'; titre = 'Galaxy Fold 2.10'; fichiers = @('6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk', '5ad28b6987240f039ca99fc8788b825011d8f7ab/Lucarne.ipa') },
+    @{ tag = 'v3.0'; commit = '0353aee1954550ed1dcb14d970d289fabbb8ec79'; titre = '3.0,'; fichiers = @('d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Menu.apk', '0075361e4b4cadd012fd80c43e75d89afbec7f2a/Lucarne.ipa'); derniere = $true }
 )
 
 $dossier = Join-Path ([IO.Path]::GetTempPath()) ('lucarne-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
