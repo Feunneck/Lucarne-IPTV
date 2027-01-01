@@ -51,7 +51,7 @@ class Joueur(private val app: LucarneApp) {
 
     // ---- mpv ----
     private var mpv: Mpv? = null; private var pret = CompletableDeferred<Mpv>(); private var tache: Job? = null; private var compteur: Job? = null; private var reconnexion: Job? = null
-    private var depart = -1L; private var secours = false; private var essais = 0; private var cle: String? = null; private var debutCache = 0.0; private var voulu = false
+    private var reprise = false; private var depart = -1L; private var secours = false; private var essais = 0; private var cle: String? = null; private var debutCache = 0.0; private var voulu = false
     private var base = 0L; private var forme = -1; private var depuis = 0L; private val abr = AutoQuality(System.currentTimeMillis()); private val sautes = HashSet<Long>(); private var local = false; private var dernierDemarrage = 0L
 
     /** La fenêtre de la vidéo existe : mpv peut y dessiner. */
@@ -90,14 +90,15 @@ class Joueur(private val app: LucarneApp) {
         val k = cleDe() ?: return; if (k != cle || duree <= 0 || pos <= 0) return; val i = episodes.indexOfFirst { it.id == id }
         garderPosition(repo, k, sid, episodes.getOrNull(i), if (i < 0) null else episodes.getOrNull(i + 1), if (fini) duree else pos, duree, titre, sous, affiche) }
 
-    private suspend fun jouer(u: String, a: Long = 0) { val m = pret.await(); rendre(m); if (direct && rec.value != null) app.recordings.suite()?.let { m.poser("stream-record", it.path) }; erreur = null; zero(); abr.onSourceLoaded(); voulu = false; dernierDemarrage = System.currentTimeMillis(); flux(!local)
+    private suspend fun jouer(u: String, a: Long = 0) { val m = pret.await(); rendre(m); erreur = null; zero(); abr.onSourceLoaded(); voulu = false; dernierDemarrage = System.currentTimeMillis(); flux(!local)
         m.poser("start", if (a > 0) "${a / 1000.0}" else "none"); m.poser("pause", "no"); m.poser("speed", "$vitesse"); m.poser("mute", if (muet || taille == Taille.CACHE) "yes" else "no"); m.poser("force-media-title", titre)
         val l = prefs.audioLang.first(); val s = prefs.subLang.first(); m.poser("alang", if (l == "fr") "fr,fra,fre" else if (l == "en") "en,eng" else ""); m.poser("slang", if (s == "fr") "fr,fra,fre" else if (s == "en") "en,eng" else ""); m.poser("sid", if (s == "off") "no" else "auto")
         // un direct ne se relance pas tout seul à l'intérieur de mpv : Lucarne choisit une autre adresse
         m.poser("demuxer-max-back-bytes", if (direct && prefs.livePause.first()) "3GiB" else "200MiB"); reserve(m, rec.value != null);         voulu = true; m.faire("loadfile", u, "replace") }
 
     /** L'abonnement n'accepte souvent qu'une connexion : l'ancienne est rendue avant toute nouvelle demande. */
-    private suspend fun rendre(m: Mpv) { voulu = false; if (m.oui("idle-active")) return; m.poser("stream-record", ""); m.faire("stop"); withContext(Dispatchers.IO) { var n = 0; while (!m.oui("idle-active") && n++ < 60) Thread.sleep(25); Thread.sleep(100) } }
+    private suspend fun rendre(m: Mpv) { voulu = false; if (rec.value != null) reprise = true; m.poser("stream-record", "");   // sinon la prochaine ouverture écraserait ce qui est déjà écrit
+        if (m.oui("idle-active")) return; m.faire("stop"); withContext(Dispatchers.IO) { var n = 0; while (!m.oui("idle-active") && n++ < 60) Thread.sleep(25); Thread.sleep(100) } }
     /** De la place pour une longue pause, et davantage pendant un enregistrement : il s'écrit au rythme où le direct arrive. */
     private fun reserve(m: Mpv, enregistre: Boolean) { val libre = app.cacheDir.usableSpace; val n = if (!direct) 400L shl 20 else if (enregistre) maxOf(1L shl 30, libre / 2) else (libre / 4).coerceIn(400L shl 20, 6L shl 30); m.poser("demuxer-max-bytes", "$n") }
 
@@ -127,7 +128,7 @@ class Joueur(private val app: LucarneApp) {
 
     private suspend fun recevoir(e: Mpv.Evenement) { when (e) {
         Mpv.Evenement.Charge -> { lirePistes() }
-        Mpv.Evenement.Image -> { attend = false; image = true; if (direct) abr.onReady(System.currentTimeMillis()); val m = mpv; val l = m?.nombre("video-params/w"); val h = m?.nombre("video-params/h"); val r = m?.nombre("video-params/aspect"); if (r != null && r > 0.3) format = r.toFloat()
+        Mpv.Evenement.Image -> { attend = false; if (!image && reprise && direct) { reprise = false; if (rec.value != null) app.recordings.suite()?.let { mpv?.poser("stream-record", it.path) } }; image = true; if (direct) abr.onReady(System.currentTimeMillis()); val m = mpv; val l = m?.nombre("video-params/w"); val h = m?.nombre("video-params/h"); val r = m?.nombre("video-params/aspect"); if (r != null && r > 0.3) format = r.toFloat()
             infos = listOfNotNull(if (l != null && h != null) "${l.toInt()} × ${h.toInt()}" else null, m?.lire("video-codec")?.substringBefore(' ')?.uppercase(), m?.lire("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }?.let { "décodé par la carte graphique" }, m?.lire("video-params/gamma")?.let { if (it == "pq") "HDR10" else if (it == "hlg") "HLG" else null }).joinToString(" · ") }
         is Mpv.Evenement.Fin -> if (voulu) { voulu = false; image = false
             if (e.erreur == null && !direct) { if (cible is PlayerTarget.Timeshift) { ouvrir(PlayerTarget.Live(id, CAT_ALL), t = taille); return }; pos = duree; fini = true; attend = false; retenir(); enchainer() } else panne(e.erreur) }
@@ -207,7 +208,7 @@ class Joueur(private val app: LucarneApp) {
     /** [fin] en millisecondes ; 0 : jusqu'à ce qu'on arrête. */
     fun enregistrer(nom: String, fin: Long) { val g = repo.catalog?.liveGroupById?.get(id); val (f, e) = app.recordings.commencer(nom, titre, affiche, g?.key ?: "#$id", fin); if (f == null) { note = e; return }; tailleVue = 0; tailleDepuis = System.currentTimeMillis()
         mpv?.let { reserve(it, true) }; if (mpv?.poser("stream-record", f.path) == true) note = "Enregistrement en cours" else { app.recordings.terminer(); note = "Cette chaîne ne peut pas être enregistrée." } }
-    fun arreterEnregistrement() { val r = rec.value ?: return; mpv?.poser("stream-record", ""); mpv?.let { reserve(it, false) }; app.recordings.terminer(); note = "Enregistrement gardé dans Vidéos › Lucarne"; if (taille == Taille.CACHE) Dire.mot.value = "« ${r.titre} » est enregistré dans Vidéos › Lucarne." }
+    fun arreterEnregistrement() { reprise = false; val r = rec.value ?: return; mpv?.poser("stream-record", ""); mpv?.let { reserve(it, false) }; app.recordings.terminer(); note = "Enregistrement gardé dans Vidéos › Lucarne"; if (taille == Taille.CACHE) Dire.mot.value = "« ${r.titre} » est enregistré dans Vidéos › Lucarne." }
     private var tailleVue = 0L; private var tailleDepuis = 0L
     private fun surveillerEnregistrement(now: Long) { val r = rec.value ?: return; if (r.fin in 1..now) { arreterEnregistrement(); if (taille == Taille.CACHE) fermer(true); return }
         if (app.recordings.dossier.usableSpace < 1L shl 30) { arreterEnregistrement(); Dire.mot.value = "Plus assez de place : l'enregistrement s'est arrêté."; return }

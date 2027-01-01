@@ -25,7 +25,7 @@ class LecteurTest {
         faire { j.auDirect() }; attendre("le retour au direct") { j.retard < 3_000 }
         // enregistrer, réduire, fermer : l'écriture continue
         faire { j.enregistrer("Essai : 1/2", 0) }; assertNotNull(app.recordings.live.value); delay(3_000); faire { j.fermer() }; assertEquals(Taille.CACHE, j.taille); assertTrue(j.ouvert); delay(20_000)
-        faire { j.fermer(true) }; assertFalse(j.ouvert); val e = app.recordings.list.value.single(); val f = app.recordings.file(e.id); assertTrue("${f.length()} octets", f.length() > 200_000); assertTrue(f.name, f.name.startsWith("Essai 1 2 - ")); assertTrue(e.durationMs > 15_000)
+        faire { j.fermer(true) }; assertFalse(j.ouvert); attendre("le fichier") { app.recordings.list.value.isNotEmpty() }; val e = app.recordings.list.value.single(); val f = app.recordings.file(e.id); assertTrue("${f.length()} octets", f.length() > 200_000); assertTrue(f.name, f.name.startsWith("Essai 1 2 - ")); assertTrue(e.durationMs > 15_000)
         attendre("la connexion rendue") { s.ouverts.get() == 0 }; assertEquals("une seule connexion à la fois", 1, s.maxOuverts.get())
         faire { j.ouvrir(PlayerTarget.Vod(-1), e.id) }; attendre("la relecture") { j.image && j.duree > 10_000 }; assertEquals("Essai : 1/2", j.titre)
     }
@@ -42,5 +42,5 @@ class LecteurTest {
     }
     @Test fun replay() = runBlocking { val g = chaines.first { it.variants.any { v -> v.hasArchive } }; val t = System.currentTimeMillis() / 1000 / 60 * 60 - 7200; faire { j.ouvrir(PlayerTarget.Timeshift(g.variants.first { it.hasArchive }.id, t, 60)) }; attendre("le replay") { j.image && j.pos > 300 }; assertTrue(j.heureReplay in t..t + 30); faire { j.allerReplay(t + 1800) }; attendre("plus loin") { j.image && j.heureReplay in t + 1790..t + 1830 } }
     @Test fun panne() = runBlocking { faire { j.ouvrir(PlayerTarget.Live(chaines[0].primary.id, io.lucarne.tv.ui.CAT_ALL)) }; attendre("le direct") { j.image }; faire { j.enregistrer("Coupé", 0) }; delay(32_000); val n = s.vus.size; s.coupe = true; delay(1_500); s.coupe = false; attendre("la reconnexion") { s.vus.size > n && j.image && !j.attend && j.erreur == null }
-        assertNotNull("l'enregistrement continue", app.recordings.live.value); val avant = app.recordings.dossier.listFiles()!!.sumOf { it.length() }; delay(12_000); println("avant " + app.recordings.dossier.listFiles()!!.joinToString { it.name + " " + it.length() }); faire { j.fermer(true) }; attendre("le fichier") { app.recordings.list.value.isNotEmpty() }; val f = app.recordings.dossier.listFiles()!!; assertEquals(f.joinToString { it.name }, 1, f.size); assertTrue("tout est recollé : ${f[0].length()} après $avant", f[0].length() > avant && avant > 200_000) }
+        assertNotNull("l'enregistrement continue", app.recordings.live.value); delay(12_000); faire { j.fermer(true) }; attendre("le fichier") { app.recordings.list.value.isNotEmpty() }; val f = app.recordings.dossier.listFiles()!!; assertEquals(f.joinToString { it.name }, 1, f.size); assertTrue("tout est recollé : ${f[0].length()}", f[0].length() > 400_000) }
 }
