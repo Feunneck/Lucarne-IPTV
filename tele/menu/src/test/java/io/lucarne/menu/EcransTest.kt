@@ -114,4 +114,11 @@ class EcransTest {
         paparazzi.gif(v, "neige", 0, 4000, 30); org.junit.Assert.assertTrue("le parcours n'est pas allé au bout", fini)
     }
     private var fini = false
+    /** Les applis arrivent après l'écran : le choix ne doit pas rester sur la loupe. */
+    @Test fun ouverture() {
+        val s = Souvenir(); val v = androidx.compose.ui.platform.ComposeView(paparazzi.context).apply { setContent {
+            var l by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<Appli>()) }
+            EcranAccueil(etat(l = l), Actions(), souvenir = s); androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(600); l = applis } } }
+        paparazzi.gif(v, "o", 0, 2000, 30); org.junit.Assert.assertEquals("p.Lucarne", s.cle)
+    }
 }

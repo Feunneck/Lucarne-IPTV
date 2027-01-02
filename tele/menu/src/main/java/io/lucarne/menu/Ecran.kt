@@ -47,7 +47,7 @@ sealed class Suivis { object ARelier : Suivis(); object Chargement : Suivis(); c
 class Souvenir {
     var cle: String? = null; var retour = 0
     /** Une touche a déjà servi : on ne déplace plus le choix tout seul. */
-    var touche = false
+    var touche = false; var pret = false
     val films = LazyListState(); val applis = LazyListState(); val directs = LazyListState()
     private val portes = HashMap<String, FocusRequester>()
     fun porte(cle: String) = portes.getOrPut(cle) { FocusRequester() }
@@ -83,7 +83,7 @@ fun EcranAccueil(e: Etat, a: Actions, premier: FocusRequester = remember { Focus
     // La carte choisie a disparu (direct terminé, rangée remplacée) : la télécommande ne doit jamais rester muette.
     LaunchedEffect(tenu, e.films == null, e.suivis, e.applis.isEmpty(), e.montrerFilms) { if (!tenu) { delay(120); if (!(souvenir.cle?.let { souvenir.porte(it).poser(2) } ?: false)) premier.poser() } }
     // À l'ouverture, Android choisit la première icône venue avant que les applis soient lues : le choix revient à la première appli.
-    LaunchedEffect(e.applis.isEmpty()) { if (!souvenir.touche && e.applis.isNotEmpty()) { delay(150); premier.poser() } }
+    LaunchedEffect(e.applis.isEmpty()) { if (!souvenir.touche && !souvenir.pret && e.applis.isNotEmpty()) { souvenir.pret = true; delay(150); if (!souvenir.touche) premier.poser() } }
     LaunchedEffect(retour) { if (retour != souvenir.retour) { souvenir.retour = retour; souvenir.films.scrollToItem(0); souvenir.applis.scrollToItem(0); souvenir.directs.scrollToItem(0); premier.poser() } }
     LaunchedEffect(e.enMain, e.applis) { val i = e.applis.indexOfFirst { it.paquet == e.enMain }; if (i >= 0 && e.applis.size > 5) souvenir.applis.animateScrollToItem((i - 2).coerceAtLeast(0)) }
     val bords = remember(d) { with(d) { Bords(96.px.toPx(), 120.px.toPx()) } }
