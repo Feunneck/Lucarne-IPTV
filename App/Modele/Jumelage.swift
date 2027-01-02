@@ -36,6 +36,8 @@ enum Jumelage {
     static func ouvrir(_ d: Data, _ k: Data) -> Data? { (try? AES.GCM.SealedBox(combined: d)).flatMap { try? AES.GCM.open($0, using: SymmetricKey(data: k), authenticating: sceau) } }
 
     struct Message { var comptes: [Compte] = [], cles: [String: String] = [:], valeurs: Echange.Valeurs = [:], google: Google.Acces?
+        /// Le prénom et la couleur du profil, pour un appareil neuf.
+        var moi: Personne?
         /// Le compte auquel les favoris et les reprises appartiennent ; chez un autre fournisseur, les numéros désignent d'autres titres.
         var marque: String? }
     static func objet(_ c: Compte) -> [String: Any] { c.estListe ? ["nom": "", "liste": c.adresseListe, "guide": c.adresseGuide] : ["nom": "", "serveur": c.serveur.absoluteString, "utilisateur": c.utilisateur, "motDePasse": c.motDePasse] }
@@ -49,14 +51,16 @@ enum Jumelage {
         if !m.valeurs.isEmpty { o["valeurs"] = try? JSONSerialization.jsonObject(with: Echange.ecrire(m.valeurs)) }
         if let x = m.marque { o["marque"] = x }
         if let g = m.google { o["google"] = g.objet }
+        if let p = m.moi { o["moi"] = ["nom": p.nom, "couleur": p.couleur] as [String: Any] }
         if let lien { o["lien"] = ["cle": lien.cle, "nom": lien.nom] }
         return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
     }
+    static func moi(_ o: Any?) -> Personne? { guard let o = o as? [String: Any], let n = (o["nom"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty else { return nil }; return Personne(id: "", nom: String(n.prefix(24)), couleur: min(Personne.couleurs - 1, max(0, o["couleur"] as? Int ?? 0))) }
     static func lire(_ d: Data) -> Message? {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["version"] as? Int == 1 else { return nil }
         var m = Message(comptes: (o["comptes"] as? [[String: Any]] ?? []).prefix(20).compactMap(compte), cles: (o["cles"] as? [String: String] ?? [:]).filter { !$0.value.isEmpty })
         if let v = o["valeurs"], let x = try? JSONSerialization.data(withJSONObject: v) { m.valeurs = Echange.lire(x) ?? [:] }
-        m.marque = o["marque"] as? String
+        m.marque = o["marque"] as? String; m.moi = moi(o["moi"])
         m.google = (o["google"] as? [String: Any]).flatMap { Google.Acces($0) }
         return m.comptes.isEmpty && m.cles.isEmpty && m.valeurs.isEmpty ? nil : m
     }

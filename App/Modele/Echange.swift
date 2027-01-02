@@ -1,6 +1,6 @@
 import Foundation
 
-/// Le format d'échange d'Aura TV (« aura-tv-prefs »), et ce que l'iPhone partage avec lui : favoris, liste et reprises.
+/// Le format d'échange commun à toutes les versions (« aura-tv-prefs »), et ce que l'iPhone partage avec lui : favoris, liste et reprises.
 enum Echange {
     enum Valeur: Hashable, Sendable {
         case texte(String), oui(Bool), entier(Int), long(Int64), decimal(Double, String), ensemble(Set<String>)
@@ -41,7 +41,7 @@ enum Echange {
         return (try? JSONSerialization.data(withJSONObject: ["format": "aura-tv-prefs", "version": 1, "date": Int64(date.timeIntervalSince1970 * 1000), "values": l] as [String: Any])) ?? Data()
     }
 
-    /// Une entrée de « Reprendre » d'Aura TV ; `suivant` : épisode pas encore commencé.
+    /// Une entrée de « Reprendre » ; `suivant` : épisode pas encore commencé.
     struct Entree: Hashable, Sendable { var cle: String; var position: Double; var duree: Double; var date: Date; var titre = ""; var image = ""; var detail = ""; var suivant = false }
     static func reprises(_ v: Valeurs) -> [Entree] {
         guard case .texte(let s)? = v["continue"], let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] else { return [] }
@@ -52,7 +52,7 @@ enum Echange {
         }.filter { (0...360_000).contains($0.position) && (0...360_000).contains($0.duree) }.sorted { $0.date > $1.date }
     }
     static func texte(_ l: [Entree]) -> String {
-        // Comme Aura TV : une seule reprise par série, quarante au plus.
+        // Comme la télé : une seule reprise par série, quarante au plus.
         var vus = Set<String>(), o: [String: Any] = [:]
         for e in l.sorted(by: { $0.date > $1.date }) {
             let k = e.cle.hasPrefix("ep:") ? e.cle.split(separator: ":").prefix(2).joined(separator: ":") : e.cle

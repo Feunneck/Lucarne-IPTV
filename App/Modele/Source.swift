@@ -64,7 +64,7 @@ struct SourceXtream: Source {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 40
         c.httpMaximumConnectionsPerHost = 4
-        c.httpAdditionalHeaders = ["User-Agent": "Aura/0.5 (iPhone)"]
+        c.httpAdditionalHeaders = ["User-Agent": "Lucarne/1.0 (iPhone)"]
         return URLSession(configuration: c)
     }()
 

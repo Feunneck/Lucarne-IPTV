@@ -128,7 +128,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
                 await self.affichage?.value
             }
         }
-        let entetes = ["User-Agent": "Aura/0.9 (iPhone)", "Accept-Encoding": "identity"]
+        let entetes = ["User-Agent": "Lucarne/1.0 (iPhone)", "Accept-Encoding": "identity"]
         let f = (configuration?.copy() as? URLSessionConfiguration) ?? .background(withIdentifier: session)
         f.isDiscretionary = false; f.sessionSendsLaunchEvents = true; f.httpMaximumConnectionsPerHost = 1; f.httpAdditionalHeaders = entetes
         fond = URLSession(configuration: f, delegate: self, delegateQueue: .main)

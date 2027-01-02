@@ -521,11 +521,31 @@ final class LucarneTests: XCTestCase {
         t.changerCompte(de: "A", vers: "B"); t.oublierCompte("A"); XCTAssertFalse(FileManager.default.fileExists(atPath: d.appending(path: "a.mp4").path))
         t.changerCompte(de: "B", vers: "A"); XCTAssertEqual(t.liste.map(\.id), ["direct-1"])
     }
+    /// La barre du bas : trois places, ce qui en sort reste accessible, et un menu masqué n'y prend pas de place.
+    @MainActor func testBarre() async throws {
+        let r = UserDefaults(suiteName: UUID().uuidString)!, m = Magasin(reglages: r), place = m.places
+        XCTAssertEqual(m.barreVisible, [.direct, .films, .series]); XCTAssertEqual(m.vuesDirect, [.direct, .guide, .sport, .twitch]); XCTAssertTrue(m.raccourcis.isEmpty)
+        m.ranger(barre: [.direct, .twitch, .films]); XCTAssertEqual(m.vuesDirect, [.direct, .guide, .sport]); XCTAssertEqual(m.raccourcis, [.series])
+        let n = Navigation(); n.ouvrir(.twitch, m); XCTAssertEqual(n.onglet, 7); n.ouvrir(.sport, m); XCTAssertEqual(n.onglet, 1); n.ouvrir(.series, m); XCTAssertEqual(n.onglet, 0); XCTAssertEqual(n.demande, .menu(.series))
+        m.ranger(barre: [.films, .series, .twitch]); XCTAssertEqual(m.raccourcis, [.direct]); n.ouvrir(.guide, m); XCTAssertEqual(n.demande, .menu(.direct))
+        m.cacher(.films, true); XCTAssertEqual(m.barreVisible, [.series, .twitch]); m.cacher(.recherche, true); XCTAssertEqual(m.places, place + 1)
+        XCTAssertEqual(Magasin(reglages: r).barreVisible, [.series, .twitch])
+        // Direct sans rien à montrer n'occupe pas d'onglet.
+        for x in [MenuLucarne.direct, .guide, .sport] { m.cacher(x, true) }; m.ranger(barre: [.direct, .twitch]); XCTAssertEqual(m.barreVisible, [.twitch]); XCTAssertFalse(m.raccourcis.contains(.direct))
+    }
+    @MainActor func testProfilPrincipal() {
+        let r = UserDefaults(suiteName: UUID().uuidString)!, m = Magasin(reglages: r); XCTAssertNil(m.moi); m.nommer("   ", 1); XCTAssertNil(m.moi); m.nommer(" Camille ", 3); XCTAssertEqual(m.moi?.nom, "Camille"); XCTAssertEqual(Magasin(reglages: r).moi?.couleur, 3); XCTAssertEqual(m.personne.cle, "")
+        let x = Jumelage.Message(cles: ["tmdb": "k"], moi: m.moi); XCTAssertEqual(Jumelage.lire(Jumelage.ecrire(x))?.moi, m.moi)
+        let c = Nuage.lire(Nuage.ecrire(.init(moi: m.moi))); XCTAssertEqual(c?.moi, m.moi); XCTAssertNil(Nuage.lire(Nuage.ecrire(.init()))?.moi)
+    }
     @MainActor func testMiseAJour() {
         XCTAssertEqual(MiseAJour.nom(Data(#"{"nom":"2.2"}"#.utf8)), "2.2"); XCTAssertNil(MiseAJour.nom(Data("<html>".utf8))); XCTAssertNil(MiseAJour.nom(Data(#"{"nom":"tout de suite"}"#.utf8)))
         XCTAssertTrue(MiseAJour.plusRecente("2.10", que: "2.9")); XCTAssertFalse(MiseAJour.plusRecente("2.1", que: "2.1")); XCTAssertFalse(MiseAJour.plusRecente("2.0", que: "2.1"))
         let r = UserDefaults(suiteName: UUID().uuidString)!; r.set("9.0", forKey: "maj.nom")
         let m = MiseAJour(reglages: r, ici: "2.1"); XCTAssertEqual(m.neuve, "9.0"); m.active = false; XCTAssertNil(m.neuve); XCTAssertNil(MiseAJour(reglages: r, ici: "2.1").neuve)
+        // Toujours 1.0, mais construite plus tard.
+        XCTAssertEqual(MiseAJour.bati(Data(#"{"nom":"1.0","bati":130}"#.utf8)), 130); let q = UserDefaults(suiteName: UUID().uuidString)!; q.set("1.0", forKey: "maj.nom"); q.set(130, forKey: "maj.bati")
+        XCTAssertEqual(MiseAJour(reglages: q, ici: "1.0", bati: 122).neuve, "1.0"); XCTAssertNil(MiseAJour(reglages: q, ici: "1.0", bati: 130).neuve)
         let f = Tmdb.fiche(["next_episode_to_air": ["season_number": 2, "episode_number": 7, "air_date": "2027-01-07"]], serie: true); XCTAssertEqual(f.prochain?.numero, 7); XCTAssertNil(Tmdb.fiche([:]).prochain)
     }
     @MainActor func testSiriEtChat() {

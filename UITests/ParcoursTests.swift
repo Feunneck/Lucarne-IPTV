@@ -30,8 +30,11 @@ final class ParcoursTests: XCTestCase {
 
     @MainActor func test1Connexion() {
         let app = XCUIApplication(); app.launch()
-        XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 40)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01-connexion")
-        app.buttons["Lien M3U"].tap(); sleep(1); photo("01b-m3u"); app.buttons["Compte Xtream"].tap()
+        XCTAssertTrue(app.buttons["creer-profil"].waitForExistence(timeout: 40)); XCTAssertFalse(app.buttons["creer-profil"].isEnabled); sleep(1); photo("01-profil")
+        let p = app.textFields["prenom-profil"]; p.tap(); p.typeText("Camille"); app.buttons["Bleu"].tap(); sleep(1); photo("01a-profil-rempli"); if app.keyboards.count > 0 { app.swipeDown() }
+        if !app.buttons["creer-profil"].isHittable { app.swipeUp() }; app.buttons["creer-profil"].tap()
+        XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 10)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01-connexion")
+        app.buttons["Lien M3U"].tap(); sleep(1); photo("01b-m3u"); app.buttons["Compte Xtream"].tap(); app.swipeDown(); app.buttons["modifier-profil"].tap(); sleep(1)
         app.swipeUp(); app.buttons["avec-iphone"].tap(); XCTAssertTrue(app.staticTexts["Lis ce code avec ton iPhone"].waitForExistence(timeout: 15), "Le QR code ne s'affiche pas"); sleep(1); photo("01c-qr")
         // Seules les versions bâties par le projet portent l'identifiant de Google.
         app.buttons["Fermer"].firstMatch.tap(); sleep(1)
@@ -85,8 +88,11 @@ final class ParcoursTests: XCTestCase {
         app.buttons["twitch-atelier_du_bois"].tap(); XCTAssertTrue(app.buttons["fermer-twitch"].waitForExistence(timeout: 10)); sleep(6); photo("63-twitch-lecteur"); sleep(14); photo("63b-twitch-lecteur"); print("TCHAT", app.webViews.count, app.webViews.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label)); app.buttons["fermer-twitch"].tap(); sleep(2)
         onglet(app, "Accueil"); app.buttons["Réglages"].firstMatch.tap(); sleep(2)
         for _ in 0..<8 where !app.buttons["menus"].isHittable { app.swipeUp(velocity: .slow) }; photo("64-reglages"); app.buttons["menus"].tap(); sleep(1)
-        for m in ["sport", "films"] { let b = app.switches["menu-" + m].firstMatch; b.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1) }; photo("65-menus")
+        photo("65-barre"); app.buttons["sortir-series"].firstMatch.tap(); sleep(1); app.buttons["mettre-twitch"].firstMatch.tap(); sleep(1)
+        XCTAssertTrue(app.tabBars.buttons["Twitch"].exists, "Twitch n'est pas dans la barre"); XCTAssertFalse(app.tabBars.buttons["Séries"].exists); app.swipeUp(); sleep(1)
+        for m in ["sport", "films"] { for _ in 0..<4 where !app.switches["menu-" + m].firstMatch.isHittable { app.swipeUp(velocity: .slow) }; let b = app.switches["menu-" + m].firstMatch; b.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1) }; photo("65-menus")
         XCTAssertFalse(app.tabBars.buttons["Films"].exists, "L'onglet Films reste affiché")
+        onglet(app, "Twitch"); photo("65b-onglet-twitch"); onglet(app, "Accueil")
         app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.buttons["profils"].tap(); sleep(1); photo("66-profils")
         app.buttons["ajouter-profil"].tap(); sleep(1); photo("67-nouveau-profil"); app.buttons["Annuler"].tap(); sleep(1)
         app.switches["code-parental"].coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); photo("68-code"); app.buttons["Annuler"].tap(); sleep(1)
@@ -159,7 +165,7 @@ final class ParcoursTests: XCTestCase {
         montrer(app, "Lucarne sur la télé"); app.buttons["Lucarne sur la télé"].firstMatch.tap(); sleep(2); photo("59-lien-tele"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         montrer(app, "Siri et Raccourcis"); app.buttons["Siri et Raccourcis"].firstMatch.tap(); sleep(2); photo("57-siri"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         montrer(app, "Widgets de l'écran d'accueil"); app.buttons["Widgets de l'écran d'accueil"].firstMatch.tap(); sleep(2); photo("31-widgets"); app.swipeUp(); sleep(1); photo("32-widgets-bas"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        montrer(app, "Échanger avec Aura TV"); app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
+        photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
         onglet(app, "Recherche")
         let c = app.searchFields.firstMatch; if !c.waitForExistence(timeout: 3) { app.tabBars.buttons["Recherche"].firstMatch.tap() }
         c.tap(); c.typeText("les"); sleep(2); photo("16-recherche"); app.buttons["vue-Films"].firstMatch.tap(); sleep(2); photo("47-recherche-films"); app.buttons["vue-Tout"].firstMatch.tap(); sleep(1); c.tap(); c.typeText(" bat"); sleep(3); photo("34-emissions")

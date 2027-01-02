@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Petit serveur de fichiers : la boucle interne pour le direct en pause, le réseau local pour l'échange avec Aura TV.
+/// Petit serveur de fichiers : la boucle interne pour le direct en pause, le réseau local pour les échanges entre appareils.
 final class ServeurLocal: @unchecked Sendable {
     struct Reponse { var code = 200; var type = "application/octet-stream"; var corps = Data(); var fichier: URL? }
     private let file = DispatchQueue(label: "io.aura.lecteur.serveur")

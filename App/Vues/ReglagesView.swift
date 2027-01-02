@@ -11,6 +11,7 @@ struct ReglagesView: View {
     @State private var ajouter = false
     @State private var erreurCompte: String?
     @State private var confirmer = false
+    @State private var retirer: Magasin.Profil?
     @State private var cle = ""
     @State private var cleSousTitres = ""
     @State private var essai = false
@@ -30,7 +31,7 @@ struct ReglagesView: View {
         @Bindable var maj = maj
         Form {
             if let v = maj.neuve {
-                Section { Link(destination: MiseAJour.page) { Label("Lucarne \(v) est disponible", systemImage: "arrow.down.app.fill") } } footer: { Text("Ouvre la page du projet : télécharge la nouvelle version et installe-la par-dessus, tout est gardé.") }.listRowBackground(Color.carte)
+                Section { Link(destination: MiseAJour.page) { Label(v == Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ? "Une mise à jour de Lucarne est disponible" : "Lucarne \(v) est disponible", systemImage: "arrow.down.app.fill") } } footer: { Text("Ouvre la page du projet : télécharge la nouvelle version et installe-la par-dessus, tout est gardé.") }.listRowBackground(Color.carte)
             }
             if let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 15 * 86400 {
                 Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte)
@@ -54,7 +55,7 @@ struct ReglagesView: View {
             }
             Section("Profils et menus") {
                 NavigationLink(value: Etape.profils) { HStack { Titre("Profils", "person.2"); Spacer(); Text(magasin.personne.nom).foregroundStyle(.secondary) } }.accessibilityIdentifier("profils")
-                NavigationLink(value: Etape.menus) { HStack { Titre("Menus affichés", "square.grid.3x1.below.line.grid.1x2"); Spacer(); if !magasin.menusMasques.isEmpty { Text("\(magasin.menusMasques.count) masqué\(magasin.menusMasques.count > 1 ? "s" : "")").foregroundStyle(.secondary) } } }.accessibilityIdentifier("menus")
+                NavigationLink(value: Etape.menus) { HStack { Titre("Menus et barre du bas", "square.grid.3x1.below.line.grid.1x2"); Spacer(); if !magasin.menusMasques.isEmpty { Text("\(magasin.menusMasques.count) masqué\(magasin.menusMasques.count > 1 ? "s" : "")").foregroundStyle(.secondary) } } }.accessibilityIdentifier("menus")
             }.listRowBackground(Color.carte)
             Section {
                 Picker(selection: $magasin.langue) { Text("Français").tag("vf"); Text("Version originale").tag("vo") } label: { Titre("Langue", "waveform") }
@@ -76,7 +77,6 @@ struct ReglagesView: View {
                 NavigationLink(value: Etape.tele) { Titre("Lucarne sur la télé", "tv") }
                 if !lien.reliees.isEmpty { NavigationLink(value: Etape.manette) { Titre("Télécommande de la télé", "appletvremote.gen4") } }
                 NavigationLink(value: Etape.trakt) { Titre("Suivi Trakt", "checkmark.seal") }
-                NavigationLink(value: Etape.echange) { Titre("Échanger avec Aura TV", "arrow.left.arrow.right") }
             }.listRowBackground(Color.carte)
             Section {
                 NavigationLink(value: Etape.categories(.direct)) { Titre("Chaînes", "tv") }
@@ -122,12 +122,15 @@ struct ReglagesView: View {
             if !magasin.demo {
                 Section {
                     ForEach(magasin.profils) { p in
-                        Button { changer(p) } label: { HStack { Text(p.nom).foregroundStyle(.craie); Spacer(); if passage == p.id { ProgressView() } else if p.id == magasin.profilActif { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }
-                            .disabled(passage != nil).deleteDisabled(p.id == magasin.profilActif)
-                    }.onDelete { i in let l = i.map { magasin.profils[$0] }; protege { for p in l { magasin.oublierProfil(p) } } }
-                    Button("Ajouter un compte") { if CodeParental.actif { demandeCode = { ajouter = true } } else { ajouter = true } }.disabled(passage != nil)
+                        let ici = p.id == magasin.profilActif
+                        HStack {
+                            Button { changer(p) } label: { HStack { VStack(alignment: .leading, spacing: 2) { Text(p.nom).foregroundStyle(Color.craie); Text(ici ? "En service" : "Touche pour y passer").font(.footnote).foregroundStyle(ici ? Color.paille : Color.craie.opacity(0.6)) }; Spacer(); if passage == p.id { ProgressView() } }.contentShape(Rectangle()) }.buttonStyle(.borderless).disabled(passage != nil)
+                            Button { protege { retirer = p } } label: { Image(systemName: "trash").foregroundStyle(Color.alerte).frame(minWidth: 44, minHeight: 44) }.buttonStyle(.borderless).disabled(passage != nil).accessibilityLabel("Retirer ce serveur").accessibilityIdentifier("retirer-serveur")
+                        }
+                    }
+                    Button("Ajouter un serveur", systemImage: "plus") { if CodeParental.actif { demandeCode = { ajouter = true } } else { ajouter = true } }.disabled(passage != nil)
                     if let erreurCompte { Text(erreurCompte).font(.footnote).foregroundStyle(.alerte) }
-                } header: { Text("Comptes") } footer: { Text("Chaque compte garde ses favoris, sa liste et ses reprises. Touche un compte pour y passer, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
+                } header: { Text("Mes serveurs IPTV") } footer: { Text("Autant que tu veux, Xtream ou M3U. Chacun garde ses favoris, sa liste et ses reprises, pour chaque profil.") }.listRowBackground(Color.carte)
             }
             Section("Abonnement et informations") {
                 NavigationLink(value: Etape.service) { Titre("État du service", "waveform.path.ecg") }
@@ -155,8 +158,11 @@ struct ReglagesView: View {
             Button("Ne plus relier, et effacer ce que Google garde", role: .destructive) { Task { await google.oublier(effacer: true) } }
         } message: { Text("Cet iPhone garde tout ce qu'il a.") }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
-            Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
-        } message: { if !magasin.demo { Text("Tes identifiants seront effacés de cet iPhone. Tes favoris et ta liste sont conservés.") } }
+            Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { sortir() } }
+        } message: { if !magasin.demo { Text("Ce serveur sera retiré de cet iPhone. Tes favoris et ta liste sont conservés." + (google.relie ? " Google sera délié ici, tes autres appareils ne changent pas." : "")) } }
+        .confirmationDialog("Retirer ce serveur ?", isPresented: Binding(get: { retirer != nil }, set: { if !$0 { retirer = nil } }), titleVisibility: .visible, presenting: retirer) { p in
+            Button("Retirer", role: .destructive) { enlever(p) }
+        } message: { p in Text(avis(p)) }
     }
     /// Ce qui donne accès au compte demande le code parental, s'il y en a un.
     private func protege(_ f: @escaping () -> Void) { if CodeParental.actif { demandeCode = f } else { f() } }
@@ -164,6 +170,17 @@ struct ReglagesView: View {
         guard p.id != magasin.profilActif else { return }
         passage = p.id; erreurCompte = nil
         Task { do { try await magasin.passer(p.compte) } catch { erreurCompte = error.localizedDescription }; passage = nil }
+    }
+    private func enlever(_ p: Magasin.Profil) {
+        guard magasin.profils.count > 1 else { withAnimation { sortir() }; return }
+        passage = p.id; erreurCompte = nil
+        Task { do { try await magasin.retirerServeur(p) } catch { erreurCompte = "L'autre serveur ne répond pas, rien n'a été retiré : " + error.localizedDescription }; passage = nil }
+    }
+    /// Se déconnecter ne doit rien retirer des autres appareils : Google est délié ici d'abord.
+    private func sortir() { if !magasin.demo { google.delierIci() }; magasin.deconnecter() }
+    private func avis(_ p: Magasin.Profil) -> String {
+        if magasin.profils.count < 2 { return p.nom + "\nC'est ton seul serveur : Lucarne reviendra à l'écran de départ." + (google.relie ? " Google sera délié sur cet iPhone, tes autres appareils ne changent pas." : "") }
+        return p.nom + "\n" + (p.id == magasin.profilActif ? "Lucarne passera à un autre de tes serveurs. " : "") + "Ses favoris et ses reprises partent avec lui" + (google.relie ? ", aussi sur tes appareils reliés à Google." : ".")
     }
     private func deverrouiller() {
         if CodeParental.actif { demandeCode = { magasin.montrerAdulte(true) }; return }

@@ -15,6 +15,7 @@ struct AccueilView: View {
     @Binding var onglet: Int
     @Environment(Lecteur.self) private var lecteur
     @Environment(Diffusion.self) private var diffusion
+    @Environment(Navigation.self) private var navigation
     @State private var teinte = Teinte()
     @Environment(Telechargements.self) private var telechargements
     @State private var defile = false
@@ -24,6 +25,7 @@ struct AccueilView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 entete
+                raccourcis
                 if !v.une.isEmpty { Une(oeuvres: v.une, teinte: teinte) }
                 else if magasin.chargement { ProgressView("Chargement de ton catalogue…").controlSize(.large).frame(maxWidth: .infinity, minHeight: 380) }
                 AvisReseau(echeance: true)
@@ -49,7 +51,7 @@ struct AccueilView: View {
         switch g {
         case .reprendre: reprendre
         case .chaines: chaines
-        case .sport: if !magasin.menusMasques.contains(.sport) { RangeeSport { onglet = 1 } }
+        case .sport: if !magasin.menusMasques.contains(.sport) { RangeeSport { ouvrir(.sport) } }
         case .decouvrir: RangeesDecouvrir()
         case .episodes: RangeeOeuvres(titre: "Nouveaux épisodes", oeuvres: magasin.nouveauxEpisodes.map(Oeuvre.serie))
         case .avenir: RangeeAVenir(annonces: magasin.aVenir)
@@ -63,6 +65,16 @@ struct AccueilView: View {
         }
     }
 
+    private func ouvrir(_ m: MenuLucarne) { navigation.ouvrir(m, magasin) }
+    /// Ce que l'utilisateur a sorti de la barre du bas reste à un geste.
+    @ViewBuilder private var raccourcis: some View {
+        let l = magasin.raccourcis
+        if !l.isEmpty {
+            HStack(spacing: 10) {
+                ForEach(l) { m in NavigationLink(value: Etape.menu(m)) { Label(m.nom, systemImage: m.plein).font(.subheadline.weight(.semibold)).foregroundStyle(.craie).frame(maxWidth: .infinity, minHeight: 46).surface(14) }.buttonStyle(Enfonce()).accessibilityIdentifier("raccourci-" + m.rawValue) }
+            }.padding(.horizontal, 18)
+        }
+    }
     private var entete: some View {
         HStack(spacing: 10) {
             SigleVivant()
@@ -102,7 +114,7 @@ struct AccueilView: View {
                     Circle().fill(Color.tomate).frame(width: 8, height: 8)
                     Text("Tes chaînes favorites").titreSection()
                     Spacer()
-                    Button("Tout voir") { onglet = 1 }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44)
+                    Button("Tout voir") { ouvrir(.direct) }.font(.subheadline.weight(.semibold)).foregroundStyle(.craie.opacity(0.6)).frame(minHeight: 44)
                 }.padding(.horizontal, 18).frame(minHeight: 30)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 12) { ForEach(l) { CarteDirect(poste: $0) } }.padding(.horizontal, 18).scrollTargetLayout()

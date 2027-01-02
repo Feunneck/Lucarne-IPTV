@@ -51,7 +51,7 @@ targets:
         # Beaucoup de serveurs Xtream ne proposent que http
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
         NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et partager ton compte et tes reprises avec tes autres appareils.
-        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp, _lucarne._tcp]
+        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _lucarne._tcp]
         NSCameraUsageDescription: Pour lire le QR code d'un autre appareil et y connecter Lucarne.
         GoogleID: $(GOOGLE_ID)
         GoogleSecret: $(GOOGLE_SECRET)

@@ -289,13 +289,13 @@ final class ModeleTests: XCTestCase {
         XCTAssertEqual(Passage.a(1171, [], duree: 1200, suite: true)?.genre, .fin); XCTAssertNil(Passage.a(1160, [], duree: 1200, suite: true)); XCTAssertNil(Passage.a(1171, [], duree: 1200)); XCTAssertNil(Passage.a(40, [], duree: 50, suite: true))
         XCTAssertEqual(Passage.adresse(tmdb: 1405, saison: 1, episode: 2, duree: 3300).absoluteString, "https://api.theintrodb.org/v4/media?tmdb_id=1405&season=1&episode=2&duration_ms=3300000")
     }
-    func testEchangeAuraTV() {
+    func testEchange() {
         let d = Data(#"{"format":"aura-tv-prefs","version":1,"date":5,"values":{"fav_live":{"t":"set","v":["12","7"]},"live_pause":{"t":"b","v":true},"aspect":{"t":"i","v":2},"pass":{"t":"s","v":"secret"},"q:vod:x":{"t":"s","v":"FHD"},"continue":{"t":"s","v":"{\"vod:5\":{\"p\":60000,\"d\":6000000,\"t\":1000,\"n\":\"Film\",\"i\":\"\",\"s\":\"\",\"x\":false},\"ep:3:9\":{\"p\":0,\"d\":0,\"t\":2000,\"n\":\"Série\",\"s\":\"S1 E2\",\"x\":true},\"ep:3:8\":{\"p\":5,\"d\":9,\"t\":1500}}"}}}"#.utf8)
         let v = Echange.lire(d)!
         XCTAssertNil(v["pass"]); XCTAssertEqual(v["live_pause"], .oui(true)); XCTAssertEqual(v["aspect"], .entier(2)); XCTAssertEqual(Echange.ensemble(v, "fav_live"), ["7", "12"])
         XCTAssertEqual(Echange.lire(Echange.ecrire(v)), v)
         let r = Echange.reprises(v); XCTAssertEqual(r.map(\.cle), ["ep:3:9", "ep:3:8", "vod:5"]); XCTAssertEqual(r[2].position, 60); XCTAssertTrue(r[0].suivant)
-        // Une seule reprise par série, comme sur Aura TV.
+        // Une seule reprise par série, comme sur la télé.
         XCTAssertEqual(Echange.reprises(["continue": .texte(Echange.texte(r))]).map(\.cle), ["ep:3:9", "vod:5"])
         XCTAssertEqual(Echange.fusionner(ici: ["a", "b"], la: ["b", "c"], avant: nil), ["a", "b", "c"]); XCTAssertEqual(Echange.fusionner(ici: ["a", "n"], la: ["a", "b"], avant: ["a", "b", "c"]), ["a", "n"])
         XCTAssertEqual(Echange.reponse("GET /prefs?code=1234 HTTP/1.1", code: "1234"), 200); XCTAssertEqual(Echange.reponse("GET /prefs?code=1111 HTTP/1.1", code: "1234"), 403); XCTAssertEqual(Echange.reponse("GET /x", code: "1234"), 404)

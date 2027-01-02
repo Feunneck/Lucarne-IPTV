@@ -10,6 +10,19 @@ struct PastillePersonne: View {
     var body: some View { Text(personne.initiale).font(.titre(taille * 0.44)).foregroundStyle(Color.nuit).frame(width: taille, height: taille).background(personne.teinte, in: Circle()) }
 }
 
+/// Les six teintes des profils.
+struct ChoixTeinte: View {
+    @Binding var couleur: Int
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<Personne.couleurs, id: \.self) { i in
+                Button { couleur = i } label: { Circle().fill(Personne(id: "", nom: "", couleur: i).teinte).frame(width: 34, height: 34).padding(5).overlay { Circle().strokeBorder(Color.craie, lineWidth: couleur == i ? 2.5 : 0) }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel(["Jaune", "Vert", "Orange", "Bleu", "Mauve", "Sable"][i]).accessibilityAddTraits(couleur == i ? .isSelected : [])
+            }
+        }.sensoryFeedback(.selection, trigger: couleur)
+    }
+}
+
 /// « Qui regarde ? » : à l'ouverture dès qu'il y a deux profils, et depuis l'accueil.
 struct QuiRegardeView: View {
     @Environment(Magasin.self) private var magasin
@@ -84,10 +97,10 @@ struct ProfilsView: View {
                 }.onDelete { i in let l = i.map { magasin.personnes[$0] }; avecCode { Task { for p in l { await magasin.retirer(p); trakt.oublier(si: p.id) } } } }
                 if magasin.personnes.count < Personne.max { Button("Ajouter un profil", systemImage: "plus") { avecCode { nouvelle = true } }.accessibilityIdentifier("ajouter-profil") }
                 if magasin.personnes.count > 1 { Button("Changer de profil", systemImage: "person.2") { magasin.demanderQui = true } }
-            } header: { Text("Qui regarde") } footer: { Text("Chacun ses favoris, sa liste, ses reprises et ses menus, sur le même abonnement. Les téléchargements sont partagés. Touche un profil pour le modifier, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
+            } header: { Text("Qui regarde") } footer: { Text("Chacun ses favoris, sa liste, ses reprises et ses menus, sur les mêmes serveurs IPTV. Les téléchargements sont partagés. Touche un profil pour le modifier, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
             Section {
                 Toggle("Code parental", isOn: Binding(get: { code }, set: { $0 ? (creer = true) : (garde = { CodeParental.poser(nil); code = false }) })).accessibilityIdentifier("code-parental").disabled(code && magasin.personnes.contains(where: \.enfant))
-            } footer: { Text(code && magasin.personnes.contains(where: \.enfant) ? "Le code reste nécessaire tant qu'un profil enfant existe." : "Quatre chiffres demandés pour les catégories adultes, pour ajouter un compte ou modifier les profils, et pour quitter un profil enfant.") }.listRowBackground(Color.carte)
+            } footer: { Text(code && magasin.personnes.contains(where: \.enfant) ? "Le code reste nécessaire tant qu'un profil enfant existe." : "Quatre chiffres demandés pour les catégories adultes, pour ajouter un serveur ou modifier les profils, et pour quitter un profil enfant.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).interrupteurs().barrePleine("Profils")
         .sheet(item: $fiche, onDismiss: { code = CodeParental.actif }) { PersonneView2(personne: $0) }
@@ -105,20 +118,22 @@ private struct PersonneView2: View {
     @Environment(\.dismiss) private var fermer
     @State private var nom = ""
     @State private var enfant = false
+    @State private var couleur = 0
     /// Sans code, l'enfant n'aurait qu'à choisir un autre profil : il se crée ici, une fois.
     @State private var code = false
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Prénom", text: $nom).listRowBackground(Color.carte).accessibilityIdentifier("prenom")
+                Section("Couleur") { ChoixTeinte(couleur: $couleur) }.listRowBackground(Color.carte)
                 if personne?.id != "" { Section { Toggle("Profil enfant", isOn: Binding(get: { enfant }, set: { if $0, !CodeParental.actif { code = true } else { enfant = $0 } })) } footer: { Text("Seulement les catégories jeunesse de ton fournisseur, et pas de réglages. Un code à quatre chiffres garde la sortie.") }.listRowBackground(Color.carte) }
             }
             .scrollContentBackground(.hidden).background(Color.nuit).interrupteurs().navigationTitle(personne == nil ? "Nouveau profil" : "Modifier le profil").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { fermer() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { var p = personne ?? .neuve(magasin.personnes, nom, enfant); p.nom = String(nom.trimmingCharacters(in: .whitespaces).prefix(24)); p.enfant = enfant; magasin.garder(p); fermer() }.disabled(nom.trimmingCharacters(in: .whitespaces).isEmpty) }
+                ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { var p = personne ?? .neuve(magasin.personnes, nom, enfant); p.nom = String(nom.trimmingCharacters(in: .whitespaces).prefix(24)); p.enfant = enfant; p.couleur = couleur; magasin.garder(p); fermer() }.disabled(nom.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-        }.presentationDetents([.medium]).sheet(isPresented: $code) { CodeView(creer: true) { code = false; enfant = true } }.onAppear { nom = personne?.nom ?? ""; enfant = personne?.enfant ?? false }
+        }.presentationDetents([.medium]).sheet(isPresented: $code) { CodeView(creer: true) { code = false; enfant = true } }.onAppear { nom = personne?.nom ?? ""; enfant = personne?.enfant ?? false; couleur = (personne ?? .neuve(magasin.personnes, "", false)).couleur }
     }
 }
 
@@ -136,14 +151,45 @@ struct ReglagesEnfantView: View {
 
 struct MenusView: View {
     @Environment(Magasin.self) private var magasin
+    @State private var ajoute: MenuLucarne?
+    private var ailleurs: [MenuLucarne] { let b = magasin.barreVisible; return MenuLucarne.allCases.filter { $0 != .recherche && !magasin.menusMasques.contains($0) && !b.contains($0) } }
+    private func titre(_ m: MenuLucarne, _ detail: String) -> some View {
+        Label { VStack(alignment: .leading, spacing: 2) { Text(m.nom); Text(detail).font(.footnote).foregroundStyle(.secondary) } } icon: { Image(systemName: m.icone).foregroundStyle(Color.paille) }
+    }
+    private func mettre(_ m: MenuLucarne, aLaPlaceDe x: MenuLucarne? = nil) {
+        var l = magasin.barreVisible; if let x, let i = l.firstIndex(of: x) { l[i] = m } else { l.append(m) }; withAnimation { magasin.ranger(barre: l) }
+    }
+    private var loupe: Bool { !magasin.menusMasques.contains(.recherche) }
     var body: some View {
-        Form {
+        let barre = magasin.barreVisible
+        List {
             Section {
-                ForEach(MenuLucarne.allCases) { m in
-                    Toggle(isOn: Binding(get: { !magasin.menusMasques.contains(m) }, set: { magasin.cacher(m, !$0) })) { Label { VStack(alignment: .leading, spacing: 2) { Text(m.nom); Text(m.detail).font(.footnote).foregroundStyle(.secondary) } } icon: { Image(systemName: m.icone).foregroundStyle(Color.paille) } }.accessibilityIdentifier("menu-" + m.rawValue)
-                }
-            } footer: { Text("L'accueil et les réglages restent toujours là. Guide, Sport et Twitch sont dans l'onglet Direct ; il disparaît si tu masques les quatre. Chaque profil a ses menus.") }.listRowBackground(Color.carte)
-        }.scrollContentBackground(.hidden).interrupteurs().barrePleine("Menus affichés")
+                ForEach(barre) { m in
+                    HStack {
+                        titre(m, "Maintiens pour déplacer"); Spacer()
+                        Button { withAnimation { magasin.ranger(barre: barre.filter { $0 != m }) } } label: { Image(systemName: "minus.circle.fill").font(.title2).foregroundStyle(Color.alerte).frame(minWidth: 44, minHeight: 44) }.buttonStyle(.borderless).accessibilityLabel("Sortir \(m.nom) de la barre").accessibilityIdentifier("sortir-" + m.rawValue)
+                    }
+                }.onMove { de, vers in var l = barre; l.move(fromOffsets: de, toOffset: vers); magasin.ranger(barre: l) }
+                if barre.isEmpty { Text(loupe ? "Seulement l'accueil et la recherche." : "Seulement l'accueil.").foregroundStyle(.secondary) }
+            } header: { Text("Dans la barre du bas") } footer: { Text("\(barre.count) sur \(magasin.places). L'accueil reste à gauche" + (loupe ? ", la recherche à droite." : ".")) }.listRowBackground(Color.carte)
+            if !ailleurs.isEmpty {
+                Section {
+                    ForEach(ailleurs) { m in
+                        HStack {
+                            titre(m, m.dansDirect ? (barre.contains(.direct) ? "Dans l'onglet Direct" : "Dans Direct, depuis l'accueil") : "Raccourci en haut de l'accueil"); Spacer()
+                            Button { if barre.count < magasin.places { mettre(m) } else { ajoute = m } } label: { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Color.menthe).frame(minWidth: 44, minHeight: 44) }.buttonStyle(.borderless).accessibilityLabel("Mettre \(m.nom) dans la barre").accessibilityIdentifier("mettre-" + m.rawValue)
+                        }
+                    }
+                } header: { Text("Accessibles ailleurs") }.listRowBackground(Color.carte)
+            }
+            Section {
+                ForEach(MenuLucarne.allCases) { m in Toggle(isOn: Binding(get: { !magasin.menusMasques.contains(m) }, set: { x in withAnimation { magasin.cacher(m, !x) } })) { titre(m, m.detail) }.accessibilityIdentifier("menu-" + m.rawValue) }
+            } header: { Text("Affichés ou masqués") } footer: { Text("Un menu masqué disparaît de partout. L'accueil et les réglages restent toujours là. Chaque profil a ses menus et sa barre.") }.listRowBackground(Color.carte)
+        }
+        .scrollContentBackground(.hidden).interrupteurs().barrePleine("Menus")
+        .confirmationDialog("La barre est pleine", isPresented: Binding(get: { ajoute != nil }, set: { if !$0 { ajoute = nil } }), titleVisibility: .visible, presenting: ajoute) { m in
+            ForEach(barre) { x in Button("Remplacer \(x.nom)") { mettre(m, aLaPlaceDe: x) } }
+        } message: { m in Text("Quel menu laisse sa place à \(m.nom) ?") }
     }
 }
 

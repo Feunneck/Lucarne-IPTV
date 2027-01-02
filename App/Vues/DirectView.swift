@@ -3,16 +3,18 @@ import SwiftUI
 struct DirectView: View {
     enum Vue: String, CaseIterable { case chaines = "Chaînes", guide = "Guide", sport = "Sport", twitch = "Twitch"
         var menu: MenuLucarne { switch self { case .chaines: .direct; case .guide: .guide; case .sport: .sport; case .twitch: .twitch } }
-        /// Celles que l'utilisateur garde.
-        static func affichees(_ m: Set<MenuLucarne>) -> [Vue] { allCases.filter { !m.contains($0.menu) } }
     }
     enum Moment: String, CaseIterable { case maintenant = "En ce moment", ensuite = "Ensuite", soir = "Ce soir" }
+    /// Dans son propre onglet : une seule de ces vues, sans sélecteur.
+    var fixe: Vue?
     @Environment(Magasin.self) private var magasin
     @State private var moment = Moment.maintenant
     @State private var rayon: String?
     @State private var fiche: Poste?
     @State private var trier = false
-    @State private var vue = Vue.chaines
+    @State private var choisie = Vue.chaines
+    private var vues: [Vue] { let l = magasin.vuesDirect; return Vue.allCases.filter { l.contains($0.menu) } }
+    private var vue: Vue { fixe ?? (vues.contains(choisie) ? choisie : vues.first ?? .chaines) }
     @State private var jour = 0
     @State private var choisir = false
 
@@ -28,10 +30,9 @@ struct DirectView: View {
             case .twitch: TwitchView()
             }
         }
-        .navigationTitle("Direct").navigationBarTitleDisplayMode(.inline)
-        .onChange(of: magasin.menusMasques, initial: true) { let l = Vue.affichees(magasin.menusMasques); if !l.contains(vue), let p = l.first { vue = p } }
+        .navigationTitle(fixe?.rawValue ?? "Direct").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { let l = Vue.affichees(magasin.menusMasques); if l.count > 1 { Selecteur(choix: l.map { ($0, $0.rawValue) }, actif: $vue) } else { Text(vue.rawValue).font(.titre(20)) } }
+            ToolbarItem(placement: .principal) { if fixe == nil, vues.count > 1 { Selecteur(choix: vues.map { ($0, $0.rawValue) }, actif: Binding(get: { vue }, set: { choisie = $0 })) } else { Text(vue.rawValue).font(.titre(20)) } }
             if vue == .chaines, choix == "favoris", magasin.postesFavoris.count > 1 { ToolbarItem(placement: .topBarLeading) { Button { trier = true } label: { Image(systemName: "arrow.up.arrow.down") }.accessibilityLabel("Trier les favoris") } }
             ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) }
         }

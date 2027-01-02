@@ -87,6 +87,7 @@ struct CopierVersView: View {
             if compte, let x = magasin.abonne { m.comptes = [x] + magasin.profils.map(\.compte).filter { $0 != x } }
             if cles { m.cles = magasin.clesUtilisateur }
             if avecGoogle { m.google = google.google.acces }
+            m.moi = magasin.moi
             if affaires { m.valeurs = magasin.completer([:]); m.marque = magasin.abonne.map { Nuage.marque($0) } }
             // Une clé partagée, et les deux appareils restent à jour ensuite sans autre code. Un iPad ne rend pas de numéro : il n'a rien à garder.
             let k = affaires ? (0..<24).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined() : nil

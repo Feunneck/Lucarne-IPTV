@@ -11,10 +11,10 @@ enum Etape: Hashable {
     case personne(Tmdb.Personne)
     case service
     case telechargements
-    case echange
     case widgets
     case siri
     case tele, menus, profils, trakt, twitch, manette
+    case menu(MenuLucarne)
     case etagere(String)
 }
 
@@ -30,17 +30,12 @@ struct RacineView: View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.onglet) {
             Tab("Accueil", systemImage: "house.fill", value: 0) { Pile(accueil: true) { AccueilView(onglet: $navigation.onglet) } }
-            if !DirectView.Vue.affichees(magasin.menusMasques).isEmpty { Tab("Direct", systemImage: "tv.fill", value: 1) { Pile { DirectView() } } }
-            if !magasin.menusMasques.contains(.films) { Tab("Films", systemImage: "film.fill", value: 2) { Pile { CatalogueView(type: .films) } } }
-            if !magasin.menusMasques.contains(.series) { Tab("Séries", systemImage: "rectangle.stack.fill", value: 3) { Pile { CatalogueView(type: .series) } } }
+            ForEach(magasin.barreVisible) { m in Tab(m.nom, systemImage: m.plein, value: m.onglet) { Pile { EcranMenu(menu: m) } } }
             if !magasin.menusMasques.contains(.recherche) { Tab("Recherche", systemImage: "magnifyingglass", value: 4, role: .search) { Pile { RechercheView() } } }
         }
         .overlay { MiniLecteur() }
         // L'onglet ouvert vient d'être masqué, ou la personne suivante ne l'affiche pas.
-        .onChange(of: magasin.menusMasques, initial: true) {
-            let m = magasin.menusMasques, parti = switch navigation.onglet { case 1: DirectView.Vue.affichees(m).isEmpty; case 2: m.contains(.films); case 3: m.contains(.series); case 4: m.contains(.recherche); default: false }
-            if parti { navigation.onglet = 0 }
-        }
+        .onChange(of: magasin.barreVisible.map(\.onglet) + (magasin.menusMasques.contains(.recherche) ? [] : [4]), initial: true) { _, l in if navigation.onglet != 0, !l.contains(navigation.onglet) { navigation.onglet = 0 } }
         .fullScreenCover(isPresented: Bindable(magasin).demanderQui) { QuiRegardeView() }
         .fullScreenCover(isPresented: $lecteur.presente) { LecteurView() }
         .sheet(isPresented: $diffusion.telecommande) { TelecommandeView() }
@@ -61,6 +56,22 @@ struct RacineView: View {
             if m.suivant != nil, magasin.enchainer, !lecteur.suiteAnnulee, !lecteur.pip.actif || UIApplication.shared.applicationState == .active { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m, reduit: true) } else { lecteur.arreter() }
         }
         .sensoryFeedback(.selection, trigger: navigation.onglet)
+    }
+}
+
+/// Le contenu d'un menu, dans son onglet ou ouvert depuis l'accueil.
+struct EcranMenu: View {
+    let menu: MenuLucarne
+    var body: some View {
+        switch menu {
+        case .direct: DirectView()
+        case .films: CatalogueView(type: .films)
+        case .series: CatalogueView(type: .series)
+        case .recherche: RechercheView()
+        case .guide: DirectView(fixe: .guide)
+        case .sport: DirectView(fixe: .sport)
+        case .twitch: DirectView(fixe: .twitch)
+        }
     }
 }
 
@@ -91,11 +102,11 @@ struct Pile<C: View>: View {
                         case .personne(let p): PersonneView(personne: p)
                         case .service: ServiceView()
                         case .telechargements: TelechargementsView()
-                        case .echange: EchangeView()
                         case .widgets: WidgetsView()
                         case .siri: SiriView()
                         case .tele: LienTeleView()
                         case .menus: MenusView()
+                        case .menu(let m): EcranMenu(menu: m)
                         case .profils: ProfilsView()
                         case .trakt: TraktView()
                         case .twitch: TwitchView()

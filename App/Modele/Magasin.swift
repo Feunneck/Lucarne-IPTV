@@ -128,7 +128,7 @@ final class Magasin {
     private func lirePersonnes() {
         #if targetEnvironment(simulator)
         // Chaque parcours d'essai repart sans les profils du précédent.
-        if demo || ProcessInfo.processInfo.arguments.contains("-demo") { for k in ["personnes", "personne", "menus"] { reglages.removeObject(forKey: k) } }
+        if demo || ProcessInfo.processInfo.arguments.contains("-demo") { for k in ["personnes", "personne", "menus", "barre"] { reglages.removeObject(forKey: k) } }
         #endif
         let l = reglages.data(forKey: "personnes").flatMap { try? JSONDecoder().decode([Personne].self, from: $0) } ?? []
         personnes = l.contains { $0.id.isEmpty } ? l : [.principal] + l
@@ -137,15 +137,31 @@ final class Magasin {
     }
     private func cleMenus(_ p: String) -> String { p.isEmpty ? "menus" : "menus~" + p }
     private var idCompte: String? { demo ? nil : reglages.stringArray(forKey: "empreinte")?.joined() }
-    private func lireMenus() { menusMasques = Set((reglages.stringArray(forKey: cleMenus(personne.id)) ?? (personne.enfant ? ["sport", "twitch"] : [])).compactMap(MenuLucarne.init)) }
+    // La barre du bas : ce que l'utilisateur y met, dans son ordre. L'accueil est toujours à gauche, la loupe à droite.
+    static let barreDefaut: [MenuLucarne] = [.direct, .films, .series]
+    private(set) var barre: [MenuLucarne] = Magasin.barreDefaut
+    /// iOS montre cinq onglets au plus sur iPhone.
+    var places: Int { (UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3) + (menusMasques.contains(.recherche) ? 1 : 0) }
+    var barreVisible: [MenuLucarne] { Array(barre.filter { $0 != .recherche && !menusMasques.contains($0) }.prefix(places)).filter { $0 != .direct || !vuesDirect($0).isEmpty } }
+    /// Ce que montre l'onglet Direct : les chaînes, et ce qui n'a pas son propre onglet.
+    var vuesDirect: [MenuLucarne] { vuesDirect(.direct) }
+    private func vuesDirect(_ m: MenuLucarne) -> [MenuLucarne] { let b = barre.filter { $0 != .recherche && !menusMasques.contains($0) }.prefix(places); return [.direct, .guide, .sport, .twitch].filter { !menusMasques.contains($0) && ($0 == .direct || !b.contains($0)) } }
+    /// Affichés, mais ni dans la barre ni dans Direct : l'accueil y mène.
+    var raccourcis: [MenuLucarne] { let b = barreVisible; return [MenuLucarne.direct, .films, .series].filter { m in !b.contains(m) && (m == .direct ? !vuesDirect.isEmpty : !menusMasques.contains(m)) } }
+    func ranger(barre l: [MenuLucarne]) { barre = l; reglages.set(l.map(\.rawValue), forKey: cleBarre(personne.id)) }
+    private func cleBarre(_ p: String) -> String { p.isEmpty ? "barre" : "barre~" + p }
+    private func lireMenus() { barre = reglages.stringArray(forKey: cleBarre(personne.id))?.compactMap(MenuLucarne.init) ?? Self.barreDefaut; menusMasques = Set((reglages.stringArray(forKey: cleMenus(personne.id)) ?? (personne.enfant ? ["sport", "twitch"] : [])).compactMap(MenuLucarne.init)) }
     func cacher(_ m: MenuLucarne, _ oui: Bool) { if oui { menusMasques.insert(m) } else { menusMasques.remove(m) }; reglages.set(menusMasques.map(\.rawValue), forKey: cleMenus(personne.id)) }
     private func rangerPersonnes() { reglages.set(try? JSONEncoder().encode(personnes), forKey: "personnes") }
+    /// Le profil principal, dès qu'on lui a donné un prénom.
+    var moi: Personne? { personnes.first { $0.id.isEmpty && $0.nom != Personne.principal.nom } }
+    func nommer(_ nom: String, _ couleur: Int) { let n = String(nom.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24)); guard !n.isEmpty, var p = personnes.first(where: { $0.id.isEmpty }) else { return }; p.nom = n; p.couleur = min(Personne.couleurs - 1, max(0, couleur)); garder(p) }
     func garder(_ p: Personne) { if let i = personnes.firstIndex(where: { $0.id == p.id }) { personnes[i] = p } else { personnes.append(p) }; rangerPersonnes(); if p.id == personne.id { personne = p; Task { await preparer() } } }
     /// Ses favoris et ses reprises partent avec elle, chez tous les comptes.
     func retirer(_ p: Personne) async {
         guard !p.id.isEmpty else { return }
         if personne.id == p.id { await choisir(personnes[0]) }
-        personnes.removeAll { $0.id == p.id }; rangerPersonnes(); reglages.removeObject(forKey: "menus~" + p.id)
+        personnes.removeAll { $0.id == p.id }; rangerPersonnes(); reglages.removeObject(forKey: "menus~" + p.id); reglages.removeObject(forKey: cleBarre(p.id))
         for c in profils { reglages.removeObject(forKey: boite(c.id, p.id)) }
     }
     /// Le compte reste le même : seules les affaires de chacun changent de place.
@@ -221,7 +237,7 @@ final class Magasin {
             if source == nil { try await connecter(c, attendre: false) } else { try await passer(c) }
         }
         for c in x.comptes.dropFirst() { retenirProfil(c) }
-        poserCles(x.cles)
+        poserCles(x.cles); if moi == nil, let p = x.moi { nommer(p.nom, p.couleur) }
         if !x.valeurs.isEmpty { let s = session; Task { while chargement { try? await Task.sleep(for: .milliseconds(300)) }; guard session == s, x.marque == nil || x.marque == abonne.map({ Nuage.marque($0) }) else { return }; oublierEchange(""); _ = await recevoir(x.valeurs) } }
     }
     var abonne: Compte? { demo ? nil : source?.abonne }
@@ -310,6 +326,11 @@ final class Magasin {
         installer(c, i, demander: false, connu: true)
         compteOuvert()
         await actualiser()
+    }
+    /// Retire un serveur, même celui en service : Lucarne passe d'abord à un autre, et n'enlève rien si cet autre ne répond pas.
+    func retirerServeur(_ p: Profil) async throws {
+        if p.id == profilActif { guard let autre = profils.first(where: { $0.id != p.id }) else { return }; try await passer(autre.compte) }
+        oublierProfil(p)
     }
     func oublierProfil(_ p: Profil) {
         guard p.id != profilActif else { return }
@@ -826,6 +847,7 @@ final class Magasin {
         // Chacun retrouve ses affaires et ses menus, pas seulement la personne en place.
         d["personnes"] = try? JSONEncoder().encode(personnes); d["personne"] = personne.id
         d["menus"] = Dictionary(uniqueKeysWithValues: personnes.compactMap { p in reglages.stringArray(forKey: cleMenus(p.id)).map { (p.id, $0) } })
+        d["barres"] = Dictionary(uniqueKeysWithValues: personnes.compactMap { p in reglages.stringArray(forKey: cleBarre(p.id)).map { (p.id, $0) } })
         if let id = idCompte { d["boites"] = Dictionary(uniqueKeysWithValues: personnes.filter { $0.id != personne.id }.compactMap { p in reglages.dictionary(forKey: boite(id, p.id)).map { (p.id, $0) } }) }
         return d
     }
@@ -867,6 +889,7 @@ final class Magasin {
         personnes = l + personnes.filter { x in !l.contains { $0.id == x.id } }; rangerPersonnes()
         if p.id != personne.id { if let compte { archiver(compte) }; personne = p; if let compte { ouvrirArchive(compte) }; reglages.set(p.id, forKey: "personne") } else { personne = p }
         for (q, m) in d["menus"] as? [String: [String]] ?? [:] { reglages.set(m, forKey: cleMenus(q)) }
+        for (q, b) in d["barres"] as? [String: [String]] ?? [:] { reglages.set(b, forKey: cleBarre(q)) }
         if let compte { for (q, b) in d["boites"] as? [String: [String: Any]] ?? [:] where q != p.id && l.contains(where: { $0.id == q }) { reglages.set(b.filter { Self.clesCompte.contains($0.key) }, forKey: boite(compte, q)) } }
         lireMenus()
     }
@@ -1047,7 +1070,7 @@ final class Magasin {
     }
     func adresse(_ t: Telecharge) -> URL? { (t.version.flatMap { source?.flux(.film($0)) } ?? t.episode.flatMap { source?.flux(.episode($0)) })?.first?.url }
 
-    // MARK: échange avec Aura TV
+    // MARK: échange entre appareils
 
     private static let genres = [("fav_live", "poste-"), ("fav_vod", "film-"), ("fav_series", "serie-")]
     /// Toutes les versions d'un titre ou d'une chaîne se rejoignent sur la même clé.
@@ -1064,7 +1087,7 @@ final class Magasin {
     }
     private func partages(_ v: Echange.Valeurs) -> Set<String> { Set(Self.genres.flatMap { g in Echange.ensemble(v, g.0).compactMap { Int($0) }.map { commune(g.1, $0) } }) }
     /// Fusionne ce que la TV envoie avec ce que l'iPhone a déjà ; rend un résumé lisible.
-    /// `de` : la télé reliée, qui a sa propre mémoire de l'échange ; vide pour l'échange à la main avec Aura TV.
+    /// `de` : la télé reliée, qui a sa propre mémoire de l'échange ; vide pour un envoi unique.
     func recevoir(_ v: Echange.Valeurs, de: String = "") async -> String {
         await attendreTout()
         let compte = abonnement

@@ -148,7 +148,7 @@ struct LucarneApp: App {
         lien.guetter(magasin); google.suivre(magasin)
         await magasin.actualiserSiBesoin()
         if !magasin.demo, let v = await trakt.vusAilleurs() { magasin.cocher(films: v.films, episodes: v.episodes) }
-        if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Lucarne \(v) est disponible. Tu la trouveras en haut des réglages." }
+        if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Une mise à jour de Lucarne (\(v)) est disponible. Tu la trouveras en haut des réglages." }
         // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
         try? await Task.sleep(for: .seconds(40))
         if lecteur.media == nil { preparer() }
@@ -260,7 +260,7 @@ struct LucarneApp: App {
             case "reprendre" where id == "derniere": if let x = magasin.enCours.first { jouer.reprendre(x) } else { magasin.avis = "Tu n'as rien en cours pour le moment." }
             case "reprendre": if let x = magasin.enCours.first(where: { $0.oeuvre.id == id }) { jouer.reprendre(x) } else if let o { montrer(o) }
             case "fiche": if let o { montrer(o) }
-            case "direct": navigation.onglet = 1
+            case "direct": if lecteur.presente { lecteur.presente = false }; navigation.ouvrir(.direct, magasin)
             case "telechargements": if lecteur.presente { lecteur.presente = false }; navigation.onglet = 0; navigation.demande = .telechargements
             default: navigation.onglet = 0
             }

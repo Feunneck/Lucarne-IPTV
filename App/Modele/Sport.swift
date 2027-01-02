@@ -33,7 +33,7 @@ struct Match: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Calendrier public d'ESPN (sans clé), mêmes compétitions qu'Aura TV : football, rugby, basket et Formule 1.
+/// Calendrier public d'ESPN (sans clé), mêmes compétitions que sur la télé : football, rugby, basket et Formule 1.
 /// Service non documenté : s'il se tait, l'écran garde ce qu'il connaît.
 enum Calendrier {
     struct Ligue: Sendable { let chemin: String; let nom: String; let discipline: Discipline; var bleus = false; var jours = 7 }
@@ -141,7 +141,7 @@ enum Calendrier {
     }
 }
 
-/// Qui diffuse quoi en France, repris d'Aura TV (saison 2026-2027, vérifiée le 07/11/2026). À mettre à jour chaque saison.
+/// Qui diffuse quoi en France, comme sur la télé (saison 2026-2027, vérifiée le 07/11/2026). À mettre à jour chaque saison.
 struct Diffuseur: Sendable {
     let nom: String
     let motifs: [Motif]

@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Génériques, résumés et fins d'épisode : la base publique TheIntroDB, la même que celle d'Aura TV.
+/// Génériques, résumés et fins d'épisode : la base publique TheIntroDB, la même que celle de la télé.
 struct Passage: Codable, Hashable, Sendable {
     enum Genre: String, Codable, Sendable { case resume, generique, fin
         var texte: String { switch self { case .resume: "Passer le résumé"; case .generique: "Passer le générique"; case .fin: "Épisode suivant" } }

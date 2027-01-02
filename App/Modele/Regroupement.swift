@@ -15,7 +15,7 @@ struct Motif: @unchecked Sendable {
 }
 
 /// Réunit les doublons d'un même titre (chaîne, film, série) sous une seule carte.
-/// Règles reprises d'Aura TV (Android) :
+/// Les mêmes règles que sur Android :
 /// « |FR| TF1 FHD+ (Edition Spéciale) », « Avengers : Endgame (MULTI) FHD 2019 », « |IMAX UHD| Aquaman (2018) »…
 enum Regroupement {
     private static let avant = #"(?<![\p{L}\p{N}])"#, apres = #"(?![\p{L}\p{N}])"#
@@ -182,7 +182,7 @@ enum Regroupement {
 
 struct CleVersion: Hashable { let titre: String; let annee: Int? }
 
-/// Décide quand changer de qualité en direct : descendre avant que l'image s'arrête, remonter prudemment. Repris d'Aura TV.
+/// Décide quand changer de qualité en direct : descendre avant que l'image s'arrête, remonter prudemment. Comme sur la télé.
 struct AutoQualite {
     enum Decision { case rester, descendre, monter }
     private(set) var attente = 180.0

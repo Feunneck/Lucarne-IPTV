@@ -5,6 +5,11 @@ import UIKit
 @MainActor @Observable final class Navigation {
     var onglet = 0
     var demande: Etape?
+    /// Son onglet s'il en a un, celui de Direct s'il y est rangé, sinon l'accueil y mène.
+    func ouvrir(_ m: MenuLucarne, _ magasin: Magasin) {
+        let b = magasin.barreVisible
+        if b.contains(m) { onglet = m.onglet } else if m.dansDirect, b.contains(.direct) { onglet = MenuLucarne.direct.onglet } else { onglet = 0; demande = .menu(m.dansDirect ? .direct : m) }
+    }
     /// Bas de la place réservée au mini-lecteur, juste au-dessus de la barre d'onglets.
     var basMini: CGFloat = 0
     /// Clavier ouvert : la place mesurée serait au-dessus de lui.
@@ -150,46 +155,6 @@ struct LienTeleView: View {
         }
         .scrollContentBackground(.hidden).barrePleine("Lucarne sur la télé")
         .onAppear { lien.guetter(magasin, voulu: true) }
-    }
-}
-
-// MARK: échange avec Aura TV
-
-struct EchangeView: View {
-    @Environment(Magasin.self) private var magasin
-    @State private var reseau = EchangeReseau()
-    @State private var code = ""
-    @State private var adresse = ""
-    @State private var choisi: EchangeReseau.Appareil?
-    var body: some View {
-        Form {
-            Section {
-                Label("Sur la TV, ouvre Aura TV › Réglages › « Envoyer vers un autre appareil ». Un code à 4 chiffres s'affiche.", systemImage: "1.circle.fill")
-                if reseau.appareils.isEmpty { HStack(spacing: 12) { ProgressView(); Text("Recherche de la TV sur ce Wi-Fi…").foregroundStyle(.secondary) } }
-                ForEach(reseau.appareils) { a in
-                    Button { choisi = a } label: { HStack { Image(systemName: "tv"); Text(a.nom); Spacer(); if (choisi ?? reseau.appareils.first) == a { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }.foregroundStyle(.craie)
-                }
-                if reseau.appareils.isEmpty { TextField("Ou son adresse : 192.168.1.20", text: $adresse).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never) }
-                TextField("Code à 4 chiffres", text: $code).keyboardType(.numberPad).font(.title3.monospacedDigit().weight(.bold)).onChange(of: code) { code = String(code.filter(\.isNumber).prefix(4)) }
-                Button { if let e = (choisi ?? reseau.appareils.first)?.endroit ?? EchangeReseau.endroit(adresse) { Task { await reseau.recevoir(e, code: code, dans: magasin); code = "" } } } label: {
-                    HStack { Text("Recevoir de la TV").fontWeight(.semibold); if reseau.etape == .reception { Spacer(); ProgressView() } }
-                }.disabled(code.count != 4 || reseau.etape == .reception || (reseau.appareils.isEmpty && EchangeReseau.endroit(adresse) == nil))
-            } header: { Text("Recevoir") } footer: { Text("Favoris, liste et reprises sont fusionnés : rien n'est perdu sur l'iPhone. Tes identifiants ne sont jamais échangés.") }.listRowBackground(Color.carte)
-            if case .recu(let t) = reseau.etape { Section { Label(t, systemImage: "checkmark.circle.fill").foregroundStyle(.menthe) }.listRowBackground(Color.carte) }
-            if case .echec(let t) = reseau.etape { Section { Label(t, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte) }
-            Section {
-                switch reseau.etape {
-                case .envoi(let c, let a):
-                    Label("Sur la TV : Réglages › « Recevoir d'un autre appareil », choisis « Aura iPhone », puis tape ce code.", systemImage: "2.circle.fill")
-                    Text(c).font(.system(size: 46, weight: .black).monospacedDigit()).kerning(8).frame(maxWidth: .infinity).foregroundStyle(Color.paille)
-                    LabeledContent("Adresse, si la TV ne trouve pas l'iPhone", value: a).font(.footnote)
-                case .envoye: Label("La TV a tout reçu. Les deux appareils sont à jour.", systemImage: "checkmark.circle.fill").foregroundStyle(.menthe)
-                default: Button("Renvoyer vers la TV") { Task { await reseau.envoyer(magasin) } }.disabled(reseau.recues == nil)
-                }
-            } header: { Text("Renvoyer") } footer: { Text(reseau.recues == nil ? "Reçois d'abord ceux de la TV : l'iPhone lui rendra ainsi ses propres réglages intacts, avec tes nouveautés." : "Garde cette page ouverte pendant l'envoi.") }.listRowBackground(Color.carte)
-        }
-        .scrollContentBackground(.hidden).barrePleine("Aura TV")
-        .onAppear { reseau.chercher() }.onDisappear { reseau.arreter() }
     }
 }
 

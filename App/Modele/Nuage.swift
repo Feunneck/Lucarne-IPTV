@@ -9,7 +9,9 @@ enum Nuage {
         /// Écrits par une autre version, illisibles ici : gardés tels quels, jamais pris pour des retraits.
         var autres: [[String: Any]] = []
         /// Combien de fois chaque appareil a écrit : s'il manque une écriture, une autre l'a recouverte.
-        var appareils: [String: Int] = [:] }
+        var appareils: [String: Int] = [:]
+        /// Le profil principal, dès qu'il a un prénom.
+        var moi: Personne? }
     static func empreinte(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
     /// Sous quel nom ranger ce que l'on regarde avec ce compte ; n'en dit rien. La même personne se reconnaît à son prénom.
     static func marque(_ c: Compte, _ personne: String = "") -> String {
@@ -19,14 +21,16 @@ enum Nuage {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["format"] as? String == "lucarne-nuage", o["version"] as? Int == 1 else { return nil }
         var c = Contenu(comptes: (o["comptes"] as? [[String: Any]] ?? []).compactMap(Jumelage.compte), cles: o["cles"] as? [String: String] ?? [:])
         for x in o["comptes"] as? [[String: Any]] ?? [] { if let y = Jumelage.compte(x) { c.bruts[marque(y)] = x } else { c.autres.append(x) } }
-        c.appareils = o["appareils"] as? [String: Int] ?? [:]
+        c.appareils = o["appareils"] as? [String: Int] ?? [:]; c.moi = Jumelage.moi(o["moi"])
         for (k, v) in o["valeurs"] as? [String: Any] ?? [:] { if let x = try? JSONSerialization.data(withJSONObject: v), let y = Echange.lire(x) { c.valeurs[k] = y } }
         c.personnes = (o["personnes"] as? [[String: Any]] ?? []).compactMap { p in (p["nom"] as? String).flatMap { $0.isEmpty ? nil : Personne(id: "x", nom: String($0.prefix(24)), couleur: min(5, max(0, p["couleur"] as? Int ?? 0)), enfant: p["enfant"] as? Bool ?? false) } }
         return c
     }
     static func ecrire(_ c: Contenu) -> Data {
         let v = c.valeurs.mapValues { (try? JSONSerialization.jsonObject(with: Echange.ecrire($0, date: Date(timeIntervalSince1970: 0)))) ?? [:] }
-        return ranger(["format": "lucarne-nuage", "version": 1, "comptes": c.comptes.map { x -> [String: Any] in var b = c.bruts[marque(x)] ?? Jumelage.objet(x); if x.estListe { b["guide"] = x.adresseGuide } else { b["motDePasse"] = x.motDePasse }; return b } + c.autres, "appareils": c.appareils, "cles": c.cles, "valeurs": v, "personnes": c.personnes.map { ["nom": $0.nom, "couleur": $0.couleur, "enfant": $0.enfant] as [String: Any] }] as [String: Any])
+        var o: [String: Any] = ["format": "lucarne-nuage", "version": 1, "comptes": c.comptes.map { x -> [String: Any] in var b = c.bruts[marque(x)] ?? Jumelage.objet(x); if x.estListe { b["guide"] = x.adresseGuide } else { b["motDePasse"] = x.motDePasse }; return b } + c.autres, "appareils": c.appareils, "cles": c.cles, "valeurs": v, "personnes": c.personnes.map { ["nom": $0.nom, "couleur": $0.couleur, "enfant": $0.enfant] as [String: Any] }]
+        if let p = c.moi { o["moi"] = ["nom": p.nom, "couleur": p.couleur] as [String: Any] }
+        return ranger(o)
     }
     private static func ranger(_ o: Any) -> Data { (try? JSONSerialization.data(withJSONObject: o, options: .sortedKeys)) ?? Data() }
     static func pareil(_ a: Data, _ b: Data) -> Bool {
@@ -274,7 +278,7 @@ final class SynchroGoogle {
             guard let f = try await lireClair() else { return .vide }
             guard let c = Nuage.lire(f.texte) else { erreur = "Le fichier de ce compte Google est illisible. Mets Lucarne à jour."; return nil }
             guard let a = Nuage.dernier(c) else { return .vide }
-            try await m.adopter(.init(comptes: [a] + c.comptes.filter { $0 != a }, cles: c.cles, valeurs: c.valeurs[Nuage.marque(a)] ?? [:])); return .pret
+            try await m.adopter(.init(comptes: [a] + c.comptes.filter { $0 != a }, cles: c.cles, valeurs: c.valeurs[Nuage.marque(a)] ?? [:], moi: c.moi)); return .pret
         } catch { erreur = "Google est relié, mais : " + error.localizedDescription; return nil }
     }
 
@@ -341,8 +345,14 @@ final class SynchroGoogle {
         for (x, p) in moi where !noms.contains(x) { await m.retirer(p) }
         guard m.session == session else { return false }
 
+        // Le prénom et la couleur du profil principal.
+        func trait(_ p: Personne) -> String { "\(p.couleur)|\(p.nom)" }
+        let mien = m.moi, sien = la?.moi; var moiFin = mien ?? sien
+        if let w = Nuage.trancher(mien.map(trait), sien.map(trait), memo["moi"], h), let p = sien, trait(p) == w { moiFin = p }
+        if let p = moiFin { if mien.map(trait) != trait(p) { m.nommer(p.nom, p.couleur) }; neuf["moi"] = h(trait(p)) }
+
         // Toujours dans le même ordre : un fichier identique n'est pas renvoyé.
-        func contenu(_ r: Int) -> Data { Nuage.ecrire(.init(comptes: comptes.sorted { Nuage.marque($0) < Nuage.marque($1) }, bruts: la?.bruts ?? [:], cles: cles, valeurs: (la?.valeurs ?? [:]).merging([k: tout]) { _, n in n }, personnes: personnes, autres: la?.autres ?? [], appareils: (la?.appareils ?? [:]).merging(r > 0 ? [google.lien: r] : [:]) { _, n in n })) }
+        func contenu(_ r: Int) -> Data { Nuage.ecrire(.init(comptes: comptes.sorted { Nuage.marque($0) < Nuage.marque($1) }, bruts: la?.bruts ?? [:], cles: cles, valeurs: (la?.valeurs ?? [:]).merging([k: tout]) { _, n in n }, personnes: personnes, autres: la?.autres ?? [], appareils: (la?.appareils ?? [:]).merging(r > 0 ? [google.lien: r] : [:]) { _, n in n }, moi: moiFin)) }
         var tour = rang; if f == nil || !Nuage.pareil(contenu(rang), f!.texte) { tour += 1
             // Quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis.
             if try await google.version() != f?.version { return false }
@@ -354,6 +364,8 @@ final class SynchroGoogle {
         return true
     }
     private enum ErreurGoogle: LocalizedError { case illisible, code, parti; var errorDescription: String? { self == .parti ? "Lucarne n'a plus rien dans ton Google Drive : le fichier a été effacé. Relie à nouveau cet iPhone si tu veux le recréer." : self == .code ? "Le code Lucarne a changé, ou n'est pas connu de cet iPhone." : "Le fichier de Lucarne dans ce Google Drive est illisible. Mets Lucarne à jour." } }
+    /// Sur cet iPhone seulement ; le fichier et les autres appareils ne changent pas.
+    func delierIci() { suspendre(); google.oublier(); raz(); codeVoulu = false; erreur = nil; relire() }
     func oublier(effacer: Bool) async {
         erreur = nil
         do { if effacer { try await google.effacer() } } catch { erreur = error.localizedDescription; return }
