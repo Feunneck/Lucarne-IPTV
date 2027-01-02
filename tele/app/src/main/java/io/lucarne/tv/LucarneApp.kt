@@ -20,7 +20,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
     val updates by lazy { io.lucarne.tv.data.Updates(this, BuildConfig.VERSION_CODE) }
     /** Échange automatique avec l'iPhone, sur le Wi-Fi (voir PhoneLink). */
     val phone by lazy { io.lucarne.tv.data.PhoneLink(this, prefs) }
-    /** « Se connecter avec Google » : l'appareil et le dossier caché du Drive restent pareils. */
+    /** « Se connecter avec Google » : l'appareil et le fichier du Drive restent pareils. */
     val google by lazy { io.lucarne.tv.data.SynchroGoogle(this, prefs) }
     /** Tâches de fond de l'appli (synchro après la lecture…), qui survivent à un écran. */
     lateinit var trakt: io.lucarne.tv.data.TraktSuivi

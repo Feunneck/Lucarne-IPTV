@@ -21,7 +21,7 @@ final class ServeurLocal: @unchecked Sendable {
             file.async {
                 let p = NWParameters.tcp
                 p.allowLocalEndpointReuse = true
-                if annonce == nil, !ouvert { p.requiredInterfaceType = .loopback } else { p.prohibitedInterfaceTypes = [.cellular] }
+                if annonce == nil, !self.ouvert { p.requiredInterfaceType = .loopback } else { p.prohibitedInterfaceTypes = [.cellular] }
                 let essai = NWEndpoint.Port(rawValue: port) ?? .any
                 guard let e = (try? NWListener(using: p, on: essai)) ?? (try? NWListener(using: p)) else { suite.resume(returning: nil); return }
                 self.ecoute = e

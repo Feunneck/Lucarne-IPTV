@@ -156,13 +156,32 @@ struct GoogleView: View {
     @Environment(\.dismiss) private var fermer
     @Environment(\.openURL) private var ouvrir
     @State private var tour = 0
+    @State private var saisie = ""
+    @State private var perdu = false
     var body: some View {
         NavigationStack {
             ScrollView { VStack(spacing: 18) {
                 Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 52)).foregroundStyle(Color.paille).padding(.top, 20)
-                if let c = google.code {
+                if let n = google.aNoter {
+                    Text("Ton code Lucarne").font(.titre(26))
+                    Text(n).font(.system(size: 30, weight: .bold, design: .monospaced)).foregroundStyle(Color.paille).textSelection(.enabled).minimumScaleFactor(0.5).lineLimit(1)
+                    Text("Note-le : il ouvre tes affaires sur chaque nouvel appareil. Tout est chiffré avec lui, ni Google ni personne d'autre ne peut lire ton fichier. Tu le retrouveras dans les réglages de tes appareils connectés.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    ShareLink(item: n) { Label("Copier ou enregistrer", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity, minHeight: 50).surface(15) }
+                    gros("C'est noté") { google.note() }
+                } else if google.aTaper, perdu {
+                    Text("Sans ce code, personne ne peut ouvrir ce que Google garde. Recommencer efface ce fichier : tu rempliras ton compte une nouvelle fois, et tu auras un nouveau code. Tes appareils déjà connectés gardent leurs affaires, et te demanderont le nouveau code.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    gros("Garder le code") { perdu = false }
+                    Button("Effacer et recommencer", role: .destructive) { perdu = false; google.perdu() }.frame(minHeight: 44)
+                } else if google.aTaper {
+                    Text("Tape ton code Lucarne").font(.titre(26))
+                    Text("Il est dans les réglages de tes appareils déjà connectés, à « Mes appareils » ou « Compte Google ».").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    TextField("XXXX-XXXX-XXXX", text: $saisie).textInputAutocapitalization(.characters).autocorrectionDisabled().font(.title2.monospaced().weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 16).frame(minHeight: 56).surface(14).submitLabel(.go).onSubmit { google.taper(saisie) }
+                    if google.faux { Text("Ce n'est pas le bon code.").foregroundStyle(.alerte) }
+                    if google.verifie { ProgressView() } else { gros("Valider") { google.taper(saisie) } }
+                    Button("J'ai perdu ce code") { perdu = true }.frame(minHeight: 44)
+                } else if let c = google.code {
                     Text(c.code).font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(Color.paille).textSelection(.enabled).minimumScaleFactor(0.6).lineLimit(1)
-                    Text("Colle ce code sur la page de Google, puis choisis ton compte. **Coche bien la case des données de Lucarne** : c'est là que tes comptes, tes favoris et tes reprises sont gardés.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text("Colle ce code sur la page de Google, puis choisis ton compte. **Si Google montre une case pour les fichiers de Lucarne, coche-la** : tes comptes, tes favoris et tes reprises y sont gardés, chiffrés, dans ton Drive. Ne valide jamais un code que quelqu'un t'envoie.").foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Button { UIPasteboard.general.string = c.code; if let u = URL(string: c.adresse) { ouvrir(u) } } label: { Text("Copier et ouvrir Google").fontWeight(.bold).frame(maxWidth: .infinity, minHeight: 52).background(Color.paille, in: RoundedRectangle(cornerRadius: 15, style: .continuous)).foregroundStyle(Color.nuit) }
                     Text("Reviens ensuite dans Lucarne : la suite se fait toute seule.").font(.footnote).foregroundStyle(.secondary)
                 } else if let e = google.erreur { Text(e).foregroundStyle(.alerte).multilineTextAlignment(.center); Button("Réessayer") { tour += 1 }.fontWeight(.semibold).frame(minHeight: 44) }
@@ -171,6 +190,9 @@ struct GoogleView: View {
                 .background { FondLucarne() }.navigationTitle("Compte Google").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } } }
         }
+        .interactiveDismissDisabled(google.aNoter != nil)
+        .onDisappear { google.abandonner() }
         .task(id: tour) { if let f = await google.entrer(magasin, reprendre: reprendre) { fini(f); fermer() } }
     }
+    private func gros(_ t: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Text(t).fontWeight(.bold).frame(maxWidth: .infinity, minHeight: 52).background(Color.paille, in: RoundedRectangle(cornerRadius: 15, style: .continuous)).foregroundStyle(Color.nuit) } }
 }

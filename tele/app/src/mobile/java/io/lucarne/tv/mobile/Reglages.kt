@@ -60,12 +60,19 @@ fun Connexion(prefs: Prefs, repo: Repository, ajout: Boolean, onCancel: () -> Un
 /** Le code à valider chez Google, sur cet appareil ou un autre. */
 @Composable
 private fun CodeGoogle(suivi: SynchroGoogle?, essayer: (suspend (Account) -> Unit)?, fermer: () -> Unit, fin: (Boolean) -> Unit) {
-    val m = remember { GoogleModele(suivi, essayer) }; var tour by remember { mutableIntStateOf(0) }; val ctx = LocalContext.current; val presse = androidx.compose.ui.platform.LocalClipboardManager.current; LaunchedEffect(tour) { m.entrer()?.let { fin(it == GoogleModele.Fin.PRET) } }
+    val m = remember { GoogleModele(suivi, essayer) }; var tour by remember { mutableIntStateOf(0) }; var perdu by remember { mutableStateOf(false) }; var saisie by remember { mutableStateOf("") }; val ctx = LocalContext.current; val presse = androidx.compose.ui.platform.LocalClipboardManager.current; LaunchedEffect(tour) { m.entrer()?.let { fin(it == GoogleModele.Fin.PRET) } }
     fun aller(u: String) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } }
     Column(Modifier.fillMaxWidth().background(LucarneColors.Card, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { val c = m.code
         Texte("Se connecter avec Google", taille = 21, titre = true)
-        if (c != null) { Texte("Copie ce code, colle-le sur la page de Google et choisis ton compte. Coche bien la case des données de Lucarne.", taille = 14, couleur = Brume, lignes = 4, centre = true); Texte(c.code, taille = 32, gras = FontWeight.Bold, couleur = Paille, centre = true)
+        if (c != null) { Texte("Copie ce code, colle-le sur la page de Google et choisis ton compte. Si Google montre une case pour les fichiers de Lucarne, coche-la. Ne valide jamais un code que quelqu'un t'envoie.", taille = 14, couleur = Brume, lignes = 4, centre = true); Texte(c.code, taille = 32, gras = FontWeight.Bold, couleur = Paille, centre = true)
             Bouton("Copier et ouvrir Google", Modifier.fillMaxWidth(), true) { presse.setText(androidx.compose.ui.text.AnnotatedString(c.code)); aller(c.adresse) } }
+        else if (m.aNoter != null) { val n = m.aNoter.orEmpty(); Texte("Voici ton code Lucarne. Note-le : il ouvre tes affaires sur chaque nouvel appareil.", taille = 14, couleur = Brume, lignes = 3, centre = true); Texte(Coffret.lisible(n), taille = 28, gras = FontWeight.Bold, couleur = Paille, centre = true)
+            Texte("Tout est chiffré avec lui : ni Google, ni personne d'autre ne peut lire ton fichier. Tu le retrouveras dans les réglages de tes appareils connectés.", taille = 13, couleur = Brume, lignes = 4, centre = true)
+            Bouton("Copier le code", Modifier.fillMaxWidth()) { presse.setText(androidx.compose.ui.text.AnnotatedString(Coffret.lisible(n))) }; Bouton("C'est noté", Modifier.fillMaxWidth(), true) { m.note() }; return@Column }
+        else if (m.aTaper && perdu) { Texte("Sans ce code, personne ne peut ouvrir ce que Google garde. Recommencer efface ce fichier : tu rempliras ton compte une nouvelle fois, et tu auras un nouveau code. Tes appareils déjà connectés gardent leurs affaires, et te demanderont le nouveau code.", taille = 14, couleur = Brume, lignes = 7, centre = true)
+            Bouton("Garder le code", Modifier.fillMaxWidth(), true) { perdu = false }; Bouton("Effacer et recommencer", Modifier.fillMaxWidth()) { perdu = false; m.perdu() }; return@Column }
+        else if (m.aTaper) { Texte("Tape ton code Lucarne. Il est dans les réglages de tes appareils déjà connectés, à « Compte Google ».", taille = 14, couleur = Brume, lignes = 3, centre = true); Champ(saisie, { saisie = it.uppercase() }, "Code Lucarne, 12 caractères")
+            if (m.faux) Texte("Ce n'est pas le bon code.", taille = 14, couleur = LucarneColors.Danger); Bouton(if (m.occupe) "Vérification…" else "Valider", Modifier.fillMaxWidth(), true, actif = !m.occupe) { m.taper(saisie) }; Bouton("Code perdu", Modifier.fillMaxWidth()) { perdu = true } }
         else { Texte(m.erreur ?: "Un instant…", taille = 14, couleur = if (m.erreur != null) LucarneColors.Danger else Brume, lignes = 5, centre = true); if (m.erreur != null) Bouton("Réessayer", Modifier.fillMaxWidth(), true) { tour++ } }
         Bouton("Fermer", Modifier.fillMaxWidth(), onClick = fermer)
     }
@@ -183,10 +190,11 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
         }
         if (page == "Comptes et profils" && app?.google?.google?.possible == true) groupe("Compte Google") { val g = app.google.etat.collectAsState().value; var ouvert by remember { mutableStateOf(false) }
             if (ouvert) CodeGoogle(app.google, null, { ouvert = false }) { ouvert = false }
-            else if (!g.relie) Ligne("Relier mon compte Google", "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils", chevron = true) { ouvert = true }
-            else { Ligne(g.adresse ?: "Compte Google relié", GoogleModele.detail(g) + " · Touche pour mettre à jour") { app.scope.launch { app.google.synchroniser() } }
-                Ligne("Ne plus relier", "Cet appareil garde tout, mais ne suit plus les autres") { app.scope.launch { app.google.oublier(false) } }
-                Ligne("Effacer ce que Google garde", "Supprime le fichier de Lucarne dans ton Drive, et ne relie plus cet appareil") { app.scope.launch { app.google.oublier(true) } } } }
+            else if (!g.relie) Ligne("Relier mon compte Google", "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils", chevron = true) { avecCode { ouvert = true } }
+            else { Ligne(g.adresse ?: "Compte Google relié", GoogleModele.detail(g) + if (g.code) " Touche pour taper le code" else " · Touche pour mettre à jour") { if (g.code) avecCode { ouvert = true } else app.scope.launch { app.google.synchroniser() } }
+                var vu by remember { mutableStateOf(false) }; Ligne(if (vu) "Code Lucarne : " + (app.google.google.coffret?.let { Coffret.lisible(it.code) } ?: "aucun") else "Voir mon code Lucarne", "À taper sur un nouvel appareil, après la connexion à Google") { if (vu) vu = false else avecCode { vu = true } }
+                Ligne("Ne plus relier", "Cet appareil garde tout, mais ne suit plus les autres") { avecCode { app.scope.launch { app.google.oublier(false) } } }
+                Ligne("Effacer ce que Google garde", "Supprime le fichier de Lucarne dans ton Drive, et ne relie plus cet appareil") { avecCode { app.scope.launch { app.google.oublier(true) } } } } }
         if (page == "Lecture") groupe("Lecture") {
             val noms = listOf("fr" to "Français", "en" to "Anglais", "auto" to "Celle du fichier"); Ligne("Langue", noms.firstOrNull { it.first == langue }?.second ?: "Français", chevron = true) { feuille.spec = MenuSpec("Langue", null, noms.map { (k, n) -> MenuAction((if (k == langue) "✓  " else "") + n) { scope.launch { p.setAudioLang(k) } } }) }
             val st = listOf("off" to "Aucun", "fr" to "Français", "en" to "Anglais", "auto" to "Ceux du fichier"); Ligne("Sous-titres", st.firstOrNull { it.first == sous }?.second ?: "Aucun", chevron = true) { feuille.spec = MenuSpec("Sous-titres", null, st.map { (k, n) -> MenuAction((if (k == sous) "✓  " else "") + n) { scope.launch { p.setSubLang(k) } } }) }

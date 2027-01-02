@@ -44,7 +44,7 @@ compose.desktop.application {
     mainClass = "io.lucarne.tv.MainKt"
     jvmArgs("-Xmx1600m", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-Dfile.encoding=UTF-8")
     nativeDistributions {
-        packageName = "Lucarne"; packageVersion = "3.0.0"; vendor = "Lucarne"; description = "Lucarne, lecteur IPTV"
+        packageName = "Lucarne"; packageVersion = "1.0.0"; vendor = "Lucarne"; description = "Lucarne, lecteur IPTV"
         modules("java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.accessibility")
         // libmpv-2.dll y est déposé avant l'empaquetage (voir .github/workflows/windows.yml)
         appResourcesRootDir = layout.projectDirectory.dir("ressources")

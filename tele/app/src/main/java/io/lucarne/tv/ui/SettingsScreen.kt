@@ -189,7 +189,8 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             googleEtat?.let { g ->
                 item { Spacer(Modifier.height(14.dp)); SetTitle("Compte Google", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
                 if (!g.relie) item { ListRow("Relier mon compte Google", secondary = "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils") { avecCode { google = true } } }
-                else { item { ListRow(g.adresse ?: "Compte Google relié", secondary = GoogleModele.detail(g) + "  ·  OK : mettre à jour") { googleApp?.scope?.launch { googleApp.google.synchroniser() } } }
+                else { item { ListRow(g.adresse ?: "Compte Google relié", secondary = GoogleModele.detail(g) + (if (g.code) "  ·  OK : taper le code" else "  ·  OK : mettre à jour")) { if (g.code) avecCode { google = true } else googleApp?.scope?.launch { googleApp.google.synchroniser() } } }
+                    item { var vu by remember { mutableStateOf(false) }; ListRow(if (vu) "Code Lucarne : " + (googleApp?.google?.google?.coffret?.let { io.lucarne.tv.data.Coffret.lisible(it.code) } ?: "aucun") else "Voir mon code Lucarne", secondary = "À taper sur un nouvel appareil, après la connexion à Google") { if (vu) vu = false else avecCode { vu = true } } }
                     item { ListRow("Ne plus relier", secondary = "Cet appareil garde tout, mais ne suit plus les autres") { avecCode { rowsMenu(MenuSpec("Ne plus relier Google", "Cet appareil garde ce qu'il a.", listOf(MenuAction("Ne plus relier cet appareil") { googleApp?.scope?.launch { googleApp.google.oublier(false) } },
                         MenuAction("Ne plus relier, et effacer ce que Google garde") { googleApp?.scope?.launch { googleApp.google.oublier(true) } }, MenuAction("Annuler") {}))) } } } }
             }

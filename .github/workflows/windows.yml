@@ -1,8 +1,8 @@
 name: Windows
 on:
   push:
-    branches: [main, prochaine]
-    paths: ["windows/**", "tele/app/src/main/**", ".github/workflows/windows.yml"]
+    branches: [prochaine]
+    paths: ["windows/**", "tele/app/src/main/java/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 concurrency: {group: "windows-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
@@ -24,9 +24,13 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           mkdir mpv ressources ressources/windows-x64 && cd mpv
-          gh release download -R zhongfly/mpv-winbuild -p "$MPV_FICHIER"
+          gh release download "$MPV_VERSION" -R zhongfly/mpv-winbuild -p "$MPV_FICHIER"
           echo "$MPV_SHA256 *$MPV_FICHIER" | sha256sum -c
           7z x -y "$MPV_FICHIER" > /dev/null; cp libmpv-2.dll ../ressources/windows-x64/; ls -la
+      # Identifiant de l'appli chez Google ; sans lui, le bouton « Se connecter avec Google » ne s'affiche pas.
+      - name: Google
+        env: {ID: "${{ secrets.GOOGLE_ID }}", SECRET: "${{ secrets.GOOGLE_SECRET }}"}
+        run: printf 'id=%s\nsecret=%s\n' "$ID" "$SECRET" > src/main/resources/google.properties
       - name: Essais
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64" MPV="$(cygpath -w "$PWD/mpv")" CAPTURES="$(cygpath -w "$PWD/essai/ecrans")"

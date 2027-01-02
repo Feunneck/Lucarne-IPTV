@@ -34,13 +34,20 @@ final class JumelageTests: XCTestCase {
         let d = Nuage.ecrire(x), y = try XCTUnwrap(Nuage.lire(d)); XCTAssertEqual(y.comptes, x.comptes); XCTAssertEqual(y.valeurs, x.valeurs); XCTAssertEqual(y.personnes, x.personnes); XCTAssertTrue(Nuage.pareil(d, Nuage.ecrire(y))); XCTAssertNil(Nuage.lire(Data("{}".utf8)))
         let h = Nuage.empreinte("vieux"); XCTAssertEqual(Nuage.trancher("vieux", "neuf", h), "neuf"); XCTAssertEqual(Nuage.trancher("neuf", "vieux", h), "neuf"); XCTAssertNil(Nuage.trancher(nil, "vieux", h)); XCTAssertNil(Nuage.trancher("vieux", nil, h)); XCTAssertEqual(Nuage.trancher(nil, "x", nil), "x")
     }
+    func testCoffret() throws {
+        let f = try XCTUnwrap(Coffret.Ferme(Data(#"{"format": "lucarne-coffre", "version": 1, "tours": 200000, "sel": "AAECAwQFBgcICQoLDA0ODw==", "boite": "AAECAwQFBgcICQoLRTOOlyk9YCP+s/hO305akKfJM2L/DqECOMM="}"#.utf8))), k = try XCTUnwrap(Coffret.cle("K7QM2XHD9FTA", sel: f.sel, tours: f.tours)); XCTAssertEqual(f.ouvrir(k), Data("bonjour é".utf8))
+        XCTAssertNil(f.ouvrir(try XCTUnwrap(Coffret.cle("K7QM2XHD9FTB", sel: f.sel, tours: f.tours))))
+        let n = try XCTUnwrap(Coffret.cle(Coffret.code())), d = try XCTUnwrap(Coffret.fermer(Data("secret".utf8), n)); XCTAssertFalse(String(decoding: d, as: UTF8.self).contains("secret")); XCTAssertEqual(Coffret.Ferme(d)?.ouvrir(n), Data("secret".utf8)); XCTAssertNotEqual(d, Coffret.fermer(Data("secret".utf8), n))
+        XCTAssertEqual(Coffret.nettoyer(" k7qm-2xhd-9fta "), "K7QM2XHD9FTA"); XCTAssertEqual(Coffret.lisible("K7QM2XHD9FTA"), "K7QM-2XHD-9FTA"); for x in ["K7QM-2XHD-9FT", "K7QM-2XHD-9FTAB", "K7QM-2XHD-9FT0", ""] { XCTAssertNil(Coffret.nettoyer(x), x) }
+        XCTAssertNil(Coffret.Ferme(Data(#"{"format": "lucarne-coffre", "version": 1, "tours": 1000, "sel": "AAECAwQFBgcICQoLDA0ODw==", "boite": "AAECAwQFBgcICQoLRTOOlyk9YCP+s/hO305akKfJM2L/DqECOMM="}"#.utf8)))
+    }
     func testGoogle() async throws {
         final class Faux: @unchecked Sendable { var fichier: Data?, tours = 0, refuse = false }
         let f = Faux(), g = Google(id: "id", secret: "s", coffre: "google-essai"); g.oublier(); defer { g.oublier() }
         g.demander = { r in
             let u = r.url!.absoluteString, c = String(decoding: r.httpBody ?? Data(), as: UTF8.self); func j(_ t: String, _ n: Int = 200) -> (Int, Data) { (n, Data(t.utf8)) }
             if u.hasSuffix("device/code") { return j(#"{"device_code":"d","user_code":"ABCD-EFGH","verification_url":"https://www.google.com/device","interval":1}"#) }
-            if u.hasSuffix("/token"), c.contains("device%5Fcode=d") || c.contains("device_code=d") { f.tours += 1; return f.tours == 1 ? j(#"{"error":"authorization_pending"}"#, 428) : j(#"{"access_token":"a1","refresh_token":"r","expires_in":3600,"scope":"\#(f.refuse ? "openid" : "https://www.googleapis.com/auth/drive.appdata")"}"#) }
+            if u.hasSuffix("/token"), c.contains("device%5Fcode=d") || c.contains("device_code=d") { f.tours += 1; return f.tours == 1 ? j(#"{"error":"authorization_pending"}"#, 428) : j(#"{"access_token":"a1","refresh_token":"r","expires_in":3600,"scope":"\#(f.refuse ? "openid" : "https://www.googleapis.com/auth/drive.file")"}"#) }
             if u.hasSuffix("/token") { return j(#"{"access_token":"a2","expires_in":3600}"#) }
             if u.hasSuffix("revoke") { return j("") }
             if r.value(forHTTPHeaderField: "Authorization") == "Bearer a1" { return j("", 401) }

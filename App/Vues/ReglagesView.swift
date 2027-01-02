@@ -21,6 +21,7 @@ struct ReglagesView: View {
     @State private var copier = false
     @State private var relierGoogle = false
     @State private var quitterGoogle = false
+    @State private var codeVu = false
     @Environment(SynchroGoogle.self) private var google
     private let fr = Locale(identifier: "fr_FR")
 
@@ -39,7 +40,9 @@ struct ReglagesView: View {
                     Button { protege { copier = true } } label: { Titre("Connecter un autre appareil", "qrcode.viewfinder") }.foregroundStyle(.craie).accessibilityIdentifier("connecter-autre")
                     if google.possible {
                         if google.relie {
-                            Button { Task { await google.synchroniser() } } label: { HStack { Titre(google.adresse ?? "Compte Google", "person.crop.circle.badge.checkmark"); Spacer(); if google.travail { ProgressView() } } }.foregroundStyle(.craie)
+                            Button { if google.codeVoulu { protege { relierGoogle = true } } else { Task { await google.synchroniser() } } } label: { HStack { Titre(google.adresse ?? "Compte Google", "person.crop.circle.badge.checkmark"); Spacer(); if google.travail { ProgressView() } } }.foregroundStyle(.craie)
+                            if google.codeVoulu { Button("Taper le code Lucarne") { protege { relierGoogle = true } } }
+                            else { Button { if codeVu { codeVu = false } else { protege { codeVu = true } } } label: { HStack { Titre("Code Lucarne", "key"); Spacer(); Text(codeVu ? google.google.coffret.map { Coffret.lisible($0.code) } ?? "Aucun" : "Afficher").font(.body.monospaced()).foregroundStyle(.secondary) } }.foregroundStyle(.craie) }
                             Button("Ne plus relier Google", role: .destructive) { quitterGoogle = true }
                         } else { Button { protege { relierGoogle = true } } label: { Titre("Relier mon compte Google", "person.crop.circle") }.foregroundStyle(.craie).accessibilityIdentifier("relier-google") }
                     }

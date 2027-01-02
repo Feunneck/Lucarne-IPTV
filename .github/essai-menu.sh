@@ -32,7 +32,7 @@ ok "l'appli a changé de place" test "$A" != "$B"; ok "OK l'a posée sans l'ouvr
 echo "== volet"; chez; clic "Réglages\""; sleep 2; photo volet; ok "volet ouvert" a_lecran "Éteindre dans"; clic "Éteindre dans"; sleep 2; ok "sans la garde, pas de minuterie" absent "Dans 15"
 clic "Réglages\""; sleep 2; clic "Ménage"; sleep 8; a_lecran "Allow|Autoriser|Plus vive" || { adb tcpip 5555; sleep 8; timeout 60 adb wait-for-device; clic "Réessayer"; sleep 8; }; accord; attendre "Plus vive" 20; photo menage; mots 60; ok "la liste du ménage" a_lecran "Couper l"; [ $rates -gt 2 ] && { echo "== trop tôt raté"; exit 9; }
 off > avant.txt; clic "Couper l"; attendre "Redémarrer la télé" 40; photo fini; off > apres.txt; diff avant.txt apres.txt; ok "des applis sont coupées" sh -c "! cmp -s avant.txt apres.txt"
-echo "== appuis rapprochés"; A=$(adb shell settings get global animator_duration_scale); clic "Animations"; sleep 0.3; k 23 23; sleep 8; photo rapides; B=$(adb shell settings get global animator_duration_scale); echo "$A -> $B"
+echo "== appuis rapprochés"; A=$(adb shell settings get global animator_duration_scale); L=$(centre "Animations"); adb shell "input tap $L; input tap $L; input tap $L"; sleep 8; photo rapides; B=$(adb shell settings get global animator_duration_scale); echo "$A -> $B"
 case "$B" in 0.5*) R=Oui;; *) R=Non;; esac; ok "aucun appui perdu" a_lecran "Animations deux fois plus courtes, $R"; ok "trois appuis ont changé le réglage" test "$A" != "$B"
 for i in $(seq 1 10); do adb shell input keyevent 19; done; sleep 1
 clic "Bouton Accueil"; sleep 9; ok "garde active" sh -c "adb shell settings get secure enabled_accessibility_services | grep -q $P"

@@ -1,6 +1,6 @@
-; L'installateur, fait avec Inno Setup : iscc /DVersion=3.0 installateur.iss
+; L'installateur, fait avec Inno Setup : iscc /DVersion=1.0 installateur.iss
 #ifndef Version
-  #define Version "3.0"
+  #define Version "1.0"
 #endif
 [Setup]
 AppId={{7D0C3C0E-5A0B-4F7E-9F5C-2B6F1C9F4A31}

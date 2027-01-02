@@ -20,8 +20,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * « Se connecter avec Google » : chacun avec son propre compte. Comptes IPTV, clés, favoris et reprises tiennent dans un fichier du dossier
- * caché que Google réserve à l'appli dans le Drive de l'utilisateur. Lucarne ne voit aucun autre fichier, et rien ne passe par un autre serveur.
+ * « Se connecter avec Google » : chacun avec son propre compte. Comptes IPTV, clés, favoris et reprises tiennent dans un seul fichier de
+ * son Drive, chiffré par un code que Google ne connaît pas ([Coffret]). L'accès demandé se limite aux fichiers créés par Lucarne : elle ne voit rien d'autre, et rien ne passe par un autre serveur.
  */
 class Google(private val p: SharedPreferences, private val id: String = BuildConfig.GOOGLE_ID, private val secret: String = BuildConfig.GOOGLE_SECRET, private val demander: (Request) -> Pair<Int, String> = ::envoyer) {
     class Code(val appareil: String, val code: String, val adresse: String, val pause: Int, val expire: Int)
@@ -36,7 +36,7 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
         return if (c != 200 || o.optString("user_code").isEmpty()) null else Code(o.getString("device_code"), o.getString("user_code"), o.optString("verification_url").ifBlank { "https://www.google.com/device" }, maxOf(3, o.optInt("interval", 5)), o.optInt("expires_in", 1800)) }
     fun verifier(d: Code): Reponse { val (c, t) = poster("token", "client_id" to id, "client_secret" to secret, "device_code" to d.appareil, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"); val o = objet(t)
         if (c == 200) { val r = o.optString("refresh_token"); if (r.isEmpty()) return Reponse.REFUS
-            // sans cette case, Google relie le compte mais refuse le dossier
+            // sans cette case, Google relie le compte mais refuse le fichier
             if (DOSSIER !in o.optString("scope")) { runCatching { poster("revoke", "token" to r) }; return Reponse.REFUS }
             garder(o); p.edit().putString("relance", Secret.seal(r)).putString("adresse", courriel(o.optString("id_token"))?.let(Secret::seal)).apply(); return Reponse.RELIE }
         return if (c == 0 || c >= 500 || o.optString("error") in setOf("authorization_pending", "slow_down")) Reponse.ATTENTE else Reponse.REFUS }
@@ -45,22 +45,26 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
     @Synchronized private fun acces(force: Boolean = false): String { jeton?.takeIf { !force && System.currentTimeMillis() < jusque }?.let { return it }
         val (c, t) = poster("token", "client_id" to id, "client_secret" to secret, "refresh_token" to (Secret.open(p.getString("relance", null)) ?: throw Panne(401)), "grant_type" to "refresh_token"); val o = objet(t)
         if (c == 400 && o.optString("error") == "invalid_grant") { oublier(); throw Panne(401) }; if (c != 200) throw Panne(c); garder(o); return jeton ?: throw Panne(c) }
+    /** Le code Lucarne et sa clé, scellés sur cet appareil. */
+    var coffret: Coffret.Cle?
+        get() = runCatching { val o = JSONObject(Secret.open(p.getString("coffret", null))!!); val d = java.util.Base64.getDecoder(); Coffret.Cle(o.getString("code"), d.decode(o.getString("sel")), o.getInt("tours"), d.decode(o.getString("cle"))) }.getOrNull()
+        set(k) { val e = java.util.Base64.getEncoder(); p.edit().apply { if (k == null) remove("coffret") else putString("coffret", Secret.seal(JSONObject().put("code", k.code).put("sel", e.encodeToString(k.sel)).put("tours", k.tours).put("cle", e.encodeToString(k.cle)).toString())) }.apply() }
     /** Délie cet appareil ; les autres restent reliés (l'accès de chacun a été donné à part). */
     fun oublier() { jeton = null; p.edit().clear().apply() }
 
     private fun drive(r: Request.Builder): String { for (i in 0..1) { val (c, t) = demander(r.header("Authorization", "Bearer " + acces(i == 1)).build()); if (c in 200..299) return t; if (c != 401 || i == 1) throw Panne(c) }; throw Panne(401) }
     /** Le fichier (numéro, marque de version), ou null s'il n'existe pas encore. */
-    private fun fiche(): Pair<String, String>? { val l = objet(drive(Request.Builder().url("$DRIVE/files".toHttpUrl().newBuilder().addQueryParameter("spaces", "appDataFolder").addQueryParameter("q", "name = '$NOM' and trashed = false")
+    private fun fiche(): Pair<String, String>? { val l = objet(drive(Request.Builder().url("$DRIVE/files".toHttpUrl().newBuilder().addQueryParameter("spaces", "drive").addQueryParameter("q", "appProperties has { key='lucarne' and value='1' } and trashed = false")
         .addQueryParameter("orderBy", "createdTime").addQueryParameter("fields", "files(id,headRevisionId,modifiedTime)").build()))).optJSONArray("files") ?: return null
         return l.optJSONObject(0)?.let { it.getString("id") to it.optString("headRevisionId") + it.optString("modifiedTime") } }
     fun lire(): Triple<String, String, String>? = fiche()?.let { (n, v) -> Triple(n, v, drive(Request.Builder().url("$DRIVE/files/$n?alt=media"))) }
     fun ecrire(n: String?, t: String) { val json = "application/json; charset=utf-8".toMediaType()
         if (n != null) drive(Request.Builder().url("$ENVOI/files/$n?uploadType=media&fields=id").patch(t.toRequestBody(json)))
-        else drive(Request.Builder().url("$ENVOI/files?uploadType=multipart&fields=id").post(MultipartBody.Builder().setType("multipart/related".toMediaType()).addPart("""{"name":"$NOM","parents":["appDataFolder"]}""".toRequestBody(json)).addPart(t.toRequestBody(json)).build())) }
+        else drive(Request.Builder().url("$ENVOI/files?uploadType=multipart&fields=id").post(MultipartBody.Builder().setType("multipart/related".toMediaType()).addPart("""{"name":"$NOM","mimeType":"application/json","appProperties":{"lucarne":"1"}}""".toRequestBody(json)).addPart(t.toRequestBody(json)).build())) }
     fun effacer() { while (true) { val n = fiche()?.first ?: return; drive(Request.Builder().url("$DRIVE/files/$n").delete()) } }
 
     companion object {
-        private const val DOSSIER = "https://www.googleapis.com/auth/drive.appdata"; private const val DROITS = "openid email $DOSSIER"; private const val NOM = "lucarne.json"
+        private const val DOSSIER = "https://www.googleapis.com/auth/drive.file"; private const val DROITS = "openid email $DOSSIER"; private const val NOM = "Lucarne - ne pas supprimer.json"
         private const val DRIVE = "https://www.googleapis.com/drive/v3"; private const val ENVOI = "https://www.googleapis.com/upload/drive/v3"
         private val http by lazy { Http.shared.newBuilder().cache(null).callTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build() }
         private fun envoyer(r: Request): Pair<Int, String> = runCatching { http.newCall(r).execute().use { it.code to it.body?.string().orEmpty() } }.getOrDefault(0 to "")
@@ -102,16 +106,31 @@ object Nuage {
 
 /** Garde cet appareil et le fichier Google à jour l'un avec l'autre : à l'ouverture, toutes les quelques minutes, et en quittant. */
 class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val google: Google = Google(ctx.getSharedPreferences("google", Context.MODE_PRIVATE))) {
-    class Etat(val relie: Boolean, val adresse: String?, val le: Long, val erreur: String? = null, val travail: Boolean = false)
+    class Etat(val relie: Boolean, val adresse: String?, val le: Long, val erreur: String? = null, val travail: Boolean = false, val code: Boolean = false)
     private val sp = ctx.getSharedPreferences("google-suivi", Context.MODE_PRIVATE); private val tour = Mutex()
     private val _etat = MutableStateFlow(lu()); val etat: StateFlow<Etat> = _etat
-    private fun lu(erreur: String? = null, travail: Boolean = false) = Etat(google.relie, google.adresse, sp.getLong("le", 0), erreur, travail)
+    private fun lu(erreur: String? = null, travail: Boolean = false, code: Boolean = false) = Etat(google.relie, google.adresse, sp.getLong("le", 0), erreur, travail, code)
     fun rafraichir() { _etat.value = lu() }
     private fun memoire(m: String) = java.io.File(java.io.File(ctx.noBackupFilesDir, "google").apply { mkdirs() }, "$m.json")
 
+    /** Le fichier demande un code que cet appareil n'a pas, ou n'a plus. */
+    class CodeVoulu : java.io.IOException("Le code Lucarne a changé, ou n'est pas connu de cet appareil.")
+    enum class Porte { NEUVE, OUVERTE, FERMEE }
+    /** Le fichier existe-t-il, et cet appareil sait-il l'ouvrir ? */
+    suspend fun porte(): Porte = withContext(Dispatchers.IO) { val t = google.lire()?.third ?: return@withContext Porte.NEUVE; val f = Coffret.lire(t) ?: throw java.io.IOException(ILLISIBLE)
+        if (google.coffret?.let { f.pour(it) && f.ouvrir(it) != null } == true) Porte.OUVERTE else Porte.FERMEE }
+    /** Un code neuf, pour un compte Google qui n'a encore rien ; il ne sert vraiment qu'au premier envoi. */
+    suspend fun neuf(): String = withContext(Dispatchers.Default) { (google.coffret ?: Coffret.cle(Coffret.code()).also { google.coffret = it }).code }
+    /** Faux : ce n'est pas le bon code. */
+    suspend fun ouvrirAvec(code: String): Boolean = withContext(Dispatchers.IO) { val f = google.lire()?.third?.let(Coffret::lire) ?: throw java.io.IOException(ILLISIBLE); val k = withContext(Dispatchers.Default) { Coffret.cle(code, f.sel, f.tours) }
+        if (f.ouvrir(k) == null) false else { google.coffret = k; true } }
+    /** Code perdu : ce que Google gardait est effacé, et un nouveau code le remplace. */
+    suspend fun recommencer(): String { withContext(Dispatchers.IO) { google.effacer() }; google.coffret = null; sp.edit().remove("memo").apply(); return neuf() }
+    private fun lireClair(): Triple<String, String, String>? = google.lire()?.let { (n, v, t) -> val f = Coffret.lire(t) ?: throw java.io.IOException(ILLISIBLE); val k = google.coffret ?: throw CodeVoulu(); Triple(n, v, f.ouvrir(k) ?: throw CodeVoulu()) }
+
     /** Juste après la connexion. Rend « prêt » si un compte IPTV est arrivé, « vide » si ce compte Google n'a encore rien. */
     suspend fun recuperer(essayer: suspend (Account) -> Unit): String? = withContext(Dispatchers.IO) { tour.withLock {
-        val c = google.lire()?.third?.let { Nuage.lire(it) ?: throw java.io.IOException("Le fichier de ce compte Google est illisible. Mets Lucarne à jour.") }
+        val c = lireClair()?.third?.let { Nuage.lire(it) ?: throw java.io.IOException(ILLISIBLE) }
         if (c == null || c.comptes.isEmpty()) return@withLock "vide"
         Jumelage.poser(ctx, prefs, Jumelage.Recu(c.comptes, c.cles, c.valeurs[Nuage.marque(c.comptes.first())].orEmpty(), null), essayer)
     } }
@@ -121,10 +140,10 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
         if (!google.relie) return@withContext false
         tour.withLock { _etat.value = lu(travail = true)
             try { repeat(3) { if (passer()) { sp.edit().putLong("le", System.currentTimeMillis()).apply(); _etat.value = lu(); return@withLock true } }; _etat.value = lu(); false }
-            catch (e: kotlinx.coroutines.CancellationException) { _etat.value = lu(); throw e } catch (e: Exception) { _etat.value = lu(e.message ?: "Google ne répond pas."); false } } }
+            catch (e: kotlinx.coroutines.CancellationException) { _etat.value = lu(); throw e } catch (e: Exception) { _etat.value = lu(e.message ?: "Google ne répond pas.", code = e is CodeVoulu); false } } }
     private suspend fun passer(): Boolean {
         val actif = prefs.account.first()?.takeIf { !Demo.isDemo(it) } ?: return true; val qui = Personne.cle(prefs.personne.first()); val m = Nuage.marque(actif, qui)
-        val f = google.lire(); val la = f?.third?.let { Nuage.lire(it) ?: throw java.io.IOException("Le fichier de ce compte Google est illisible. Mets Lucarne à jour.") }
+        val f = lireClair(); val la = f?.third?.let { Nuage.lire(it) ?: throw java.io.IOException(ILLISIBLE) }
         val ici = prefs.exportValues(); val tag = PhoneProtocol.tag(ici); val miennes = ici.filterKeys { it in PhoneProtocol.SHARED }
         val avant = runCatching { PrefsCodec.decode(memoire(m).readText()) }.getOrNull()
         val tout = Nuage.fusionner(miennes, la?.valeurs?.get(m).orEmpty(), avant.takeIf { la?.valeurs?.containsKey(m) == true })
@@ -145,10 +164,11 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
         for (x in noms - moi.keys) { val l = prefs.personnes.first(); if (l.size < Personne.MAX) eux[x]?.let { prefs.garderPersonne(Personne.neuve(l, it.nom, it.enfant).copy(couleur = it.couleur)) } }; (moi - noms).values.forEach { prefs.retirerPersonne(it.id) }
         val n = Nuage.ecrire(Nuage.Contenu(comptes.sortedByDescending { it.key == actif.key }, cles, la?.valeurs.orEmpty() + (m to tout), noms.mapNotNull { moi[it] ?: eux[it] }))
         if (f == null || !Nuage.pareil(n, f.third)) { // quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis
-            if (f != null && google.lire()?.second != f.second) return false; google.ecrire(f?.first, n) }
+            if (f != null && google.lire()?.second != f.second) return false; google.ecrire(f?.first, Coffret.fermer(n, google.coffret ?: throw CodeVoulu())) }
         memoire(m).writeText(PrefsCodec.encode(tout, 0)); neuf["comptes"] = comptes.joinToString(" ") { Nuage.marque(it) }; neuf["personnes"] = noms.joinToString("\n")
         sp.edit().putString("memo", JSONObject(neuf as Map<*, *>).toString()).apply(); return true
     }
     suspend fun oublier(effacer: Boolean) = withContext(Dispatchers.IO) { tour.withLock { val e = if (effacer) runCatching { google.effacer() }.exceptionOrNull()?.message else null
         if (e == null) { google.oublier(); sp.edit().clear().apply(); java.io.File(ctx.noBackupFilesDir, "google").deleteRecursively() }; _etat.value = lu(e); e } }
+    private companion object { const val ILLISIBLE = "Le fichier de Lucarne dans ce Google Drive est illisible. Mets Lucarne à jour." }
 }

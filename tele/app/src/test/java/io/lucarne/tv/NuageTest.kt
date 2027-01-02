@@ -31,11 +31,18 @@ class NuageTest {
         // ces empreintes sont les mêmes dans l'appli iPhone
         assertEquals(Nuage.marque(Account("http://TV.exemple.fr", "demo", "")), Nuage.marque(x)); assertEquals("6beddb04a0430576", Nuage.marque(x)); assertEquals("37ec6243ea80b117", Nuage.marque(l)); assertNull(Nuage.lire("{}")); assertNull(Nuage.lire("oups")) }
 
+    @Test fun coffret() {
+        val f = Coffret.lire("""{"format": "lucarne-coffre", "version": 1, "tours": 200000, "sel": "AAECAwQFBgcICQoLDA0ODw==", "boite": "AAECAwQFBgcICQoLRTOOlyk9YCP+s/hO305akKfJM2L/DqECOMM="}""")!!; val k = Coffret.cle("K7QM2XHD9FTA", f.sel, f.tours); assertEquals("bonjour é", f.ouvrir(k)); assertNull(f.ouvrir(Coffret.cle("K7QM2XHD9FTB", f.sel, f.tours)))
+        val n = Coffret.cle(Coffret.code()); val t = Coffret.fermer("secret", n); assertFalse("secret" in t); assertFalse(n.code in t); assertEquals("secret", Coffret.lire(t)!!.ouvrir(n)); assertNotEquals("jamais deux fois pareil", t, Coffret.fermer("secret", n)); assertFalse(f.pour(n))
+        assertEquals("K7QM2XHD9FTA", Coffret.nettoyer(" k7qm-2xhd-9fta ")); assertEquals("K7QM-2XHD-9FTA", Coffret.lisible("K7QM2XHD9FTA")); assertNull(Coffret.nettoyer("K7QM-2XHD-9FT")); assertNull(Coffret.nettoyer("K7QM-2XHD-9FTAB")); assertNull(Coffret.nettoyer("K7QM-2XHD-9FT0"))
+        // affaibli exprès : refusé
+        assertNull(Coffret.lire("""{"format": "lucarne-coffre", "version": 1, "tours": 1000, "sel": "AAECAwQFBgcICQoLDA0ODw==", "boite": "AAECAwQFBgcICQoLRTOOlyk9YCP+s/hO305akKfJM2L/DqECOMM="}""")); assertNull(Coffret.lire("{}")); assertNull(Coffret.lire("oups"))
+    }
     @Test fun conversation() {
         val p = Memoire(); var fichier: String? = null; var version = 0; var refuse = false; val vus = ArrayList<String>()
         val g = Google(p, "id", "secret") { q: Request -> val u = q.url.toString(); vus += q.method + " " + u.substringBefore('?'); val corps = q.body?.let { Buffer().also(it::writeTo).readUtf8() }.orEmpty()
             when { u.endsWith("device/code") -> 200 to """{"device_code":"d","user_code":"ABCD-EFGH","verification_url":"https://www.google.com/device","interval":1,"expires_in":60}"""
-                u.endsWith("/token") && "device_code=d" in corps -> if (version++ == 0) 428 to """{"error":"authorization_pending"}""" else 200 to """{"access_token":"a1","refresh_token":"r1","expires_in":3600,"scope":"${if (refuse) "openid" else "openid https://www.googleapis.com/auth/drive.appdata"}"}"""
+                u.endsWith("/token") && "device_code=d" in corps -> if (version++ == 0) 428 to """{"error":"authorization_pending"}""" else 200 to """{"access_token":"a1","refresh_token":"r1","expires_in":3600,"scope":"${if (refuse) "openid" else "openid https://www.googleapis.com/auth/drive.file"}"}"""
                 u.endsWith("/token") -> 200 to """{"access_token":"a2","expires_in":3600}"""; u.endsWith("revoke") -> 200 to ""
                 q.header("Authorization") == "Bearer a1" -> 401 to ""
                 "/upload/" in u -> { fichier = if (q.method == "PATCH") corps else corps.substringAfterLast("\r\n\r\n").substringBefore("\r\n--"); 200 to "{}" }

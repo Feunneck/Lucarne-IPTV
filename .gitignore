@@ -6,3 +6,4 @@ DerivedData/
 Vendor/
 paquets/
 Widgets/Info.plist
+windows/src/main/resources/google.properties

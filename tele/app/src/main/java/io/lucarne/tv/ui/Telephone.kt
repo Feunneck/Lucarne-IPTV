@@ -29,8 +29,8 @@ fun TelephoneDialog(titre: String, aide: String, champs: List<SaisieTel.Champ>, 
     val s = remember { runCatching { SaisieTel(titre, aide, champs, jumeau) { v -> val e = recu(v); if (e == null) fini = v; e } }.getOrNull() }
     DisposableEffect(Unit) { onDispose { s?.close() } }; LaunchedEffect(fini) { if (fini != null) onClose() }; LaunchedEffect(Unit) { delay(10 * 60_000); onClose() }
     val f = remember { FocusRequester() }; LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
-    Dialog(onDismissRequest = onClose) {
-        Row(Modifier.width(680.dp).background(LucarneColors.Panel.copy(alpha = 0.98f), RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(26.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+    Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Row(Modifier.width(720.dp).background(LucarneColors.Panel.copy(alpha = 0.98f), RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(26.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
             s?.code?.let { CodeQr(it, if (jumeau == null) 220.dp else 250.dp) }
             Column(Modifier.weight(1f)) {
                 Text(titre, fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp))

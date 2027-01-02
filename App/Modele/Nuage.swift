@@ -2,8 +2,8 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// « Se connecter avec Google » : chacun avec son propre compte. Comptes IPTV, clés, favoris et reprises tiennent dans un fichier du dossier
-/// caché que Google réserve à l'appli dans le Drive de l'utilisateur. Lucarne ne voit aucun autre fichier, et rien ne passe par un autre serveur.
+/// « Se connecter avec Google » : chacun avec son propre compte. Comptes IPTV, clés, favoris et reprises tiennent dans un seul fichier de
+/// son Drive, chiffré par un code que Google ne connaît pas (`Coffret`). L'accès demandé se limite aux fichiers créés par Lucarne : elle ne voit rien d'autre, et rien ne passe par un autre serveur.
 enum Nuage {
     struct Contenu { var comptes: [Compte] = [], cles: [String: String] = [:], valeurs: [String: Echange.Valeurs] = [:], personnes: [Personne] = [] }
     static func empreinte(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
@@ -43,7 +43,7 @@ final class Google: @unchecked Sendable {
     enum Reponse { case attente, relie, refus }
     struct Panne: LocalizedError { let code: Int; var errorDescription: String? { code == 401 ? "Ton compte Google n'est plus relié." : code == 0 ? "Google ne répond pas. Vérifie Internet." : "Google a répondu \(code)." } }
     private struct Etat: Codable { var relance = "", adresse: String? }
-    private static let dossier = "https://www.googleapis.com/auth/drive.appdata", fichier = "lucarne.json", drive = "https://www.googleapis.com/drive/v3", envoi = "https://www.googleapis.com/upload/drive/v3"
+    private static let dossier = "https://www.googleapis.com/auth/drive.file", fichier = "Lucarne - ne pas supprimer.json", drive = "https://www.googleapis.com/drive/v3", envoi = "https://www.googleapis.com/upload/drive/v3"
     private static let session: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 30; return URLSession(configuration: c) }()
     private let id: String, secret: String, coffre: String, verrou = NSLock()
     private var jeton: (String, Date)?
@@ -69,7 +69,7 @@ final class Google: @unchecked Sendable {
         let (c, o) = await poster("token", ["client_id": id, "client_secret": secret, "device_code": x.appareil, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"])
         if c == 200 {
             guard let r = o["refresh_token"] as? String else { return .refus }
-            // Sans cette case, Google relie le compte mais refuse le dossier.
+            // Sans cette case, Google relie le compte mais refuse le fichier.
             guard (o["scope"] as? String ?? "").contains(Self.dossier) else { _ = await poster("revoke", ["token": r]); return .refus }
             garder(o)
             if let d = try? JSONEncoder().encode(Etat(relance: r, adresse: Self.courriel(o["id_token"] as? String))) { Coffre.secret(coffre, String(decoding: d, as: UTF8.self)) }
@@ -91,8 +91,13 @@ final class Google: @unchecked Sendable {
         guard c == 200, let j = o["access_token"] as? String else { throw Panne(code: c) }
         garder(o); return j
     }
+    /// Le code Lucarne et sa clé, dans le trousseau.
+    var coffret: Coffret.Cle? {
+        get { Coffre.secret(coffre + ".code").flatMap { try? JSONDecoder().decode(Coffret.Cle.self, from: Data($0.utf8)) } }
+        set { Coffre.secret(coffre + ".code", newValue.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }) }
+    }
     /// Délie cet appareil ; les autres restent reliés.
-    func oublier() { verrou.withLock { jeton = nil }; Coffre.secret(coffre, nil) }
+    func oublier() { verrou.withLock { jeton = nil }; Coffre.secret(coffre, nil); coffret = nil }
 
     private func appeler(_ methode: String, _ u: String, _ corps: Data? = nil, _ genre: String = "application/json; charset=utf-8") async throws -> Data {
         for i in 0..<2 {
@@ -108,7 +113,7 @@ final class Google: @unchecked Sendable {
     /// Le fichier (numéro, marque de version), ou nil s'il n'existe pas encore.
     private func fiche() async throws -> (String, String)? {
         var c = URLComponents(string: Self.drive + "/files")!
-        c.queryItems = [.init(name: "spaces", value: "appDataFolder"), .init(name: "q", value: "name = '\(Self.fichier)' and trashed = false"), .init(name: "orderBy", value: "createdTime"), .init(name: "fields", value: "files(id,headRevisionId,modifiedTime)")]
+        c.queryItems = [.init(name: "spaces", value: "drive"), .init(name: "q", value: "appProperties has { key='lucarne' and value='1' } and trashed = false"), .init(name: "orderBy", value: "createdTime"), .init(name: "fields", value: "files(id,headRevisionId,modifiedTime)")]
         guard let f = (Self.objet(try await appeler("GET", c.url!.absoluteString))["files"] as? [[String: Any]])?.first, let n = f["id"] as? String else { return nil }
         return (n, (f["headRevisionId"] as? String ?? "") + (f["modifiedTime"] as? String ?? ""))
     }
@@ -120,7 +125,7 @@ final class Google: @unchecked Sendable {
     func ecrire(_ n: String?, _ d: Data) async throws {
         if let n { _ = try await appeler("PATCH", Self.envoi + "/files/\(n)?uploadType=media&fields=id", d); return }
         let b = "lucarne" + UUID().uuidString, t = "\r\nContent-Type: application/json; charset=utf-8\r\n\r\n"
-        let corps = Data("--\(b)\(t){\"name\":\"\(Self.fichier)\",\"parents\":[\"appDataFolder\"]}\r\n--\(b)\(t)".utf8) + d + Data("\r\n--\(b)--".utf8)
+        let corps = Data("--\(b)\(t){\"name\":\"\(Self.fichier)\",\"mimeType\":\"application/json\",\"appProperties\":{\"lucarne\":\"1\"}}\r\n--\(b)\(t)".utf8) + d + Data("\r\n--\(b)--".utf8)
         _ = try await appeler("POST", Self.envoi + "/files?uploadType=multipart&fields=id", corps, "multipart/related; boundary=\(b)")
     }
     func effacer() async throws { while let (n, _) = try await fiche() { _ = try await appeler("DELETE", Self.drive + "/files/\(n)") } }
@@ -138,6 +143,49 @@ final class SynchroGoogle {
     private(set) var code: Google.Code?
     private(set) var occupe = false
     var erreur: String?
+    /// Le fichier demande un code que cet iPhone n'a pas, ou n'a plus.
+    private(set) var codeVoulu = false
+    /// À la connexion : le code à noter (compte neuf), ou à taper (compte qui a déjà quelque chose).
+    private(set) var aNoter: String?
+    private(set) var aTaper = false
+    private(set) var verifie = false
+    var faux = false
+    @ObservationIgnored private var suite: CheckedContinuation<String?, Never>?
+    func note() { repondre("") }
+    func taper(_ s: String) { if let c = Coffret.nettoyer(s) { faux = false; repondre(c) } else { faux = true } }
+    func perdu() { repondre(nil) }
+    private func repondre(_ s: String?) { suite?.resume(returning: s); suite = nil }
+    /// La fenêtre se ferme : personne ne répondra plus.
+    func abandonner() { abandon = true; repondre(nil) }
+    @ObservationIgnored private var abandon = false
+    private func attendre() async -> String? { await withCheckedContinuation { suite = $0 } }
+    private func montrer(_ c: String) async { aNoter = Coffret.lisible(c); _ = await attendre(); aNoter = nil }
+    private func neuf() async -> String? {
+        if let k = google.coffret { return k.code }
+        guard let k = await Task.detached(operation: { Coffret.cle(Coffret.code()) }).value else { return nil }
+        google.coffret = k; return google.coffret?.code
+    }
+    /// Ce que Google garde est chiffré : cet iPhone doit connaître le code. Faux : on a renoncé.
+    private func deverrouiller() async throws -> Bool {
+        abandon = false; defer { aTaper = false; aNoter = nil; faux = false; verifie = false }
+        guard let f = try await google.lire() else { guard let c = await neuf() else { throw ErreurGoogle.illisible }; await montrer(c); return !abandon }
+        guard let x = Coffret.Ferme(f.texte) else { throw ErreurGoogle.illisible }
+        if let k = google.coffret, x.pour(k), x.ouvrir(k) != nil { return true }
+        while true {
+            aTaper = true; let c = await attendre()
+            if abandon { return false }
+            guard let c else { aTaper = false; try await google.effacer(); google.coffret = nil; reglages.removeObject(forKey: "google.memo"); guard let n = await neuf() else { throw ErreurGoogle.illisible }; await montrer(n); return !abandon }
+            verifie = true; let k = await Task.detached { Coffret.cle(c, sel: x.sel, tours: x.tours) }.value; verifie = false
+            if let k, x.ouvrir(k) != nil { google.coffret = k; return true }
+            faux = true
+        }
+    }
+    private func lireClair() async throws -> (numero: String, version: String, texte: Data)? {
+        guard let f = try await google.lire() else { return nil }
+        guard let x = Coffret.Ferme(f.texte) else { throw ErreurGoogle.illisible }
+        guard let k = google.coffret, let d = x.ouvrir(k) else { throw ErreurGoogle.code }
+        return (f.numero, f.version, d)
+    }
     @ObservationIgnored private weak var magasin: Magasin?
     @ObservationIgnored private var cadence: Task<Void, Never>?
     @ObservationIgnored private let reglages = UserDefaults.standard
@@ -164,12 +212,14 @@ final class SynchroGoogle {
                 switch await google.verifier(c) { case .relie: oui = true; case .refus: break attente; case .attente: break }
             }
             code = nil; relire()
-            guard oui else { erreur = "Le code n'a pas été validé. Sur la page de Google, pense à cocher la case des données de Lucarne."; return nil }
+            guard oui else { erreur = "Le code n'a pas été validé. Sur la page de Google, pense à cocher la case des fichiers de Lucarne."; return nil }
         }
+        do { guard try await deverrouiller() else { return nil } } catch { erreur = error.localizedDescription; return nil }
+        codeVoulu = false
         // Depuis les réglages, l'iPhone a déjà son compte : les deux se complètent.
         if !reprendre { return await synchroniser() ? .pret : nil }
         do {
-            guard let f = try await google.lire() else { return .vide }
+            guard let f = try await lireClair() else { return .vide }
             guard let c = Nuage.lire(f.texte) else { erreur = "Le fichier de ce compte Google est illisible. Mets Lucarne à jour."; return nil }
             guard let a = c.comptes.first else { return .vide }
             try await m.adopter(.init(comptes: c.comptes, cles: c.cles, valeurs: c.valeurs[Nuage.marque(a)] ?? [:])); return .pret
@@ -180,14 +230,14 @@ final class SynchroGoogle {
     @discardableResult func synchroniser() async -> Bool {
         guard google.relie, !travail, let m = magasin, m.connecte, !m.demo, !m.nouveauFournisseur, !m.chargement else { return false }
         travail = true; erreur = nil; defer { travail = false; relire() }
-        do { for _ in 0..<3 { if try await passer(m) { reglages.set(Date.now, forKey: "google.le"); return true } } } catch { erreur = error.localizedDescription }
+        do { for _ in 0..<3 { if try await passer(m) { reglages.set(Date.now, forKey: "google.le"); codeVoulu = false; return true } } } catch { if case ErreurGoogle.code = error { codeVoulu = true }; erreur = error.localizedDescription }
         return false
     }
     private func passer(_ m: Magasin) async throws -> Bool {
         await m.attendreTout()
         guard let actif = m.abonne else { return true }
         let session = m.session, qui = m.personne.cle, k = Nuage.marque(actif, qui)
-        let f = try await google.lire(); var la: Nuage.Contenu?
+        let f = try await lireClair(); var la: Nuage.Contenu?
         if let f { guard let x = Nuage.lire(f.texte) else { throw ErreurGoogle.illisible }; la = x }
         let v = la?.valeurs[k] ?? [:]
         guard m.session == session, m.personne.cle == qui else { return false }
@@ -221,13 +271,14 @@ final class SynchroGoogle {
         if f == nil || !Nuage.pareil(d, f!.texte) {
             // Quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis.
             if let f, try await google.version() != f.version { return false }
-            try await google.ecrire(f?.numero, d)
+            guard let c = google.coffret, let x = Coffret.fermer(d, c) else { throw ErreurGoogle.code }
+            try await google.ecrire(f?.numero, x)
         }
         guard m.session == session else { return false }
         m.retenirEchange(Self.de, tout); neuf["comptes"] = gardes.joined(separator: "\n"); neuf["personnes"] = noms.joined(separator: "\n"); reglages.set(neuf, forKey: "google.memo")
         return true
     }
-    private enum ErreurGoogle: LocalizedError { case illisible; var errorDescription: String? { "Le fichier de ce compte Google est illisible. Mets Lucarne à jour." } }
+    private enum ErreurGoogle: LocalizedError { case illisible, code; var errorDescription: String? { self == .code ? "Le code Lucarne a changé, ou n'est pas connu de cet iPhone." : "Le fichier de Lucarne dans ce Google Drive est illisible. Mets Lucarne à jour." } }
     func oublier(effacer: Bool) async {
         erreur = nil
         do { if effacer { try await google.effacer() } } catch { erreur = error.localizedDescription; return }

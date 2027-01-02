@@ -73,7 +73,7 @@ final class ParcoursTests: XCTestCase {
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
     }
-    /// Les nouveautés de la 3.0 : profils, menus masqués, Twitch.
+    /// Profils, menus masqués, Twitch.
     @MainActor func test0Nouveautes() {
         let app = ouvrir(["-profils", "-twitch"])
         XCTAssertTrue(app.buttons["personne-Camille"].waitForExistence(timeout: 40), "« Qui regarde ? » ne s'ouvre pas"); sleep(1); photo("60-qui")
