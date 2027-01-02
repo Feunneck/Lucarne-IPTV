@@ -35,18 +35,23 @@ off > avant.txt; clic "Couper l"; attendre "Redémarrer la télé" 40; photo fin
 echo "== appuis rapprochés"; A=$(adb shell settings get global animator_duration_scale); L=$(centre "Animations"); adb shell "input tap $L; input tap $L; input tap $L"; sleep 8; photo rapides; B=$(adb shell settings get global animator_duration_scale); echo "$A -> $B"
 case "$B" in 0.5*) R=Oui;; *) R=Non;; esac; ok "aucun appui perdu" a_lecran "Animations deux fois plus courtes, $R"; ok "trois appuis ont changé le réglage" test "$A" != "$B"
 for i in $(seq 1 10); do adb shell input keyevent 19; done; sleep 1
-clic "Bouton Accueil"; sleep 9; ok "garde active" sh -c "adb shell settings get secure enabled_accessibility_services | grep -q $P"
-echo "== Retour annule le redémarrage"; D=$(adb shell cat /proc/sys/kernel/random/boot_id); attendre "Redémarrer la télé" 5; clic "Redémarrer la télé"; sleep 1; k 4; photo attend; sleep 32
+G0=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r'); clic "Bouton Accueil"; sleep 9; ok "garde active" sh -c "adb shell settings get secure enabled_accessibility_services | grep -q $P"
+# Quand la garde tourne seule, le menu ne décrit plus l'écran (il va plus vite) : on la coupe pour lire, on la remet pour ce qui dépend d'elle.
+G=$(adb shell settings get secure enabled_accessibility_services | tr -d '\r'); garde() { if [ "$1" = oui ]; then adb shell settings put secure enabled_accessibility_services "$G"; else adb shell settings put secure enabled_accessibility_services "''"; fi; sleep 4; }
+echo "== Retour annule le redémarrage"; garde non; D=$(adb shell cat /proc/sys/kernel/random/boot_id); menage; ok "on peut redémarrer" a_lecran "Redémarrer la télé"; clic "Redémarrer la télé"; sleep 1; k 4; photo attend; sleep 32
 ok "pas de redémarrage après Retour" test "$D" = "$(adb shell cat /proc/sys/kernel/random/boot_id)"; menage; photo annule; ok "on peut redémarrer plus tard" a_lecran "Redémarrer la télé"
-echo "== redémarrer"; clic "Redémarrer la télé"; sleep 50; timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 75
+echo "== redémarrer"; L=$(centre "Redémarrer la télé"); garde oui; adb shell input tap $L; sleep 50; timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 75
 ok "la télé a redémarré" test "$D" != "$(adb shell cat /proc/sys/kernel/random/boot_id)"; photo demarre; ok "le menu s'ouvre au démarrage" premiere; off > demarre.txt; ok "le ménage a tenu" cmp apres.txt demarre.txt
-echo "== minuterie"; chez; adb shell am start -n $P/.AccueilActivity; sleep 6; clic "Réglages\""; sleep 2; clic "Éteindre dans"; sleep 2; photo minuterie; ok "minuterie réglée" clic "Dans 15"; T=$(date +%s); sleep 3
-echo "== le menu relancé garde la minuterie"; adb shell am crash $P; sleep 15; chez; clic "Réglages\""; sleep 2; photo relance; ok "minuterie toujours en cours" a_lecran '1[0-9] min"'; k 4
-echo "== une mise à jour rallume deux applis"; for x in $(diff avant.txt apres.txt | grep '>' | sed 's/> package://' | head -2); do adb shell pm enable $x; done
+echo "== une mise à jour rallume deux applis"; garde non; for x in $(diff avant.txt apres.txt | grep '>' | sed 's/> package://' | head -2); do adb shell pm enable $x; done
 menage; photo revenues; ok "applis revenues signalées" a_lecran "sont revenues"; clic "Couper l"; attendre "Redémarrer la télé" 30; off > re.txt; ok "recoupées" cmp apres.txt re.txt
 echo "== au repos"; for i in $(seq 1 45); do adb shell input keyevent 20; done; sleep 1; photo bas; A=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); k 23; sleep 5; photo repos; B=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); echo "$A -> $B"; ok "une appli au repos" test "$A" != "$B"; k 23; sleep 5
 for i in $(seq 1 45); do adb shell input keyevent 19; done; sleep 1; clic "Tout remettre"; sleep 4; attendre "comme avant" 20; photo remis; off > fin.txt; ok "tout est comme avant" cmp avant.txt fin.txt
-k 4; sleep 2; ok "Retour ramène à l'accueil" a_lecran "Nouveautés films"; adb shell am start -a android.settings.SETTINGS; sleep 4; k 3; sleep 4; photo bouton-accueil; ok "le bouton Accueil ouvre le menu" premiere
+k 4; sleep 2; ok "Retour ramène à l'accueil" a_lecran "Nouveautés films"; R=$(centre "Réglages\""); clic "Réglages\""; sleep 2; E=$(centre "Éteindre dans"); k 4
+echo "== la garde"; garde oui; adb shell am start -a android.settings.SETTINGS; sleep 4; k 3; sleep 4; photo bouton-accueil; ok "le bouton Accueil ouvre le menu" premiere
 adb shell dumpsys meminfo $P | grep -E "TOTAL PSS|TOTAL:"; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|90th"
-while [ $(( $(date +%s) - T )) -lt 850 ]; do sleep 5; done; photo avertit; adb shell dumpsys window windows | grep -c "$P"; adb shell dumpsys power | grep -m1 mWakefulness=; sleep 62; W=$(adb shell dumpsys power | grep -m1 mWakefulness=); echo "$W"; ok "la télé s'est éteinte à l'heure" sh -c "! echo '$W' | grep -q Awake"
+echo "== minuterie"; adb shell svc power stayon false; chez; adb shell input tap $R; sleep 2; adb shell input tap $E; sleep 2; photo minuterie; k 23; T=$(date +%s); sleep 2; photo reglee
+echo "== le menu relancé garde la minuterie"; adb shell am crash $P; sleep 15; chez; adb shell input tap $R; sleep 2; photo relance; k 4
+reveil() { adb shell dumpsys power | grep -m1 mWakefulness= | grep -q Awake; }
+while [ $(( $(date +%s) - T )) -lt 850 ]; do sleep 10; [ $(( $(date +%s) - T )) -lt 800 ] && adb shell input keyevent 20; done; photo avertit; ok "encore allumée juste avant l'heure" reveil
+sleep 65; dormir() { ! reveil; }; ok "la télé s'est éteinte à l'heure, malgré la relance du menu" dormir
 echo "== étapes ratées : $rates"; exit $rates

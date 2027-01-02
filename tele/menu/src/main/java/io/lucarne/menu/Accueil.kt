@@ -35,6 +35,7 @@ class MenuApp : Application(), ImageLoaderFactory {
 enum class Page { ACCUEIL, APPLIS, REGLAGES, VILLE, TWITCH, VEILLE, MENAGE }
 
 class AccueilActivity : ComponentActivity() {
+    companion object { /** Le menu est à l'écran : la garde n'a rien à ouvrir. */ @Volatile var devant = false }
     private lateinit var m: Memoire
     private lateinit var twitch: Twitch
     private lateinit var applis: Applis
@@ -85,7 +86,8 @@ class AccueilActivity : ComponentActivity() {
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME) || page != Page.ACCUEIL) { if (page == Page.MENAGE) chef.renoncer(); page = Page.ACCUEIL; menuDe = null; choisirPrise = false; volet = false; dormir = false; enMain = null; retour++ } }
     override fun onStop() { super.onStop(); if (page == Page.MENAGE) chef.renoncer() }
-    override fun onResume() { super.onResume(); A11yTrim.refresh(this) }
+    override fun onResume() { super.onResume(); devant = true; A11yTrim.refresh(this) }
+    override fun onPause() { super.onPause(); devant = false }
     override fun onTrimMemory(n: Int) { super.onTrimMemory(n); if (n >= TRIM_MEMORY_BACKGROUND) coil.Coil.imageLoader(this).memoryCache?.clear() }
 
     private fun tic() { val n = LocalTime.now(); heure = n.format(DateTimeFormatter.ofPattern("HH:mm")); minute = n.hour * 60 + n.minute

@@ -51,7 +51,7 @@ class GardeAccueil : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected(); Minuterie.brancher(this)
         // Au démarrage de la télé, l'accueil de Google s'est affiché avant nous.
-        if (SystemClock.elapsedRealtime() < 120_000) ouvrir()
+        if (SystemClock.elapsedRealtime() < 120_000 && !AccueilActivity.devant) ouvrir()
     }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         val classe = e?.className?.toString().orEmpty()

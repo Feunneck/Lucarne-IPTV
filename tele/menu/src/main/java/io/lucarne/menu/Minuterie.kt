@@ -44,7 +44,9 @@ object Minuterie {
     private fun carnet(c: Context) = c.getSharedPreferences("minuterie", Context.MODE_PRIVATE)
     private fun demarrage(c: Context) = android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
     private fun reprendre(c: Context) { val f = carnet(c).getLong("fin", 0); val reste = f - SystemClock.elapsedRealtime(); if (fin == 0L && reste in 1..121 * 60_000L && carnet(c).getInt("demarrage", -2) == demarrage(c)) armer(reste) }
-    fun debrancher(s: AccessibilityService) { if (service !== s) return; arreter(); runCatching { s.unregisterReceiver(noir) }; service = null }
+    fun debrancher(s: AccessibilityService) { if (service !== s) return
+        // Android relance parfois la garde : ce qui est noté reste, [brancher] reprendra là où on en était
+        main.removeCallbacks(previent); main.removeCallbacks(eteint); fin = 0; cacher(); runCatching { s.unregisterReceiver(noir) }; service = null }
 
     fun regler(minutes: Int) { arreter(); armer(minutes * 60_000L); service?.let { carnet(it).edit().putLong("fin", fin).putInt("demarrage", demarrage(it)).apply() } }
     private fun armer(ms: Long) { fin = SystemClock.elapsedRealtime() + ms; main.postDelayed(previent, ms - 60_000); main.postDelayed(eteint, ms) }
