@@ -1,1 +1,1 @@
-{"code": 14, "nom": "3.0.1", "notes": "Corrige l'ouverture du catalogue, qui pouvait rester bloquée sur « Connexion… ».", "sha256": "887e8743ef614cf43d870f93cc13ede43ea56f4ce940c98c99ba23284f841bfa"}
+{"code": 15, "nom": "1.0", "notes": "Connexion par QR code avec l'iPhone ou avec ton compte Google : tes comptes, favoris et reprises te suivent, chiffrés. Toutes les versions portent maintenant le même numéro.", "sha256": "bce28c130a5a3a655e3fd428becb1e118c69622fde0a60553ca57e40e88bbbc3"}
