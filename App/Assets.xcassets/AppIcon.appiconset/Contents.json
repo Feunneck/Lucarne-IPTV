@@ -1,0 +1,533 @@
+{
+ "images": [
+  {
+   "filename": "icone-20@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-20@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-20@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-20@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-20@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-20@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "20x20",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-29@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-29@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-29@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-29@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-29@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-29@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "29x29",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-38@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-38@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-38@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-38@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-38@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-38@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "38x38",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-40@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-40@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-40@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-40@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-40@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-40@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "40x40",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-60@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-60@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-60@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-60@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-60@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-60@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "60x60",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-64@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-64@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-64@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-64@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "3x"
+  },
+  {
+   "filename": "icone-64@3x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-64@3x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "64x64",
+   "scale": "3x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-68@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "68x68",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-68@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "68x68",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-68@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "68x68",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-76@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "76x76",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-76@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "76x76",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-76@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "76x76",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone-83_5@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "83.5x83.5",
+   "scale": "2x"
+  },
+  {
+   "filename": "icone-83_5@2x.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "83.5x83.5",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-83_5@2x-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "83.5x83.5",
+   "scale": "2x",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  },
+  {
+   "filename": "icone.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "1024x1024"
+  },
+  {
+   "filename": "icone.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "1024x1024",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "dark"
+    }
+   ]
+  },
+  {
+   "filename": "icone-teintee.png",
+   "idiom": "universal",
+   "platform": "ios",
+   "size": "1024x1024",
+   "appearances": [
+    {
+     "appearance": "luminosity",
+     "value": "tinted"
+    }
+   ]
+  }
+ ],
+ "info": {
+  "author": "xcode",
+  "version": 1
+ }
+}
