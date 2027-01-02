@@ -1,5 +1,5 @@
 name: Appareil
-on: {push: {branches: [prochaine], paths: [".github/workflows/appareil.yml", "tele/menu/**"]}}
+on: {push: {branches: [prochaine], paths: [".github/workflows/appareil.yml", ".github/essai-menu.sh", "tele/menu/**"]}}
 permissions: {contents: read}
 jobs:
   tele:
