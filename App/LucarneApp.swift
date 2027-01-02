@@ -82,7 +82,7 @@ struct LucarneApp: App {
         trakt.personne = { magasin.personne.id }
         magasin.autresCles = { var d: [String: String] = [:]; d["trakt"] = trakt.clesEnPlace; d["twitch"] = twitch.client; return d }
         magasin.poserAutreCle = { k, v in
-            if k == "twitch" { if let v { _ = twitch.poserClient(v) } } else if let p = v?.split(separator: " "), p.count == 2 { if trakt.clesEnPlace == nil { _ = trakt.cles(String(p[0]), String(p[1])) } } else { trakt.oublier(tout: true) }
+            if k == "twitch" { if let v { _ = twitch.poserClient(v) } else { twitch.retirerClient() } } else if let p = v?.split(separator: " "), p.count == 2 { if trakt.clesEnPlace == nil { _ = trakt.cles(String(p[0]), String(p[1])) } } else { trakt.oublier(tout: true) }
         }
         magasin.suivi = { trakt.noter($0, $1, $2, vu: $3) }
         lecteur.pauseVoulue = { magasin.pauseDirect }

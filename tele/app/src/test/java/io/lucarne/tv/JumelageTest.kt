@@ -33,7 +33,8 @@ class JumelageTest {
         SaisieTel("t", "a", listOf(SaisieTel.Champ("lien", "Lien")), j) { null }.use { s ->
             val code = s.code ?: return; val adresse = code.substringBefore('#'); val k = Base64.getUrlDecoder().decode(code.substringAfter('#')); assertEquals(32, k.size); assertNotNull(Qr.coder(code))
             fun poster(b: ByteArray): Pair<Int, String> = (URL("$adresse/lucarne").openConnection() as HttpURLConnection).run { doOutput = true; outputStream.use { it.write(b) }; responseCode to (if (responseCode == 200) inputStream else errorStream).use { it.readBytes().decodeToString() } }
-            assertEquals("Salon", JSONObject(URL("$adresse/qui").readText()).getString("nom")); val page = URL(adresse).readText(); assertTrue("Ouvrir dans Lucarne" in page); assertFalse(code.substringAfter('#') in page)
+            val page = URL(adresse).readText(); assertTrue("Ouvrir dans Lucarne" in page); assertFalse(code.substringAfter('#') in page)
+            assertEquals("Salon", JSONObject(URL("$adresse/qui").readText()).getString("nom")); assertFalse("le formulaire en clair reste ouvert", "<form" in URL(adresse).readText())
             assertEquals(403, poster(message).first); assertNull(recu)
             val bon = Jumelage.fermer(k, Jumelage.ouvrir(cle, message)!!); assertEquals("Compte refusé", JSONObject(poster(bon).second).getString("erreur")); assertEquals("demo", recu!!.comptes[0].user)
             refuse = false; assertEquals("x1", JSONObject(poster(bon).second).getString("id")); Thread.sleep(200); assertTrue(runCatching { poster(bon) }.isFailure)

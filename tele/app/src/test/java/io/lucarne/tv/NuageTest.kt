@@ -23,7 +23,18 @@ class NuageTest {
     }
     @Test fun trancher() { fun h(s: String) = PhoneProtocol.hash(s)
         assertEquals("neuf", Nuage.trancher("vieux", "neuf", h("vieux"))); assertEquals("neuf", Nuage.trancher("neuf", "vieux", h("vieux"))); assertNull(Nuage.trancher(null, "x", h("x"))); assertNull(Nuage.trancher("x", null, h("x")))
-        assertEquals("x", Nuage.trancher(null, "x", null)); assertEquals("x", Nuage.trancher("x", null, null)); assertEquals("ici", Nuage.trancher("ici", "la", null)) }
+        assertEquals("x", Nuage.trancher(null, "x", null)); assertEquals("x", Nuage.trancher("x", null, null)); assertEquals("le fichier sert déjà ailleurs", "la", Nuage.trancher("ici", "la", null)) }
+    @Test fun enfant() { fun e(i: Boolean, l: Boolean, connu: Boolean = true, change: Boolean = false, code: Boolean = true) = Nuage.enfant(i, l, connu, change, code)
+        for (c in listOf(true, false)) { assertTrue("première rencontre", e(false, true, connu = false, change = true, code = c)); assertTrue(e(true, false, connu = false, change = true, code = c)) }
+        assertFalse("levé ailleurs", e(true, false)); assertTrue("posé ici", e(true, false, change = true)); assertTrue("posé ailleurs", e(false, true)); assertFalse("levé ici, avec le code", e(false, true, change = true)); assertTrue("levé ici sans code", e(false, true, change = true, code = false)) }
+    /** Les mêmes valeurs sont vérifiées par les essais de l'appli iPhone. */
+    @Test fun vecteurs() {
+        fun x(h: String, u: String) = Nuage.marque(Account(LoginLink.host(h)!!, u, "p"))
+        fun l(u: String) = Nuage.marque(M3u.compte(M3u.lien(u)!!, "", ""))
+        fun p(n: String) = Personne.cle(Personne("x", n, 0))
+        println("VEC " + listOf(x("http://mon_serveur.exemple.fr:8080", "Demo"), x("https://Exemple.FR/chemin/", "ÉLODIE"), x("192.168.1.9:80", "a b"), l("http://mon_hote.exemple.fr/l.m3u?t={x}"), l("https://exemple.fr/été.m3u"), p("Élodie"), p("Jean-Paul"), p("Zoé 2"), p("Straße"), p("🦊 Max"), p("Œuvre"), p("Øyvind"), p("Иван")))
+        val inconnu = """{"nom":"","serveur":"","utilisateur":"","motDePasse":"","futur":1}"""; val t = """{"format":"lucarne-nuage","version":1,"comptes":[$inconnu,{"nom":"Salon","serveur":"http://mon_serveur.exemple.fr:8080","utilisateur":"Demo","motDePasse":"p"}],"cles":{},"valeurs":{},"personnes":[],"appareils":{"a":3}}"""
+        val c = Nuage.lire(t)!!; assertEquals(1, c.comptes.size); assertEquals(1, c.autres.size); assertEquals(3, c.appareils["a"]); assertTrue("l'inconnu est gardé, dans n'importe quel ordre", Nuage.pareil(t, Nuage.ecrire(c))) }
     @Test fun allerRetour() {
         val x = Account("http://tv.exemple.fr:8080", "Demo", "é+/", "Salon"); val l = M3u.compte("https://exemple.fr/l.m3u", "https://exemple.fr/g.xml", "Liste"); val m = Nuage.marque(x, "~lea")
         val c = Nuage.Contenu(listOf(x, l), mapOf("tmdb" to "k"), mapOf(m to mapOf("fav_live" to setOf("9", "1"), "continue" to r("a" to (1 to 2)))), listOf(Personne("ab", "Léa", 2, true)))

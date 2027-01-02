@@ -181,7 +181,7 @@ object PhoneProtocol {
     /** L'abonnement résumé avec la clé partagée : l'iPhone vérifie que c'est le même, sans que rien de lisible ne circule. */
     fun accountMark(a: Account, key: String, personne: String = ""): String {
         // Deux listes M3U du même site sont deux comptes différents.
-        val host = if (M3u.est(a)) a.user else runCatching { java.net.URI(a.host.trim().let { if ("://" in it) it else "http://$it" }).host }.getOrNull() ?: a.host
+        val host = if (M3u.est(a)) a.user else M3u.hote(a.host.trim().let { if ("://" in it) it else "http://$it" }) ?: a.host
         return (listOf(host, a.user) + listOfNotNull(personne.takeIf { it.isNotEmpty() })).joinToString(".") { hash(key + it.lowercase()).take(16) }
     }
 

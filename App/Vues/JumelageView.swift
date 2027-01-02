@@ -30,7 +30,7 @@ struct CopierVersView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() }.disabled(travail) } }
         }
         .interactiveDismissDisabled(travail)
-        .onAppear { if parLien { avecGoogle = false } }
+        .onAppear { if parLien { avecGoogle = false; compte = false; cles = false; affaires = false } }
         .task(id: cible) { guard let c = cible else { return }; appareil = nil; erreur = nil; appareil = await Jumelage.qui(c); if appareil == nil, !Task.isCancelled { erreur = "Je ne trouve pas cet appareil. Vérifie que son QR code est toujours affiché, qu'il est sur le même Wi-Fi que l'iPhone, et que Lucarne a le droit d'utiliser le réseau local (Réglages de l'iPhone, Lucarne)." } }
     }
     private var lecture: some View {
@@ -55,7 +55,7 @@ struct CopierVersView: View {
                 }.frame(maxWidth: .infinity).padding(.vertical, 8)
             }.listRowBackground(Color.clear)
             if parLien, appareil != nil, let h = cible?.adresse.host() {
-                Section { Label("Ne continue que si cet appareil est le tien et que tu viens de lire le QR code affiché sur son écran. Son adresse : \(h).", systemImage: "exclamationmark.shield.fill").foregroundStyle(Color.paille) }.listRowBackground(Color.carte)
+                Section { Label("Ne continue que si cet appareil est le tien et que tu viens de lire le QR code affiché sur son écran. Son adresse : \(h). Coche ensuite ce que tu veux lui donner.", systemImage: "exclamationmark.shield.fill").foregroundStyle(Color.paille) }.listRowBackground(Color.carte)
             }
             if appareil != nil {
                 Section {
@@ -64,7 +64,7 @@ struct CopierVersView: View {
                     Toggle("Mes favoris et mes reprises", isOn: $affaires)
                     if google.google.acces != nil { Toggle("Mon compte Google", isOn: $avecGoogle) }
                 } footer: { Text("Tout part chiffré, directement d'un appareil à l'autre." + (google.google.acces != nil ? " Avec Google, cet appareil restera à jour même hors de chez toi : décoche-le si ce n'est pas le tien." : "") + " Pour Trakt et Twitch, il restera un code à valider là-bas.") }.disabled(travail).listRowBackground(Color.carte)
-                Section { Button { envoyer() } label: { HStack { Spacer(); if travail { ProgressView().tint(.nuit) } else { Text("Connecter").fontWeight(.bold) }; Spacer() } }.foregroundStyle(Color.nuit).disabled(travail || !(compte || cles || affaires)).accessibilityIdentifier("connecter-appareil") }.listRowBackground(Color.paille)
+                Section { Button { envoyer() } label: { HStack { Spacer(); if travail { ProgressView().tint(.nuit) } else { Text("Connecter").fontWeight(.bold) }; Spacer() } }.foregroundStyle(Color.nuit).disabled(travail || !(compte || cles || affaires || avecGoogle)).accessibilityIdentifier("connecter-appareil") }.listRowBackground(Color.paille)
             }
             if let erreur { Section { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte); if !parLien { Button("Lire un autre QR code") { cible = nil } } }.listRowBackground(Color.carte) }
         }.scrollContentBackground(.hidden).interrupteurs()

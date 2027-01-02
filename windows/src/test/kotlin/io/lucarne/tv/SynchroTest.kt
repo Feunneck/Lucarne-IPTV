@@ -15,10 +15,10 @@ import java.io.File
 /** Plusieurs appareils complets autour d'un même Google Drive, inventé : rien ne doit se perdre, revenir ni tourner en rond. */
 class SynchroTest {
     /** Le Drive d'une personne. */
-    private class Drive { var fichier: String? = null; var version = 0; var ecrits = 0; var entre: (() -> Unit)? = null
+    private class Drive { var fichier: String? = null; var version = 0; var ecrits = 0; var entre: (() -> Unit)? = null; var pendant: (() -> Unit)? = null; var refus = false
         fun repondre(q: Request): Pair<Int, String> { val u = q.url.toString(); val corps = q.body?.let { Buffer().also(it::writeTo).readUtf8() }.orEmpty()
-            return when { u.endsWith("/token") -> 200 to """{"access_token":"a","expires_in":3600}"""
-                "/upload/" in u -> { fichier = if (q.method == "PATCH") corps else corps.substringAfterLast("\r\n\r\n").substringBefore("\r\n--"); version++; ecrits++; 200 to "{}" }
+            return when { u.endsWith("/token") && refus -> 400 to """{"error":"invalid_grant"}"""; u.endsWith("/token") -> 200 to """{"access_token":"a","expires_in":3600}"""
+                "/upload/" in u -> { pendant?.let { f -> pendant = null; f() }; fichier = if (q.method == "PATCH") corps else corps.substringAfterLast("\r\n\r\n").substringBefore("\r\n--"); version++; ecrits++; 200 to "{}" }
                 "alt=media" in u -> (200 to fichier!!).also { entre?.let { f -> entre = null; f() } }
                 q.method == "DELETE" -> { fichier = null; 204 to "" }; else -> 200 to if (fichier == null) """{"files":[]}""" else """{"files":[{"id":"f","headRevisionId":"$version"}]}""" } } }
     private val cle = Coffret.cle("K7QM2XHD9FTA", ByteArray(16))
@@ -75,6 +75,27 @@ class SynchroTest {
         assertEquals("sans code parental, le profil enfant attend", listOf("Léa"), b.personnes()); assertEquals(listOf("Tom"), b.suivi.etat.value.enfants); a.passer(); b.passer(); assertEquals(listOf("Léa", "Tom"), a.personnes())
         CodeParental.poser(b, "4321"); b.passer(); assertEquals(listOf("Léa", "Tom"), b.personnes()); assertTrue(runBlocking { b.prefs.personnes.first().first { it.nom == "Tom" }.enfant }); assertTrue(b.suivi.etat.value.enfants.isEmpty())
         runBlocking { a.prefs.retirerPersonne("ab") }; a.passer(); b.passer(); a.passer(); assertEquals(listOf("Tom"), a.personnes()); assertEquals(listOf("Tom"), b.personnes()); val n = d.ecrits; repeat(3) { a.passer(); b.passer() }; assertEquals(n, d.ecrits) }
+
+    /** Sur l'autre appareil, le même prénom n'est pas un profil enfant : le relier ne doit pas lever la protection. */
+    @Test fun enfantProtege() { val d = Drive(); val a = Appareil(d); a.compte(un); CodeParental.poser(a, "1234"); runBlocking { a.prefs.garderPersonne(Personne("cd", "Tom", 3, true)) }; a.passer(); val b = Appareil(d); b.compte(un); runBlocking { b.prefs.garderPersonne(Personne("zz", "Tom", 1)) }
+        fun enfant(x: Appareil) = runBlocking { x.prefs.personnes.first().first { it.nom == "Tom" }.enfant }
+        repeat(2) { b.passer(); a.passer() }; assertTrue("la télé garde son profil enfant", enfant(a)); assertEquals(listOf("Tom"), b.suivi.etat.value.enfants); val n = d.ecrits; repeat(3) { a.passer(); b.passer() }; assertEquals(n, d.ecrits)
+        CodeParental.poser(b, "9999"); b.passer(); assertTrue(enfant(b)); b.relier(); b.passer(); a.passer(); assertTrue(enfant(a))
+        // levé exprès, là où un code parental veille : cela suit
+        runBlocking { a.prefs.garderPersonne(a.prefs.personnes.first().first { it.nom == "Tom" }.copy(enfant = false)) }; a.passer(); b.passer(); a.passer(); assertFalse(enfant(a)); assertFalse(enfant(b)) }
+
+    @Test fun vieuxMotDePasse() { val d = Drive(); val a = Appareil(d); a.compte(un.copy(pass = "bon")); a.passer(); val b = Appareil(d); b.compte(un.copy(pass = "perime")); b.passer(); a.passer(); for (x in listOf(a, b)) assertEquals("bon", runBlocking { x.prefs.account.first()!!.pass }) }
+
+    /** Deux écritures au même instant : Google garde la dernière, l'autre ne doit pas se croire retirée. */
+    @Test fun ecritureRecouverte() { val d = Drive(); val a = Appareil(d); a.compte(un); a.favoris("0"); a.passer(); val b = Appareil(d); b.compte(un); b.passer(); a.passer(); a.favoris("0", "1"); b.favoris("0", "2"); d.pendant = { a.passer() }; b.passer(); repeat(2) { a.passer(); b.passer() }
+        assertEquals(listOf("0", "1", "2"), a.favoris()); assertEquals(listOf("0", "1", "2"), b.favoris()); val n = d.ecrits; repeat(3) { a.passer(); b.passer() }; assertEquals(n, d.ecrits) }
+
+    /** Un compte écrit par une version plus récente reste dans le fichier, même si on ne sait pas le lire. */
+    @Test fun compteIllisible() { val d = Drive(); val a = Appareil(d); a.compte(un); a.passer(); fun clair(): String { return Coffret.lire(d.fichier!!)!!.ouvrir(cle)!! }; val o = JSONObject(clair()); o.getJSONArray("comptes").put(JSONObject().put("futur", "abc")); d.fichier = Coffret.fermer(o.toString(), cle); d.version++
+        a.passer(); val b = Appareil(d); b.compte(deux); repeat(2) { b.passer(); a.passer() }; assertTrue("futur" in clair()); assertEquals(listOf("anne", "bob"), a.comptes()); val n = d.ecrits; repeat(3) { a.passer(); b.passer() }; assertEquals(n, d.ecrits) }
+
+    /** L'accès est retiré chez Google : il faut relier, mais le code Lucarne reste connu ici. */
+    @Test fun accesRetire() { val d = Drive(); val a = Appareil(d); a.compte(un); a.passer(); val b = Appareil(d); b.compte(un); d.refus = true; assertFalse(runBlocking { b.suivi.synchroniser() }); assertFalse(b.google.relie); assertNotNull("le code est perdu", b.google.coffret); assertEquals(listOf("anne"), b.comptes()) }
 
     @Test fun qrCodeEtGoogle() { val d = Drive(); val a = Appareil(d); a.compte(un); a.passer(); val b = Appareil(Drive(), relie = false); val m = JSONObject().put("version", 1).put("marque", Nuage.marque(un)).put("comptes", org.json.JSONArray(listOf(Jumelage.objet(un)))).put("valeurs", JSONObject(PrefsCodec.encode(mapOf("fav_vod" to setOf("5")))))
         assertNull(runBlocking { Jumelage.poser(b, b.prefs, Jumelage.lire(m.toString().toByteArray())!!) {} }); assertEquals(listOf("5"), b.favoris()); assertEquals(listOf("anne"), b.comptes())

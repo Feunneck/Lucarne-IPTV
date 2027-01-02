@@ -25,8 +25,8 @@ class GoogleModele(private val suivi: SynchroGoogle?, private val essayer: (susp
     suspend fun entrer(): Fin? { val s = suivi ?: return null; erreur = null; occupe = true
         try {
             if (!s.google.relie) { val c = withContext(Dispatchers.IO) { s.google.demanderCode() } ?: run { erreur = "Google ne répond pas. Vérifie Internet, puis réessaie."; return null }
-                code = c; val fin = System.currentTimeMillis() + c.expire * 1000L; var oui = false
-                while (!oui && System.currentTimeMillis() < fin) { delay(c.pause * 1000L); when (withContext(Dispatchers.IO) { s.google.verifier(c) }) { Google.Reponse.RELIE -> oui = true; Google.Reponse.REFUS -> break; else -> {} } }
+                code = c; val fin = System.currentTimeMillis() + c.expire * 1000L; var oui = false; var pause = c.pause * 1000L
+                while (!oui && System.currentTimeMillis() < fin) { delay(pause); when (withContext(Dispatchers.IO) { s.google.verifier(c) }) { Google.Reponse.RELIE -> oui = true; Google.Reponse.REFUS -> break; Google.Reponse.RALENTIR -> pause += 5000L; else -> {} } }
                 code = null; s.rafraichir(); if (!oui) { erreur = "Le code n'a pas été validé. Sur la page de Google, pense à cocher la case des fichiers de Lucarne."; return null } }
             deverrouiller(s)
             // depuis les réglages, l'appareil a déjà son compte : les deux se complètent

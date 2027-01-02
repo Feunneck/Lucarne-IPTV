@@ -25,9 +25,10 @@ import org.json.JSONObject
  */
 class Google(private val p: SharedPreferences, private val id: String = BuildConfig.GOOGLE_ID, private val secret: String = BuildConfig.GOOGLE_SECRET, private val demander: (Request) -> Pair<Int, String> = ::envoyer) {
     class Code(val appareil: String, val code: String, val adresse: String, val pause: Int, val expire: Int)
-    enum class Reponse { ATTENTE, RELIE, REFUS }
+    enum class Reponse { ATTENTE, RALENTIR, RELIE, REFUS }
     class Panne(val code: Int) : java.io.IOException(if (code == 401) "Ton compte Google n'est plus relié." else if (code == 0) "Google ne répond pas. Vérifie Internet." else "Google a répondu $code.")
-    val possible get() = id.isNotBlank(); val relie get() = !p.getString("relance", null).isNullOrEmpty(); val adresse: String? get() = Secret.open(p.getString("adresse", null))
+    /** Un boîtier au magasin de clés cassé garderait la connexion en clair : elle n'y est pas proposée. */
+    val possible get() = id.isNotBlank() && scelle; val relie get() = !p.getString("relance", null).isNullOrEmpty(); val adresse: String? get() = Secret.open(p.getString("adresse", null))
     /** Change à chaque liaison : ce que l'appareil a retenu d'une liaison d'avant ne vaut plus rien. */
     val lien: String get() = p.getString("lien", null).orEmpty()
     @Volatile private var jeton: String? = null; @Volatile private var jusque = 0L
@@ -38,15 +39,15 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
         return if (c != 200 || o.optString("user_code").isEmpty()) null else Code(o.getString("device_code"), o.getString("user_code"), o.optString("verification_url").ifBlank { "https://www.google.com/device" }, maxOf(3, o.optInt("interval", 5)), o.optInt("expires_in", 1800)) }
     fun verifier(d: Code): Reponse { val (c, t) = poster("token", "client_id" to id, "client_secret" to secret, "device_code" to d.appareil, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"); val o = objet(t)
         if (c == 200) { val r = o.optString("refresh_token"); if (r.isEmpty()) return Reponse.REFUS
-            // sans cette case, Google relie le compte mais refuse le fichier
-            if (DOSSIER !in o.optString("scope")) { runCatching { poster("revoke", "token" to r) }; return Reponse.REFUS }
+            // sans cette case, Google relie le compte mais refuse le fichier. Rien à révoquer : Google délierait aussi les autres appareils
+            if (DOSSIER !in o.optString("scope")) return Reponse.REFUS
             garder(o); p.edit().putString("relance", Secret.seal(r)).putString("lien", java.util.UUID.randomUUID().toString()).putString("adresse", courriel(o.optString("id_token"))?.let(Secret::seal)).apply(); return Reponse.RELIE }
-        return if (c == 0 || c >= 500 || o.optString("error") in setOf("authorization_pending", "slow_down")) Reponse.ATTENTE else Reponse.REFUS }
+        return if (o.optString("error") == "slow_down") Reponse.RALENTIR else if (c == 0 || c >= 500 || o.optString("error") == "authorization_pending") Reponse.ATTENTE else Reponse.REFUS }
     private fun garder(o: JSONObject) { jeton = o.optString("access_token").ifBlank { null }; jusque = System.currentTimeMillis() + (o.optLong("expires_in", 3600) - 120) * 1000 }
     private fun courriel(t: String) = runCatching { JSONObject(String(java.util.Base64.getUrlDecoder().decode(t.split('.')[1]))).optString("email").ifBlank { null } }.getOrNull()
     @Synchronized private fun acces(force: Boolean = false): String { jeton?.takeIf { !force && System.currentTimeMillis() < jusque }?.let { return it }
-        val (c, t) = poster("token", "client_id" to id, "client_secret" to secret, "refresh_token" to (Secret.open(p.getString("relance", null)) ?: run { oublier(); throw Panne(401) }), "grant_type" to "refresh_token"); val o = objet(t)
-        if (c == 400 && o.optString("error") == "invalid_grant") { oublier(); throw Panne(401) }; if (c != 200) throw Panne(c); garder(o); return jeton ?: throw Panne(c) }
+        val (c, t) = poster("token", "client_id" to id, "client_secret" to secret, "refresh_token" to (Secret.open(p.getString("relance", null)) ?: run { delier(); throw Panne(401) }), "grant_type" to "refresh_token"); val o = objet(t)
+        if (c == 400 && o.optString("error") == "invalid_grant") { delier(); throw Panne(401) }; if (c != 200) throw Panne(c); garder(o); return jeton ?: throw Panne(c) }
     /** Le code Lucarne et sa clé, scellés sur cet appareil. */
     var coffret: Coffret.Cle?
         get() = runCatching { val o = JSONObject(Secret.open(p.getString("coffret", null))!!); val d = java.util.Base64.getDecoder(); Coffret.Cle(o.getString("code"), d.decode(o.getString("sel")), o.getInt("tours"), d.decode(o.getString("cle"))) }.getOrNull()
@@ -55,6 +56,8 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
     class Acces(val relance: String, val adresse: String?, val coffret: Coffret.Cle) { companion object { fun lire(o: JSONObject): Acces? = runCatching { val d = java.util.Base64.getDecoder()
         Acces(o.getString("relance").also { require(it.length in 10..2000) }, o.optString("adresse").ifBlank { null }, Coffret.Cle(o.getString("code").also { require(Coffret.nettoyer(it) == it) }, d.decode(o.getString("sel")).also { require(it.size == 16) }, o.getInt("tours"), d.decode(o.getString("cle")).also { require(it.size == 32) })) }.getOrNull() } }
     fun adopter(a: Acces) { jeton = null; p.edit().clear().putString("relance", Secret.seal(a.relance)).putString("lien", java.util.UUID.randomUUID().toString()).putString("adresse", a.adresse?.let(Secret::seal)).apply(); coffret = a.coffret }
+    /** Google ne reconnaît plus cet appareil : il faudra le relier, mais son code Lucarne reste bon. */
+    private fun delier() { jeton = null; p.edit().remove("relance").remove("lien").remove("adresse").apply() }
     /** Délie cet appareil ; les autres restent reliés (l'accès de chacun a été donné à part). */
     fun oublier() { jeton = null; p.edit().clear().apply() }
 
@@ -72,6 +75,7 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
     companion object {
         private const val DOSSIER = "https://www.googleapis.com/auth/drive.file"; private const val DROITS = "openid email $DOSSIER"; private const val NOM = "Lucarne - ne pas supprimer.json"
         private const val DRIVE = "https://www.googleapis.com/drive/v3"; private const val ENVOI = "https://www.googleapis.com/upload/drive/v3"
+        private val scelle by lazy { runCatching { Secret.isSealed(Secret.seal("essai")) }.getOrDefault(false) }
         private val http by lazy { Http.shared.newBuilder().cache(null).callTimeout(40, java.util.concurrent.TimeUnit.SECONDS).build() }
         private fun envoyer(r: Request): Pair<Int, String> = runCatching { http.newCall(r).execute().use { it.code to it.body?.string().orEmpty() } }.getOrDefault(0 to "")
     }
@@ -79,24 +83,30 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
 
 /** Le contenu du fichier, le même sur toutes les versions de Lucarne. Partie pure, testée. */
 object Nuage {
-    class Contenu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Map<String, Any>>, val personnes: List<Personne> = emptyList())
+    class Contenu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Map<String, Any>>, val personnes: List<Personne> = emptyList(),
+        /** Écrits par une autre version, illisibles ici : gardés tels quels, jamais pris pour des retraits. */ val autres: List<JSONObject> = emptyList(),
+        /** Combien de fois chaque appareil a écrit : s'il manque une écriture, une autre l'a recouverte. */ val appareils: Map<String, Int> = emptyMap())
     /** Sous quel nom ranger ce que l'on regarde avec ce compte ; n'en dit rien. La même personne se reconnaît à son prénom. */
-    fun marque(a: Account, personne: String = ""): String { val x = if (M3u.est(a)) "m3u|" + M3u.liste(a) else "xtream|" + (runCatching { java.net.URI(a.host).host }.getOrNull() ?: a.host).lowercase() + "|" + a.user.lowercase()
+    fun marque(a: Account, personne: String = ""): String { val x = if (M3u.est(a)) "m3u|" + M3u.liste(a) else "xtream|" + (M3u.hote(a.host) ?: a.host).lowercase() + "|" + a.user.lowercase()
         return PhoneProtocol.hash(x).take(16) + personne }
 
     fun lire(t: String): Contenu? = runCatching { val o = JSONObject(t); require(o.getString("format") == "lucarne-nuage" && o.getInt("version") == 1); val c = o.optJSONArray("comptes") ?: JSONArray(); val k = o.optJSONObject("cles") ?: JSONObject(); val v = o.optJSONObject("valeurs") ?: JSONObject()
-        Contenu((0 until c.length()).mapNotNull { Jumelage.compte(c.getJSONObject(it)) }, k.keys().asSequence().associateWith { k.getString(it) }, v.keys().asSequence().associateWith { m -> PrefsCodec.decode(v.getJSONObject(m).toString()).orEmpty().filterKeys { it in PhoneProtocol.SHARED } },
-            (o.optJSONArray("personnes") ?: JSONArray()).let { l -> (0 until l.length()).map { l.getJSONObject(it) }.map { x -> Personne("", x.getString("nom").trim().take(24), x.optInt("couleur").coerceIn(0, Personne.TEINTES.size - 1), x.optBoolean("enfant")) } }.filter { it.nom.isNotEmpty() }) }.getOrNull()
-    fun ecrire(c: Contenu): String = ranger(JSONObject().put("format", "lucarne-nuage").put("version", 1).put("comptes", JSONArray(c.comptes.map(Jumelage::objet))).put("cles", JSONObject(c.cles))
+        val lus = (0 until c.length()).map { c.getJSONObject(it) }.map { it to Jumelage.compte(it) }; val e = o.optJSONObject("appareils") ?: JSONObject()
+        Contenu(lus.mapNotNull { it.second }, k.keys().asSequence().associateWith { k.getString(it) }, v.keys().asSequence().associateWith { m -> PrefsCodec.decode(v.getJSONObject(m).toString()).orEmpty().filterKeys { it in PhoneProtocol.SHARED } },
+            (o.optJSONArray("personnes") ?: JSONArray()).let { l -> (0 until l.length()).map { l.getJSONObject(it) }.map { x -> Personne("", x.getString("nom").trim().take(24), x.optInt("couleur").coerceIn(0, Personne.TEINTES.size - 1), x.optBoolean("enfant")) } }.filter { it.nom.isNotEmpty() }, lus.filter { it.second == null }.map { it.first }, e.keys().asSequence().associateWith { e.getInt(it) }) }.getOrNull()
+    fun ecrire(c: Contenu): String = ranger(JSONObject().put("format", "lucarne-nuage").put("version", 1).put("comptes", JSONArray(c.comptes.map(Jumelage::objet) + c.autres)).put("appareils", JSONObject(c.appareils)).put("cles", JSONObject(c.cles))
         .put("personnes", JSONArray(c.personnes.map { JSONObject().put("nom", it.nom).put("couleur", it.couleur).put("enfant", it.enfant) }))
         // toujours dans le même ordre : un fichier identique n'est pas renvoyé
         .put("valeurs", JSONObject(c.valeurs.mapValues { (_, v) -> JSONObject(PrefsCodec.encode(v.mapValues { (_, x) -> if (x is Set<*>) textes(x).toSortedSet() else x }, 0)) })))
-    fun pareil(a: String, b: String) = runCatching { ranger(JSONObject(a), true) == ranger(JSONObject(b), true) }.getOrDefault(false)
+    fun pareil(a: String, b: String) = runCatching { memes(a) == memes(b) }.getOrDefault(false)
+    private fun memes(t: String): String { val o = JSONObject(t); val c = o.optJSONArray("comptes") ?: JSONArray(); o.put("comptes", (0 until c.length()).map { ranger(c.get(it), true) }.sorted().joinToString("\n")); return ranger(o, true) }
     private fun ranger(x: Any?, simple: Boolean = false): String = when (x) { is JSONObject -> if (simple && x.optString("t") == "s" && x.optString("v").startsWith("{")) runCatching { suivi(JSONObject(x.getString("v"))) }.getOrDefault("?") else x.keys().asSequence().sorted().joinToString(",", "{", "}") { JSONObject.quote(it) + ":" + ranger(x.get(it), simple) }; is JSONArray -> (0 until x.length()).joinToString(",", "[", "]") { ranger(x.get(it), simple) }; is String -> JSONObject.quote(x); else -> x.toString() }
     /** Chaque appli écrit ses reprises à sa façon : seuls comptent le titre, la position et la date. */
     private fun suivi(o: JSONObject) = o.keys().asSequence().sorted().joinToString(",", "{", "}") { k -> val e = o.getJSONObject(k); "$k ${e.optLong("p")} ${e.optLong("t")}" }
-    /** Une valeur de chaque côté, et l'empreinte de la dernière connue : celle qui a changé gagne ; null, elle a été retirée. */
-    fun trancher(ici: String?, la: String?, avant: String?): String? = when { ici == la -> ici; avant == null -> ici ?: la; ici == null -> la?.takeIf { PhoneProtocol.hash(it) != avant }; la == null -> ici.takeIf { PhoneProtocol.hash(it) != avant }; PhoneProtocol.hash(ici) == avant -> la; else -> ici }
+    /** Une valeur de chaque côté, et l'empreinte de la dernière connue : celle qui a changé gagne ; null, elle a été retirée. Première rencontre : le fichier a raison, il sert déjà ailleurs. */
+    fun trancher(ici: String?, la: String?, avant: String?, h: (String) -> String = PhoneProtocol::hash): String? = when { ici == la -> ici; avant == null -> la ?: ici; ici == null -> la?.takeIf { h(it) != avant }; la == null -> ici.takeIf { h(it) != avant }; h(ici) == avant -> la; else -> ici }
+    /** Un profil enfant ne cesse jamais de l'être par accident. [connu] : les deux côtés étaient d'accord un jour ; [change] : c'est ici que cela a changé depuis, et [code] dit qu'un code parental y veille. */
+    fun enfant(ici: Boolean, la: Boolean, connu: Boolean, change: Boolean, code: Boolean): Boolean = if (ici == la) ici else if (!connu) true else if (ici) change else !change || !code
     fun ensembles(x: Set<String>, y: Set<String>, z: Set<String>?): Set<String> = (x + y) - (z.orEmpty() - x) - (z.orEmpty() - y)
 
     /** Ce qui a été retiré d'un côté depuis [avant] l'est des deux ; la reprise la plus récente gagne. */
@@ -167,6 +177,9 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
         fun liste(k: String) = if (memo.length() == 0) null else memo.optString(k).split('\n').filter { it.isNotEmpty() }.toSet()
         val f = lireClair(); if (f == null && memo.length() > 0) throw Parti()
         val la = f?.third?.let { Nuage.lire(it) ?: throw java.io.IOException(ILLISIBLE) }; val neuf = HashMap<String, String>()
+        // deux appareils ont écrit au même instant et le nôtre a perdu : ce qui manque là-bas n'a pas été retiré
+        val rang = la?.appareils?.get(google.lien) ?: 0; if (rang < memo.optInt("rang")) { raz(); return false }
+        val sel = (google.coffret ?: throw CodeVoulu()).cle.joinToString("") { "%02x".format(it) }; fun h(x: String) = PhoneProtocol.hash("$sel|$x")
         val ici = prefs.exportValues(); val tag = PhoneProtocol.tag(ici); val miennes = ici.filterKeys { it in PhoneProtocol.SHARED }
         val avant = runCatching { PrefsCodec.decode(memoire(m).readText()) }.getOrNull()
         val tout = Nuage.fusionner(miennes, la?.valeurs?.get(m).orEmpty(), avant.takeIf { la?.valeurs?.containsKey(m) == true })
@@ -176,34 +189,35 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
         // comptes, mots de passe, clés et profils : ce qui a changé depuis le dernier passage gagne, d'où que cela vienne
         val miens = prefs.accounts.first().filter { !Demo.isDemo(it) }.associateBy { Nuage.marque(it) }; val leurs = la?.comptes.orEmpty().associateBy { Nuage.marque(it) }
         val gardes = (Nuage.ensembles(miens.keys, leurs.keys, liste("comptes")) + Nuage.marque(actif)).sorted()
-        val comptes = gardes.mapNotNull { x -> val a = miens[x]; val b = leurs[x]; val c = b ?: a ?: return@mapNotNull null; val mdp = Nuage.trancher(a?.pass, b?.pass, su("c:$x")) ?: c.pass; neuf["c:$x"] = PhoneProtocol.hash(mdp)
+        val comptes = gardes.mapNotNull { x -> val a = miens[x]; val b = leurs[x]; val c = b ?: a ?: return@mapNotNull null; val mdp = Nuage.trancher(a?.pass, b?.pass, su("c:$x"), ::h) ?: c.pass; neuf["c:$x"] = h(mdp)
             if (a == null) prefs.poserCompte(c.copy(pass = mdp)) else if (a.pass != mdp) prefs.poserCompte(a.copy(pass = mdp)); c.copy(pass = mdp, name = c.name.ifBlank { a?.name.orEmpty() }) }
         miens.filterKeys { it !in gardes }.values.forEach { prefs.retirerCompte(it) }
         val a = Jumelage.cles(ctx); val b = la?.cles.orEmpty(); val cles = HashMap<String, String>()
         for (k in a.keys + b.keys) { val x = a[k]; val y = b[k]
             // en changer ferait perdre la liaison Trakt ou Twitch de cet appareil : il garde la sienne
-            val v = (if (x != null && y != null && (k == "trakt" || k == "twitch")) y else Nuage.trancher(x, y, su("k:$k"))) ?: continue
-            cles[k] = v; neuf["k:$k"] = PhoneProtocol.hash(v) }
+            val v = (if (x != null && y != null && (k == "trakt" || k == "twitch")) y else Nuage.trancher(x, y, su("k:$k"), ::h)) ?: continue
+            cles[k] = v; neuf["k:$k"] = h(v) }
         Jumelage.poserCles(ctx, cles.filter { (k, v) -> a[k] != v && (a[k] == null || k != "trakt" && k != "twitch") }); Jumelage.retirerCles(ctx, a.keys - cles.keys)
 
         val moi = prefs.personnes.first().filter { it.id.isNotEmpty() }.associateBy { Personne.cle(it) }; val eux = la?.personnes.orEmpty().associateBy { Personne.cle(it.copy(id = "x")) }; val code = CodeParental.actif(ctx)
         val noms = (Nuage.ensembles(moi.keys, eux.keys, liste("personnes")) + setOf(qui).filter { it.isNotEmpty() }).sorted(); val attente = ArrayList<String>(); val places = ArrayList<String>()
         fun fiche(p: Personne) = "${p.couleur}|${p.enfant}"
-        val personnes = noms.mapNotNull { x -> val i = moi[x]; val j = eux[x]; val v = Nuage.trancher(i?.let(::fiche), j?.let(::fiche), su("p:$x")) ?: (j ?: i)?.let(::fiche) ?: return@mapNotNull null
-            val p = (j ?: i)!!.copy(couleur = v.substringBefore('|').toInt(), enfant = v.endsWith("true"))
+        val personnes = noms.mapNotNull { x -> val i = moi[x]; val j = eux[x]; val w = Nuage.trancher(i?.let(::fiche), j?.let(::fiche), su("p:$x"), ::h) ?: (j ?: i)?.let(::fiche) ?: return@mapNotNull null
+            val enfant = if (i != null && j != null) Nuage.enfant(i.enfant, j.enfant, su("p:$x") != null, su("p:$x") != h(fiche(i)), code) else w.endsWith("true")
+            val p = (j ?: i)!!.copy(couleur = w.substringBefore('|').toInt(), enfant = enfant); val v = fiche(p)
             // sans code parental, on sortirait d'un profil enfant d'un simple appui : il attend dans le fichier
             if (p.enfant && !code && i?.enfant != true) { attente += p.nom; if (i != null) { places += x; su("p:$x")?.let { neuf["p:$x"] = it } }; return@mapNotNull p }
             if (i != null) { if (fiche(i) != v) prefs.garderPersonne(i.copy(couleur = p.couleur, enfant = p.enfant)); places += x }
             else { val l = prefs.personnes.first(); if (l.size >= Personne.MAX) return@mapNotNull p; prefs.garderPersonne(Personne.neuve(l, p.nom, p.enfant).copy(couleur = p.couleur)); places += x }
-            neuf["p:$x"] = PhoneProtocol.hash(v); p }
+            neuf["p:$x"] = h(v); p }
         (moi - noms.toSet()).values.forEach { prefs.retirerPersonne(it.id) }
 
-        val n = Nuage.ecrire(Nuage.Contenu(comptes, cles, la?.valeurs.orEmpty() + (m to tout), personnes))
-        if (f == null || !Nuage.pareil(n, f.third)) { // quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis
-            if (google.lire()?.second != f?.second) return false; google.ecrire(f?.first, Coffret.fermer(n, google.coffret ?: throw CodeVoulu())) }
+        fun contenu(r: Int) = Nuage.ecrire(Nuage.Contenu(comptes, cles, la?.valeurs.orEmpty() + (m to tout), personnes, la?.autres.orEmpty(), la?.appareils.orEmpty() + if (r > 0) mapOf(google.lien to r) else emptyMap()))
+        var tour = rang; if (f == null || !Nuage.pareil(contenu(rang), f.third)) { tour++ // quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis
+            if (google.lire()?.second != f?.second) return false; google.ecrire(f?.first, Coffret.fermer(contenu(tour), google.coffret ?: throw CodeVoulu())) }
         // pendant un film, ce qui vient d'ailleurs n'est pas encore ici : le noter ferait croire à un retrait
         if (!film) memoire(m).writeText(PrefsCodec.encode(tout, 0))
-        neuf["comptes"] = gardes.joinToString("\n"); neuf["personnes"] = places.joinToString("\n"); neuf["lien"] = google.lien
+        neuf["comptes"] = gardes.joinToString("\n"); neuf["personnes"] = places.joinToString("\n"); neuf["lien"] = google.lien; neuf["rang"] = "$tour"
         sp.edit().putString("memo", JSONObject(neuf as Map<*, *>).toString()).putString("enfants", attente.joinToString("\n")).apply(); return true
     }
     suspend fun oublier(effacer: Boolean) = withContext(Dispatchers.IO) { tour.withLock { val e = if (effacer) runCatching { google.effacer() }.exceptionOrNull()?.message else null

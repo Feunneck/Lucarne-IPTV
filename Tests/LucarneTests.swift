@@ -409,6 +409,28 @@ final class LucarneTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: [j]).write(to: d.appending(path: "liste.json")); try Data(count: 5).write(to: d.appending(path: "x.mp4"))
         XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.map(\.titre), [f.titre])
     }
+    /// Avec Google, chaque retrait suit : le dernier favori, un film décoché, et sans se perdre en changeant de profil.
+    @MainActor func testRetraitsGoogle() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let g = m.echangeGoogle, f = m.vitrine.filmsRecents[0], vu = "vod:\(f.id)"; XCTAssertTrue(g.hasPrefix("google."))
+        func passer(_ v: Echange.Valeurs) async -> Echange.Valeurs { _ = await m.recevoir(v, de: g); let r = m.completer(v, de: g); m.retenirEchange(g, r); return r }
+        let cent = Oeuvre.film(try XCTUnwrap(m.vitrine.filmParId[101])); for k in m.maListe { let n = Int(k.split(separator: "-")[1])!; if let x = k.hasPrefix("film") ? m.vitrine.filmParId[n].map(Oeuvre.film) : m.vitrine.serieParId[n].map(Oeuvre.serie) { m.basculerListe(x) } }; m.postesFavoris.forEach { m.basculerFavori($0) }; XCTAssertTrue(m.maListe.isEmpty); for x in m.enCours { m.oublier(x) }
+        var la = await passer(["fav_vod": .ensemble(["101"]), "continue": .texte("{}"), "watched": .ensemble([vu])])
+        XCTAssertEqual(m.maListe, ["film-101"]); XCTAssertEqual(m.reprises[f.cleListe]?.terminee, true)
+        // Le seul favori retiré ici ne revient pas du fichier, et le film décoché ici le reste.
+        m.basculerListe(cent); m.marquerVu(f, false); la = await passer(la)
+        XCTAssertTrue(m.maListe.isEmpty); XCTAssertEqual(Echange.ensemble(la, "fav_vod"), []); XCTAssertNil(m.reprises[f.cleListe]); XCTAssertFalse(Echange.ensemble(la, "watched").contains(vu))
+        // Coché ici, puis décoché sur la télé.
+        m.marquerVu(f, true); la = await passer(la); XCTAssertTrue(Echange.ensemble(la, "watched").contains(vu))
+        la["watched"] = .ensemble(Echange.ensemble(la, "watched").subtracting([vu])); la = await passer(la)
+        XCTAssertNil(m.reprises[f.cleListe]); XCTAssertFalse(Echange.ensemble(la, "watched").contains(vu))
+        // Un épisode décoché là-bas : la série reste à reprendre, à cet épisode.
+        let s = m.vitrine.seriesRecentes[0], l = try await m.details(.serie(s)).episodes, sid = s.versions[0].id; m.marquerVu([l[0]], s, true, parmi: l); la = await passer(la); let e = "ep:\(sid):\(l[0].id)"; XCTAssertTrue(Echange.ensemble(la, "watched").contains(e))
+        la["watched"] = .ensemble(Echange.ensemble(la, "watched").subtracting([e])); la = await passer(la); XCTAssertFalse(Echange.ensemble(la, "watched").contains(e)); XCTAssertEqual(m.reprise(s, l[0])?.terminee, false); XCTAssertTrue(m.enCours.contains { $0.oeuvre.id == s.cleListe })
+        let stable = await passer(la); XCTAssertTrue(Echange.pareil(stable, la), "Un échange sans nouveauté doit être stable")
+        // Le dernier favori retiré sur la télé part d'ici aussi.
+        m.basculerListe(cent); la = await passer(la); la["fav_vod"] = .ensemble([]); _ = await passer(la); XCTAssertTrue(m.maListe.isEmpty)
+    }
     /// La télé répond, on fusionne, on lui rend ; si elle a changé entre-temps, on repart de ce qu'elle a.
     @MainActor func testLienTele() async throws {
         let r = LienTele.lire(Data("HTTP/1.1 200 OK\r\nETag: \"abc\"\r\nContent-Length: 2\r\n\r\n{}".utf8)); XCTAssertEqual(r.code, 200); XCTAssertEqual(r.marque, "\"abc\""); XCTAssertEqual(r.corps, Data("{}".utf8))

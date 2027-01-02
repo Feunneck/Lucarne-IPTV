@@ -69,10 +69,12 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
         if (!tour.tryLock()) return
         try { Adb.ouvrir(cle, false).use { a -> val (off, la) = Menage.coupees(a); noterControle(la, off) } } catch (e: Exception) { /* débogage fermé, clé illisible : on réessaiera */ } finally { tour.unlock() }
     }
-    private var dernier = 0L
+    private val demarrage = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+    /** Gardé sur la télé : si le menu est relancé entre-temps, elle aura quand même le temps d'enregistrer. */
+    private var dernier = m.change(demarrage)
     /** Des applis ont changé depuis le dernier démarrage : redémarrer finit le travail. */
     val aRedemarrer get() = dernier > 0
-    private fun change() { dernier = android.os.SystemClock.elapsedRealtime() }
+    private fun change() { dernier = android.os.SystemClock.elapsedRealtime(); m.noterChange(demarrage, dernier) }
     /** Une seule conversation à la fois avec la télé. */
     private val tour = Mutex()
     private suspend fun parler(f: (Adb) -> Unit) = tour.withLock {
@@ -114,7 +116,9 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
     fun redemarrer() { renonce = false; faire("La télé enregistre les changements") { a ->
         val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt().coerceAtMost(sur - 5)   // cinq secondes au moins pour changer d'avis
         while (fait < sur && !renonce) { etape = Etape.Travail("La télé enregistre les changements", "Redémarrage dans ${sur - fait} s. Retour pour annuler.", fait, sur); Thread.sleep(1000); fait++ }
-        if (renonce) ecran(a, "Redémarrage annulé. Tu peux le faire plus tard.") else runCatching { a.faire("reboot", 5000) } } }
+        if (renonce) ecran(a, "Redémarrage annulé. Tu peux le faire plus tard.") else { runCatching { a.faire("reboot", 5000) }; Thread.sleep(20_000)
+            // toujours là : la télé a refusé
+            ecran(a, "La télé n'a pas voulu redémarrer. Débranche-la dix secondes : le ménage tiendra.") } } }
 
     companion object {
         fun taille(mo: Int) = if (mo >= 1024) "%.1f\u00a0Go".format(java.util.Locale.FRANCE, mo / 1024f) else "$mo\u00a0Mo"
@@ -201,7 +205,7 @@ private fun Bouton(t: String, modifier: Modifier = Modifier, fort: Boolean = fal
 
 @Composable
 private fun Liste(b: Bilan, cochee: (Inutile) -> Boolean, siennes: Set<String>, accueilFait: Boolean, veilleFaite: Boolean, fini: Boolean, aRedemarrer: Boolean, g: GestesMenage, noms: Map<String, String>) {
-    val gardees = remember(b, noms) { b.miennes.mapNotNull { p -> noms[p]?.let { p to it } }.filter { (p, _) -> !Regex("lucarne|tailscale").containsMatchIn(p) }.sortedByDescending { (p, _) -> b.memoire[p] ?: 0 } }
+    val gardees = remember(b, noms) { b.miennes.mapNotNull { p -> noms[p]?.let { p to it } }.filter { (p, _) -> !Regex("lucarne|vpn|wireguard|zerotier|tailscale").containsMatchIn(p) }.sortedByDescending { (p, _) -> b.memoire[p] ?: 0 } }
     val f = remember { FocusRequester() }; val etat = rememberLazyListState()
     LaunchedEffect(Unit) { f.poser() }
     val n = b.la.count { cochee(it) && it.paquet !in b.coupes && it.paquet !in b.proteges }

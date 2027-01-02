@@ -35,5 +35,8 @@ class Memoire(ctx: Context) {
     /** Le système vu au dernier contrôle du ménage : une mise à jour de la télé rallume souvent ce qui était coupé. */
     var systeme: String? get() = lire("systeme"); set(v) = noter("systeme", v)
     var controle: Long get() = sp.getLong("controle", 0); set(v) = sp.edit().putLong("controle", v).apply()
+    /** L'instant du dernier changement du ménage, valable jusqu'au prochain démarrage : « numéro du démarrage|millisecondes ». */
+    fun change(demarrage: Int): Long = lire("change")?.split("|")?.takeIf { it.size == 2 && it[0] == "$demarrage" }?.get(1)?.toLongOrNull() ?: 0L
+    fun noterChange(demarrage: Int, t: Long) = noter("change", "$demarrage|$t")
     var revenues: Int get() = sp.getInt("revenues", 0); set(v) = sp.edit().putInt("revenues", v).apply()
 }

@@ -5,7 +5,11 @@ import Observation
 /// « Se connecter avec Google » : chacun avec son propre compte. Comptes IPTV, clés, favoris et reprises tiennent dans un seul fichier de
 /// son Drive, chiffré par un code que Google ne connaît pas (`Coffret`). L'accès demandé se limite aux fichiers créés par Lucarne : elle ne voit rien d'autre, et rien ne passe par un autre serveur.
 enum Nuage {
-    struct Contenu { var comptes: [Compte] = [], /* tels qu'écrits par l'autre appareil : nom et chemin que l'iPhone ne connaît pas */ bruts: [String: [String: Any]] = [:], cles: [String: String] = [:], valeurs: [String: Echange.Valeurs] = [:], personnes: [Personne] = [] }
+    struct Contenu { var comptes: [Compte] = [], /* tels qu'écrits par l'autre appareil : nom et chemin que l'iPhone ne connaît pas */ bruts: [String: [String: Any]] = [:], cles: [String: String] = [:], valeurs: [String: Echange.Valeurs] = [:], personnes: [Personne] = []
+        /// Écrits par une autre version, illisibles ici : gardés tels quels, jamais pris pour des retraits.
+        var autres: [[String: Any]] = []
+        /// Combien de fois chaque appareil a écrit : s'il manque une écriture, une autre l'a recouverte.
+        var appareils: [String: Int] = [:] }
     static func empreinte(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
     /// Sous quel nom ranger ce que l'on regarde avec ce compte ; n'en dit rien. La même personne se reconnaît à son prénom.
     static func marque(_ c: Compte, _ personne: String = "") -> String {
@@ -14,19 +18,23 @@ enum Nuage {
     static func lire(_ d: Data) -> Contenu? {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["format"] as? String == "lucarne-nuage", o["version"] as? Int == 1 else { return nil }
         var c = Contenu(comptes: (o["comptes"] as? [[String: Any]] ?? []).compactMap(Jumelage.compte), cles: o["cles"] as? [String: String] ?? [:])
-        for x in o["comptes"] as? [[String: Any]] ?? [] { if let y = Jumelage.compte(x) { c.bruts[marque(y)] = x } }
+        for x in o["comptes"] as? [[String: Any]] ?? [] { if let y = Jumelage.compte(x) { c.bruts[marque(y)] = x } else { c.autres.append(x) } }
+        c.appareils = o["appareils"] as? [String: Int] ?? [:]
         for (k, v) in o["valeurs"] as? [String: Any] ?? [:] { if let x = try? JSONSerialization.data(withJSONObject: v), let y = Echange.lire(x) { c.valeurs[k] = y } }
         c.personnes = (o["personnes"] as? [[String: Any]] ?? []).compactMap { p in (p["nom"] as? String).flatMap { $0.isEmpty ? nil : Personne(id: "x", nom: String($0.prefix(24)), couleur: min(5, max(0, p["couleur"] as? Int ?? 0)), enfant: p["enfant"] as? Bool ?? false) } }
         return c
     }
     static func ecrire(_ c: Contenu) -> Data {
         let v = c.valeurs.mapValues { (try? JSONSerialization.jsonObject(with: Echange.ecrire($0, date: Date(timeIntervalSince1970: 0)))) ?? [:] }
-        return ranger(["format": "lucarne-nuage", "version": 1, "comptes": c.comptes.map { x -> [String: Any] in var b = c.bruts[marque(x)] ?? Jumelage.objet(x); if !x.estListe { b["motDePasse"] = x.motDePasse }; return b }, "cles": c.cles, "valeurs": v, "personnes": c.personnes.map { ["nom": $0.nom, "couleur": $0.couleur, "enfant": $0.enfant] as [String: Any] }] as [String: Any])
+        return ranger(["format": "lucarne-nuage", "version": 1, "comptes": c.comptes.map { x -> [String: Any] in var b = c.bruts[marque(x)] ?? Jumelage.objet(x); if x.estListe { b["guide"] = x.adresseGuide } else { b["motDePasse"] = x.motDePasse }; return b } + c.autres, "appareils": c.appareils, "cles": c.cles, "valeurs": v, "personnes": c.personnes.map { ["nom": $0.nom, "couleur": $0.couleur, "enfant": $0.enfant] as [String: Any] }] as [String: Any])
     }
     private static func ranger(_ o: Any) -> Data { (try? JSONSerialization.data(withJSONObject: o, options: .sortedKeys)) ?? Data() }
     static func pareil(_ a: Data, _ b: Data) -> Bool {
-        guard let x = try? JSONSerialization.jsonObject(with: a), let y = try? JSONSerialization.jsonObject(with: b) else { return false }
-        return simple(x).isEqual(simple(y))
+        guard var x = try? JSONSerialization.jsonObject(with: a) as? [String: Any], var y = try? JSONSerialization.jsonObject(with: b) as? [String: Any] else { return false }
+        // L'ordre des comptes ne dit rien : chaque version a le sien.
+        func comptes(_ o: [String: Any]) -> NSCountedSet { NSCountedSet(array: (o["comptes"] as? [Any] ?? []).map(simple)) }
+        guard comptes(x).isEqual(comptes(y)) else { return false }
+        x["comptes"] = nil; y["comptes"] = nil; return simple(x).isEqual(simple(y))
     }
     /// Chaque appli écrit ses reprises à sa façon : seuls comptent le titre, la position et la date.
     private static func simple(_ x: Any) -> NSObject {
@@ -40,20 +48,22 @@ enum Nuage {
         func date(_ a: Compte) -> Date { let m = marque(a); return c.valeurs.filter { $0.key.hasPrefix(m) }.values.flatMap { Echange.reprises($0).map(\.date) }.max() ?? .distantPast }
         return c.comptes.max { date($0) < date($1) }
     }
-    /// Une valeur de chaque côté, et l'empreinte de la dernière connue : celle qui a changé gagne ; nil, elle a été retirée.
-    static func trancher(_ ici: String?, _ la: String?, _ avant: String?) -> String? {
+    /// Une valeur de chaque côté, et l'empreinte de la dernière connue : celle qui a changé gagne ; nil, elle a été retirée. Première rencontre : le fichier a raison, il sert déjà ailleurs.
+    static func trancher(_ ici: String?, _ la: String?, _ avant: String?, _ h: (String) -> String = empreinte) -> String? {
         if ici == la { return ici }
-        guard let avant else { return ici ?? la }
-        guard let ici else { return la.flatMap { empreinte($0) == avant ? nil : $0 } }
-        guard let la else { return empreinte(ici) == avant ? nil : ici }
-        return empreinte(ici) == avant ? la : ici
+        guard let avant else { return la ?? ici }
+        guard let ici else { return la.flatMap { h($0) == avant ? nil : $0 } }
+        guard let la else { return h(ici) == avant ? nil : ici }
+        return h(ici) == avant ? la : ici
     }
+    /// Un profil enfant ne cesse jamais de l'être par accident. `connu` : les deux côtés étaient d'accord un jour ; `change` : c'est ici que cela a changé depuis, et `code` dit qu'un code parental y veille.
+    static func enfant(_ ici: Bool, _ la: Bool, connu: Bool, change: Bool, code: Bool) -> Bool { ici == la ? ici : !connu ? true : ici ? change : !change || !code }
 }
 
 /// La conversation avec Google : un code à valider, puis un seul fichier. Les jetons restent dans le trousseau.
 final class Google: @unchecked Sendable {
     struct Code: Sendable, Equatable { let appareil: String, code: String, adresse: String, pause: Int, expire: Int }
-    enum Reponse { case attente, relie, refus }
+    enum Reponse { case attente, ralentir, relie, refus }
     struct Panne: LocalizedError { let code: Int; var errorDescription: String? { code == 401 ? "Ton compte Google n'est plus relié." : code == 0 ? "Google ne répond pas. Vérifie Internet." : "Google a répondu \(code)." } }
     /// `lien` change à chaque liaison : ce que l'iPhone a retenu d'une liaison d'avant ne vaut plus rien.
     private struct Etat: Codable { var relance = "", adresse: String?, lien = UUID().uuidString }
@@ -84,13 +94,14 @@ final class Google: @unchecked Sendable {
         let (c, o) = await poster("token", ["client_id": id, "client_secret": secret, "device_code": x.appareil, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"])
         if c == 200 {
             guard let r = o["refresh_token"] as? String else { return .refus }
-            // Sans cette case, Google relie le compte mais refuse le fichier.
-            guard (o["scope"] as? String ?? "").contains(Self.dossier) else { _ = await poster("revoke", ["token": r]); return .refus }
+            // Sans cette case, Google relie le compte mais refuse le fichier. Rien à révoquer : Google délierait aussi les autres appareils.
+            guard (o["scope"] as? String ?? "").contains(Self.dossier) else { return .refus }
             garder(o)
             if let d = try? JSONEncoder().encode(Etat(relance: r, adresse: Self.courriel(o["id_token"] as? String))) { Coffre.secret(coffre, String(decoding: d, as: UTF8.self)) }
             return relie ? .relie : .refus
         }
-        return c == 0 || c >= 500 || ["authorization_pending", "slow_down"].contains(o["error"] as? String ?? "") ? .attente : .refus
+        if o["error"] as? String == "slow_down" { return .ralentir }
+        return c == 0 || c >= 500 || o["error"] as? String == "authorization_pending" ? .attente : .refus
     }
     private func garder(_ o: [String: Any]) { verrou.withLock { jeton = (o["access_token"] as? String).map { ($0, Date.now.addingTimeInterval(Double(o["expires_in"] as? Int ?? 3600) - 120)) } } }
     private static func courriel(_ t: String?) -> String? {
@@ -102,7 +113,7 @@ final class Google: @unchecked Sendable {
         if !force, let j = verrou.withLock({ jeton }), j.1 > .now { return j.0 }
         guard let e = etat else { throw Panne(code: 401) }
         let (c, o) = await poster("token", ["client_id": id, "client_secret": secret, "refresh_token": e.relance, "grant_type": "refresh_token"])
-        if c == 400, o["error"] as? String == "invalid_grant" { oublier(); throw Panne(code: 401) }
+        if c == 400, o["error"] as? String == "invalid_grant" { delier(); throw Panne(code: 401) }
         guard c == 200, let j = o["access_token"] as? String else { throw Panne(code: c) }
         garder(o); return j
     }
@@ -127,6 +138,8 @@ final class Google: @unchecked Sendable {
         verrou.withLock { jeton = nil }; coffret = a.coffret
         if let d = try? JSONEncoder().encode(Etat(relance: a.relance, adresse: a.adresse)) { Coffre.secret(coffre, String(decoding: d, as: UTF8.self)) }
     }
+    /// Google ne reconnaît plus cet iPhone : il faudra le relier, mais son code Lucarne reste bon.
+    private func delier() { verrou.withLock { jeton = nil }; Coffre.secret(coffre, nil) }
     /// Délie cet appareil ; les autres restent reliés.
     func oublier() { verrou.withLock { jeton = nil }; Coffre.secret(coffre, nil); coffret = nil }
 
@@ -194,7 +207,7 @@ final class SynchroGoogle {
     private func attendre() async -> String? { await withCheckedContinuation { suite = $0 } }
     private func montrer(_ c: String) async { aNoter = Coffret.lisible(c); _ = await attendre(); aNoter = nil }
     /// Oublie ce qui a été échangé, pas ce que l'iPhone a : au prochain passage, tout se complète et rien n'est pris pour un retrait.
-    private func raz() { for k in ["google.le", "google.memo", "google.enfants"] { reglages.removeObject(forKey: k) }; enfants = []; magasin?.oublierEchange(Self.de) }
+    private func raz() { for k in ["google.le", "google.memo", "google.enfants"] { reglages.removeObject(forKey: k) }; enfants = []; magasin?.oublierGoogle() }
     private func neuf() async -> String? {
         raz()
         if let k = google.coffret { return k.code }
@@ -225,7 +238,6 @@ final class SynchroGoogle {
     @ObservationIgnored private weak var magasin: Magasin?
     @ObservationIgnored private var cadence: Task<Void, Never>?
     @ObservationIgnored private let reglages = UserDefaults.standard
-    private static let de = "google"
 
     init(_ g: Google = Google()) { google = g; relie = g.relie; adresse = g.adresse; le = UserDefaults.standard.object(forKey: "google.le") as? Date }
     var possible: Bool { google.possible }
@@ -246,10 +258,10 @@ final class SynchroGoogle {
         magasin = m; erreur = nil; occupe = true; defer { occupe = false; code = nil }
         if !google.relie {
             guard let c = await google.demanderCode() else { erreur = "Google ne répond pas. Vérifie Internet, puis réessaie."; return nil }
-            code = c; let fin = Date.now.addingTimeInterval(Double(c.expire)); var oui = false
+            code = c; var pause = Double(c.pause); let fin = Date.now.addingTimeInterval(Double(c.expire)); var oui = false
             attente: while !oui, Date.now < fin {
-                try? await Task.sleep(for: .seconds(c.pause)); if Task.isCancelled { return nil }
-                switch await google.verifier(c) { case .relie: oui = true; case .refus: break attente; case .attente: break }
+                try? await Task.sleep(for: .seconds(pause)); if Task.isCancelled { return nil }
+                switch await google.verifier(c) { case .relie: oui = true; case .refus: break attente; case .ralentir: pause += 5; case .attente: break }
             }
             code = nil; relire()
             guard oui else { erreur = "Le code n'a pas été validé. Sur la page de Google, pense à cocher la case des fichiers de Lucarne."; return nil }
@@ -281,12 +293,16 @@ final class SynchroGoogle {
         let memo = reglages.dictionary(forKey: "google.memo") as? [String: String] ?? [:], f = try await lireClair(); var la: Nuage.Contenu?
         if f == nil, !memo.isEmpty { throw ErreurGoogle.parti }
         if let f { guard let x = Nuage.lire(f.texte) else { throw ErreurGoogle.illisible }; la = x }
+        // Deux appareils ont écrit au même instant et le nôtre a perdu : ce qui manque là-bas n'a pas été retiré.
+        let rang = la?.appareils[google.lien] ?? 0; if rang < Int(memo["rang"] ?? "") ?? 0 { raz(); return false }
+        guard let sel = google.coffret?.cle.map({ String(format: "%02x", $0) }).joined() else { throw ErreurGoogle.code }
+        func h(_ x: String) -> String { Nuage.empreinte(sel + "|" + x) }
         let v = la?.valeurs[k] ?? [:]
         guard m.session == session, m.personne.cle == qui else { return false }
-        if la?.valeurs[k] == nil { m.oublierEchange(Self.de) }
-        _ = await m.recevoir(v, de: Self.de)
+        let de = m.echangeGoogle; if la?.valeurs[k] == nil { m.oublierEchange(de) }
+        _ = await m.recevoir(v, de: de)
         guard m.session == session, m.personne.cle == qui else { return false }
-        let tout = m.completer(v, de: Self.de).filter { ["fav_live", "fav_vod", "fav_series", "continue", "watched"].contains($0.key) }
+        let tout = m.completer(v, de: de).filter { ["fav_live", "fav_vod", "fav_series", "continue", "watched"].contains($0.key) }
 
         // Comptes, mots de passe, clés et profils : ce qui a changé depuis le dernier passage gagne, d'où que cela vienne.
         var neuf: [String: String] = [:]
@@ -295,14 +311,14 @@ final class SynchroGoogle {
         let gardes = Echange.fusionner(ici: Set(miens.keys), la: Set(leurs.keys), avant: liste("comptes")).union([Nuage.marque(actif)])
         var comptes: [Compte] = []
         for x in gardes { guard var c = miens[x] ?? leurs[x] else { continue }
-            c.motDePasse = Nuage.trancher(miens[x]?.motDePasse, leurs[x]?.motDePasse, memo["c:" + x]) ?? c.motDePasse
-            neuf["c:" + x] = Nuage.empreinte(c.motDePasse); comptes.append(c); if miens[x] != c { m.retenir(c) } }
+            c.motDePasse = Nuage.trancher(miens[x]?.motDePasse, leurs[x]?.motDePasse, memo["c:" + x], h) ?? c.motDePasse
+            neuf["c:" + x] = h(c.motDePasse); comptes.append(c); if miens[x] != c { m.retenir(c) } }
         for (x, c) in miens where !gardes.contains(x) { m.oublierProfil(.init(compte: c)) }
         let a = m.clesUtilisateur, b = la?.cles ?? [:]; var cles: [String: String] = [:]
         for x in Set(a.keys).union(b.keys) {
             // En changer ferait perdre la liaison Trakt ou Twitch de cet iPhone : il garde la sienne.
             let fixe = a[x] != nil && b[x] != nil && ["trakt", "twitch"].contains(x)
-            if let y = fixe ? b[x] : Nuage.trancher(a[x], b[x], memo["k:" + x]) { cles[x] = y; neuf["k:" + x] = Nuage.empreinte(y) }
+            if let y = fixe ? b[x] : Nuage.trancher(a[x], b[x], memo["k:" + x], h) { cles[x] = y; neuf["k:" + x] = h(y) }
         }
         m.poserCles(cles.filter { a[$0.key] != $0.value && (a[$0.key] == nil || !["trakt", "twitch"].contains($0.key)) }, retirer: Set(a.keys).subtracting(cles.keys))
 
@@ -312,27 +328,29 @@ final class SynchroGoogle {
         func fiche(_ p: Personne) -> String { "\(p.couleur)|\(p.enfant)" }
         for x in noms {
             let i = moi[x]; guard var p = eux[x] ?? i else { continue }
-            let w = Nuage.trancher(i.map(fiche), eux[x].map(fiche), memo["p:" + x]) ?? fiche(p)
-            p.couleur = Int(w.split(separator: "|")[0]) ?? p.couleur; p.enfant = w.hasSuffix("true"); personnes.append(p)
+            let w = Nuage.trancher(i.map(fiche), eux[x].map(fiche), memo["p:" + x], h) ?? fiche(p)
+            p.couleur = Int(w.split(separator: "|")[0]) ?? p.couleur; p.enfant = w.hasSuffix("true")
+            if let i, let j = eux[x] { p.enfant = Nuage.enfant(i.enfant, j.enfant, connu: memo["p:" + x] != nil, change: memo["p:" + x] != h(fiche(i)), code: CodeParental.actif) }
+            let z = fiche(p); personnes.append(p)
             // Sans code parental, on sortirait d'un profil enfant d'un simple appui : il attend dans le fichier.
             if p.enfant, !CodeParental.actif, i?.enfant != true { attente.append(p.nom); if i != nil { places.append(x); neuf["p:" + x] = memo["p:" + x] }; continue }
-            if var n = i { if fiche(n) != w { n.couleur = p.couleur; n.enfant = p.enfant; m.garder(n) } }
+            if var n = i { if fiche(n) != z { n.couleur = p.couleur; n.enfant = p.enfant; m.garder(n) } }
             else { guard m.personnes.count < Personne.max else { continue }; var n = Personne.neuve(m.personnes, p.nom, p.enfant); n.couleur = p.couleur; m.garder(n) }
-            places.append(x); neuf["p:" + x] = Nuage.empreinte(w)
+            places.append(x); neuf["p:" + x] = h(z)
         }
         for (x, p) in moi where !noms.contains(x) { await m.retirer(p) }
         guard m.session == session else { return false }
 
         // Toujours dans le même ordre : un fichier identique n'est pas renvoyé.
-        let d = Nuage.ecrire(.init(comptes: comptes.sorted { Nuage.marque($0) < Nuage.marque($1) }, bruts: la?.bruts ?? [:], cles: cles, valeurs: (la?.valeurs ?? [:]).merging([k: tout]) { _, n in n }, personnes: personnes))
-        if f == nil || !Nuage.pareil(d, f!.texte) {
+        func contenu(_ r: Int) -> Data { Nuage.ecrire(.init(comptes: comptes.sorted { Nuage.marque($0) < Nuage.marque($1) }, bruts: la?.bruts ?? [:], cles: cles, valeurs: (la?.valeurs ?? [:]).merging([k: tout]) { _, n in n }, personnes: personnes, autres: la?.autres ?? [], appareils: (la?.appareils ?? [:]).merging(r > 0 ? [google.lien: r] : [:]) { _, n in n })) }
+        var tour = rang; if f == nil || !Nuage.pareil(contenu(rang), f!.texte) { tour += 1
             // Quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis.
             if try await google.version() != f?.version { return false }
-            guard let c = google.coffret, let x = Coffret.fermer(d, c) else { throw ErreurGoogle.code }
+            guard let c = google.coffret, let x = Coffret.fermer(contenu(tour), c) else { throw ErreurGoogle.code }
             try await google.ecrire(f?.numero, x)
         }
         guard m.session == session else { return false }
-        m.retenirEchange(Self.de, tout); neuf["comptes"] = gardes.joined(separator: "\n"); neuf["personnes"] = places.joined(separator: "\n"); neuf["lien"] = google.lien; reglages.set(neuf, forKey: "google.memo"); enfants = attente; reglages.set(attente, forKey: "google.enfants")
+        m.retenirEchange(de, tout); neuf["comptes"] = gardes.joined(separator: "\n"); neuf["personnes"] = places.joined(separator: "\n"); neuf["lien"] = google.lien; neuf["rang"] = String(tour); reglages.set(neuf, forKey: "google.memo"); enfants = attente; reglages.set(attente, forKey: "google.enfants")
         return true
     }
     private enum ErreurGoogle: LocalizedError { case illisible, code, parti; var errorDescription: String? { self == .parti ? "Lucarne n'a plus rien dans ton Google Drive : le fichier a été effacé. Relie à nouveau cet iPhone si tu veux le recréer." : self == .code ? "Le code Lucarne a changé, ou n'est pas connu de cet iPhone." : "Le fichier de Lucarne dans ce Google Drive est illisible. Mets Lucarne à jour." } }

@@ -41,6 +41,8 @@ final class Twitch {
         client = s; erreur = nil; etape = .relier; return true
     }
     func changerClient() { erreur = nil; etape = .client }
+    /// L'identifiant a été retiré sur un autre appareil.
+    func retirerClient() { oublier(); client = ""; etape = depart }
     func oublier() { let j = jetons, c = client, f = repondre; jetons = nil; suivis = nil; tendances = nil; lu = .distantPast; etape = depart
         if let j { Task { _ = await f(Self.formulaire("revoke", ["client_id": c, "token": j.jeton])) } } }
 
