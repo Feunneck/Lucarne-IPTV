@@ -53,7 +53,9 @@ menage; photo revenues; ok "applis revenues signalées" a_lecran "sont revenues"
 echo "== au repos"; for i in $(seq 1 45); do adb shell input keyevent 20; done; sleep 1; photo bas; A=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); k 23; sleep 5; photo repos; B=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); echo "$A -> $B"; a_lecran "au repos|Au repos" && ok "une appli au repos" test "$A" != "$B"; k 23; sleep 5
 for i in $(seq 1 45); do adb shell input keyevent 19; done; sleep 1; clic "Tout remettre"; sleep 4; attendre "comme avant" 20; photo remis; off > fin.txt; ok "tout est comme avant" cmp avant.txt fin.txt
 k 4; sleep 2; ok "Retour ramène à l'accueil" a_lecran "Nouveautés films"; R=$(centre "Réglages\""); clic "Réglages\""; sleep 2; E=$(centre "Éteindre dans"); k 4
-echo "== la garde"; garde oui; adb shell am start -a android.settings.SETTINGS; sleep 4; k 3; sleep 4; photo bouton-accueil; ok "le bouton Accueil ouvre le menu" premiere
+echo "== la garde"; garde oui; adb shell am start -a android.settings.SETTINGS; sleep 4; k 3; sleep 4; photo bouton-accueil
+# Le tutoriel de Google ne se montre qu'une fois, par-dessus tout : un deuxième appui et c'est réglé.
+premiere || { k 4 3; sleep 4; }; ok "le bouton Accueil ouvre le menu" premiere
 adb shell dumpsys meminfo $P | grep -E "TOTAL PSS|TOTAL:"; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|90th"
 echo "== minuterie"; adb shell svc power stayon false; chez; adb shell input tap $R; sleep 2; adb shell input tap $E; sleep 2; photo minuterie; k 23 23; T=$(date +%s); sleep 2; photo reglee
 echo "== le menu relancé garde la minuterie"; adb shell am crash $P; sleep 15; chez; adb shell input tap $R; sleep 2; photo relance; k 4

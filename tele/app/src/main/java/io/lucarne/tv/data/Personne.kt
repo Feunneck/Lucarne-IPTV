@@ -16,6 +16,6 @@ data class Personne(val id: String, val nom: String, val couleur: Int = 0, val e
         fun active(l: List<Personne>, id: String?) = l.firstOrNull { it.id == id.orEmpty() } ?: l.first { it.id.isEmpty() }
         fun neuve(l: List<Personne>, nom: String, enfant: Boolean) = Personne(java.util.UUID.randomUUID().toString().filter(Char::isLetterOrDigit).take(6), nom.trim().take(24), (TEINTES.indices.firstOrNull { c -> l.none { it.couleur == c } } ?: l.size % TEINTES.size), enfant)
         /** La même personne sur la télé et le téléphone se reconnaît à son prénom : les reprises ne se mélangent pas. */
-        fun cle(p: Personne) = if (p.id.isEmpty()) "" else "~" + Search.norm(p.nom)
+        fun cle(p: Personne) = if (p.id.isEmpty()) "" else "~" + Search.norm(p.nom.lowercase().replace("ß", "ss"))   // comme l'iPhone
     }
 }

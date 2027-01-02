@@ -44,7 +44,7 @@ final class JumelageTests: XCTestCase {
         func l(_ u: String) -> String { ListeM3U.lien(u).flatMap { Compte(liste: $0, guide: "") }.map { Nuage.marque($0) } ?? "refusé" }
         func p(_ n: String) -> String { Personne(id: "x", nom: n, couleur: 0, enfant: false).cle }
         XCTAssertEqual([x("http://mon_serveur.exemple.fr:8080", "Demo"), x("https://Exemple.FR/chemin/", "ÉLODIE"), x("192.168.1.9:80", "a b"), l("http://mon_hote.exemple.fr/l.m3u?t={x}"), l("https://exemple.fr/été.m3u"), p("Élodie"), p("Jean-Paul"), p("Zoé 2"), p("Straße"), p("🦊 Max"), p("Œuvre"), p("Øyvind"), p("Иван")],
-                       ["b2d124d3b27bdef7", "bab636986345fe79", "903020f2f3dc5e2a", "ddb9577833a491d9", "4cfdd019f3294938", "~elodie", "~jean paul", "~zoe 2", "~straße", "~max", "~œuvre", "~øyvind", "~иван"])
+                       ["b2d124d3b27bdef7", "bab636986345fe79", "903020f2f3dc5e2a", "ddb9577833a491d9", "4cfdd019f3294938", "~elodie", "~jean paul", "~zoe 2", "~strasse", "~max", "~œuvre", "~øyvind", "~иван"])
         let t = Data(#"{"format":"lucarne-nuage","version":1,"comptes":[{"nom":"","serveur":"","utilisateur":"","motDePasse":"","futur":1},{"nom":"Salon","serveur":"http://mon_serveur.exemple.fr:8080","utilisateur":"Demo","motDePasse":"p"}],"cles":{},"valeurs":{},"personnes":[],"appareils":{"a":3}}"#.utf8)
         let c = try XCTUnwrap(Nuage.lire(t)); XCTAssertEqual(c.comptes.count, 1); XCTAssertEqual(c.autres.count, 1); XCTAssertEqual(c.appareils, ["a": 3]); XCTAssertTrue(Nuage.pareil(t, Nuage.ecrire(c)), "l'inconnu est gardé, dans n'importe quel ordre")
         for c in [true, false] { XCTAssertTrue(Nuage.enfant(false, true, connu: false, change: true, code: c)); XCTAssertTrue(Nuage.enfant(true, false, connu: false, change: true, code: c)) }

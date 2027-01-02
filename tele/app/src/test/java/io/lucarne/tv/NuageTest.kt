@@ -32,7 +32,7 @@ class NuageTest {
         fun x(h: String, u: String) = Nuage.marque(Account(LoginLink.host(h)!!, u, "p"))
         fun l(u: String) = Nuage.marque(M3u.compte(M3u.lien(u)!!, "", ""))
         fun p(n: String) = Personne.cle(Personne("x", n, 0))
-        println("VEC " + listOf(x("http://mon_serveur.exemple.fr:8080", "Demo"), x("https://Exemple.FR/chemin/", "ÉLODIE"), x("192.168.1.9:80", "a b"), l("http://mon_hote.exemple.fr/l.m3u?t={x}"), l("https://exemple.fr/été.m3u"), p("Élodie"), p("Jean-Paul"), p("Zoé 2"), p("Straße"), p("🦊 Max"), p("Œuvre"), p("Øyvind"), p("Иван")))
+        assertEquals(listOf("b2d124d3b27bdef7", "bab636986345fe79", "903020f2f3dc5e2a", "ddb9577833a491d9", "4cfdd019f3294938", "~elodie", "~jean paul", "~zoe 2", "~strasse", "~max", "~œuvre", "~øyvind", "~иван"), listOf(x("http://mon_serveur.exemple.fr:8080", "Demo"), x("https://Exemple.FR/chemin/", "ÉLODIE"), x("192.168.1.9:80", "a b"), l("http://mon_hote.exemple.fr/l.m3u?t={x}"), l("https://exemple.fr/été.m3u"), p("Élodie"), p("Jean-Paul"), p("Zoé 2"), p("Straße"), p("🦊 Max"), p("Œuvre"), p("Øyvind"), p("Иван")))
         val inconnu = """{"nom":"","serveur":"","utilisateur":"","motDePasse":"","futur":1}"""; val t = """{"format":"lucarne-nuage","version":1,"comptes":[$inconnu,{"nom":"Salon","serveur":"http://mon_serveur.exemple.fr:8080","utilisateur":"Demo","motDePasse":"p"}],"cles":{},"valeurs":{},"personnes":[],"appareils":{"a":3}}"""
         val c = Nuage.lire(t)!!; assertEquals(1, c.comptes.size); assertEquals(1, c.autres.size); assertEquals(3, c.appareils["a"]); assertTrue("l'inconnu est gardé, dans n'importe quel ordre", Nuage.pareil(t, Nuage.ecrire(c))) }
     @Test fun allerRetour() {
