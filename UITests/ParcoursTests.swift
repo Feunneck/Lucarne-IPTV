@@ -30,9 +30,12 @@ final class ParcoursTests: XCTestCase {
 
     @MainActor func test1Connexion() {
         let app = XCUIApplication(); app.launch()
-        XCTAssertTrue(app.buttons["choix-xtream"].waitForExistence(timeout: 40)); sleep(1); photo("01-connexion")
-        app.buttons["choix-m3u"].tap(); XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 8)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01b-m3u")
-        app.buttons["Revenir au choix"].tap(); app.buttons["choix-xtream"].tap(); XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 8)); sleep(1); photo("01c-xtream")
+        XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 40)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01-connexion")
+        app.buttons["Lien M3U"].tap(); sleep(1); photo("01b-m3u"); app.buttons["Compte Xtream"].tap()
+        app.swipeUp(); app.buttons["avec-iphone"].tap(); XCTAssertTrue(app.staticTexts["Lis ce code avec ton iPhone"].waitForExistence(timeout: 15), "Le QR code ne s'affiche pas"); sleep(1); photo("01c-qr")
+        // Seules les versions bâties par le projet portent l'identifiant de Google.
+        app.buttons["Fermer"].firstMatch.tap(); sleep(1)
+        if app.buttons["avec-google"].exists { app.buttons["avec-google"].tap(); XCTAssertTrue(app.buttons["Copier et ouvrir Google"].waitForExistence(timeout: 30), "Google ne donne pas de code"); sleep(1); photo("01d-google") }
     }
     @MainActor func test2Direct() {
         let app = ouvrir()
@@ -73,7 +76,7 @@ final class ParcoursTests: XCTestCase {
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
     }
-    /// Les nouveautés de la 3.0 : profils, menus masqués, Twitch.
+    /// Profils, menus masqués, Twitch.
     @MainActor func test0Nouveautes() {
         let app = ouvrir(["-profils", "-twitch"])
         XCTAssertTrue(app.buttons["personne-Camille"].waitForExistence(timeout: 40), "« Qui regarde ? » ne s'ouvre pas"); sleep(1); photo("60-qui")

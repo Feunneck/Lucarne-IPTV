@@ -67,6 +67,8 @@ final class LienTele {
         default: etape = .echec("La télé ne répond pas. Vérifie que Lucarne est ouvert dessus et que l'iPhone est sur le même Wi-Fi.")
         }
     }
+    /// Connectée par QR code : la clé est déjà partagée.
+    func adopter(nom: String, cle: String, appareil: String) { for x in reliees where x.appareil == appareil { oublier(x) }; reliees.append(Tele(nom: nom, cle: cle, appareil: appareil)) }
     func oublier(_ t: Tele) { reliees.removeAll { $0.id == t.id }; magasin?.oublierEchange(t.id); etape = .repos }
     func oublierTout() { for t in reliees { magasin?.oublierEchange(t.id) }; reliees = []; arreter() }
 

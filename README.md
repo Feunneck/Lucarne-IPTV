@@ -52,6 +52,7 @@ Chaque version a sa note dans les [nouveautés](NOUVEAUTES.md), avec le lien ver
 ## Sur tous les appareils
 
 * Connexion avec un compte Xtream ou un lien M3U, et son guide XMLTV
+* Sur un nouvel appareil, rien à retaper : un QR code lu par l'iPhone, ou ton propre compte Google
 * Un profil par personne, dont des profils enfant, et un code parental
 * Chaque menu se masque : sport, Twitch, films, guide…
 * Twitch avec ton compte : chaînes suivies, directs, jeux et tchat
@@ -150,20 +151,32 @@ L'image est lue par [mpv](https://mpv.io), avec la carte graphique. Le code est 
   <img src="docs/menu-nuit.webp" width="49%" alt="Le menu, la nuit">
   <img src="docs/menu-pluie.webp" width="49%" alt="Le menu, un soir de pluie">
   <img src="docs/menu-aube.webp" width="49%" alt="Le menu, à l'aube">
-  <img src="docs/menu-veille.webp" width="49%" alt="L'écran de veille">
+  <img src="docs/menu-menage.webp" width="49%" alt="Le ménage">
 </p>
 
 Un écran d'accueil à mettre à la place de celui du boîtier, facultatif :
 
-* Les nouveautés de ton compte, tes applis dans l'ordre que tu veux, et tes chaînes Twitch en direct
+* Tes applis d'abord, dans l'ordre que tu veux ; les nouveautés de ton compte et tes chaînes Twitch en direct montent quand tu descends
 * La lucarne change avec l'heure et la météo de ta ville : nuit, aube, jour, soir, pluie, neige
-* Un écran de veille assorti
+* Un volet pour l'essentiel : extinction programmée, écran de veille, réseau, réglages de la télé
 * Ni pub, ni recommandations
-* Un **ménage** qui coupe, sans rien supprimer, les pubs, mesures et applis inutiles qui ralentissent la télé — directement depuis le canapé, sans PC ni clé USB, et réversible d'un appui. L'accueil, le Play Store, le son et les prises HDMI ne sont jamais touchés ; une coupure malheureuse se défait toute seule en une minute si la télé réagit mal. La liste des applis connues s'appuie sur les bases communautaires [cleanyourtv](https://github.com/gathin23/cleanyourtv) (MIT) et [Universal Android Debloater](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation) (GPL-3).
+* Un **ménage** qui coupe, sans rien supprimer, les pubs, mesures et applis inutiles qui ralentissent la télé, depuis le canapé, sans PC ni clé USB. Tout se remet d'un appui. L'accueil de Google, le Play Store, le son et les prises HDMI ne sont jamais proposés, et une coupure malheureuse se défait toute seule en une minute si la télé réagit mal. Si une mise à jour rallume des applis, le menu te le dit. La liste s'appuie sur les bases communautaires [cleanyourtv](https://github.com/gathin23/cleanyourtv) (MIT) et [Universal Android Debloater](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation) (GPL-3).
 
-## Entre les deux
+## D'un appareil à l'autre
 
-Commence un film sur la télé, finis-le dans le lit. Une fois l'iPhone relié avec un code à quatre chiffres, les reprises, les favoris, « Ma liste » et les épisodes vus passent d'un appareil à l'autre quand Lucarne est ouvert sur les deux. Tout se fait sur ton Wi-Fi, sans serveur ni compte, et tes identifiants IPTV ne sont pas échangés.
+### Avec l'iPhone
+
+Sur la télé, le Fold, l'iPad ou le PC, choisis *Avec mon iPhone* (*Avec mon téléphone* sur la télé) : un QR code s'affiche. Dans Lucarne sur l'iPhone, *Réglages*, *Connecter un autre appareil*, lis le code et confirme. Le compte, les clés, les favoris et les reprises arrivent chiffrés par ton Wi-Fi. Si l'iPhone est relié à Google, l'autre appareil l'est aussi, et tout reste à jour ensuite.
+
+### Avec Google
+
+*Se connecter avec Google* garde tes comptes, tes clés, tes profils, tes favoris et tes reprises dans un fichier de ton propre Google Drive. Ce fichier est chiffré avec un **code Lucarne** de 12 caractères que l'appli te donne la première fois. Note-le : sans lui, personne ne peut ouvrir le fichier, toi compris. Le détail est dans [Confidentialité](CONFIDENTIALITE.md).
+
+Trakt et Twitch demandent un code sur chaque appareil, et le code parental se choisit sur chacun.
+
+### Reprises sur le même Wi-Fi
+
+Commence un film sur la télé, finis-le dans le lit. Sans Google, une fois l'iPhone relié avec un code à quatre chiffres, les reprises, les favoris, « Ma liste » et les épisodes vus passent d'un appareil à l'autre quand Lucarne est ouvert sur les deux. Tout se fait sur ton Wi-Fi, sans serveur ni compte, et tes identifiants IPTV ne sont pas échangés.
 
 Pour relier : sur la télé, *Réglages*, *Sauvegarde*, *Relier un iPhone*. Sur l'iPhone, *Réglages*, *Lucarne sur la télé*.
 
@@ -265,6 +278,13 @@ Les clés TMDB, football-data et API-Sports sont facultatives : `tmdbKey`, `foot
 ## Où vont tes identifiants
 
 Dans le trousseau de l'iPhone, chiffrés avec le Keystore d'Android sur la télé, ou avec la protection des données de Windows (DPAPI) sur un PC. L'appli les envoie à ton serveur, et c'est tout. Il n'y a pas de compte à créer, pas de pub et pas de statistiques.
+
+Si tu choisis Google, ils vont aussi dans ton Google Drive, chiffrés avant de partir. Le projet n'a pas de serveur : personne ici ne voit ton adresse, ton fichier ni ton code. Lucarne n'a accès qu'au fichier qu'il crée, pas au reste de ton Drive. Tout est expliqué dans [Confidentialité](CONFIDENTIALITE.md).
+
+Deux précautions :
+
+* Installe Lucarne depuis cette page seulement. Une copie trouvée ailleurs pourrait avoir été modifiée.
+* Ne valide jamais sur Google un code que quelqu'un t'envoie. Le seul bon code est celui affiché sur ton écran.
 
 Le menu envoie à [Open-Meteo](https://open-meteo.com) la position de ta ville, à une dizaine de kilomètres près.
 

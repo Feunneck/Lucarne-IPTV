@@ -58,7 +58,7 @@ class EcransTest {
     private val films = listOf("Lune Froide", "Forêt Rouge", "Le Signal", "Haute Mer", "Sable et Silence", "Orbite Neuf", "Mariage en Kit", "Le Dernier Phare", "Trois Jours en Mai", "Protocole Zéro", "Une Valise de Trop").mapIndexed { i, t -> Film(t, "Ajouté le 28 déc.", if (i == 5) null else "https://x/film/$i", "lucarne://vod/$i") }
     private fun appli(n: String, fond: Long, encre: Int, large: Boolean = true): Appli { val b = Bitmap.createBitmap(if (large) 356 else 144, if (large) 200 else 144, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(fond.toInt()); val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = encre; textSize = 48f; textAlign = Paint.Align.CENTER }
         if (large) c.drawText(n, 178f, 116f, p) else c.drawCircle(72f, 72f, 40f, p); return Appli("p.$n", n, b, large, fond.toInt()) }
-    private val applis by lazy { listOf(appli("Lucarne", 0xFF2C5A4A, 0xFFF8D987.toInt()), appli("Zénith", 0xFF101010, -1), appli("Vidéo", 0xFFF4F1EA, 0xFFC4251C.toInt()), appli("Radio des Toits", 0xFF1A2824, 0xFF8FC2AB.toInt(), false), appli("Ciné+", 0xFF5B36A8, -1)) }
+    private val applis by lazy { listOf(appli("Lucarne", 0xFF2C5A4A, 0xFFF8D987.toInt()), appli("Zénith", 0xFF101010, -1), appli("Vidéo", 0xFFF4F1EA, 0xFFC4251C.toInt()), appli("Radio des Toits", 0xFF1A2824, 0xFF8FC2AB.toInt(), false), appli("Cinélune", 0xFF5B36A8, -1)) }
     private val directs = listOf(Direct("a", "Mirabelle", "Jeu de plateforme", "", 12400, "https://x/direct/0"), Direct("b", "LeGrenier", "Cuisine et bavardage", "", 3149, "https://x/direct/1"), Direct("c", "Pixelune", "Course", "", 8700, "https://x/direct/3"), Direct("d", "Tonton Vis", "Bricolage", "", 940, null), Direct("e", "Nox", "Stratégie", "", 21000, "https://x/direct/5"), Direct("f", "Azur", "Aventure", "", 5000, "https://x/direct/6"))
     private fun montrer(nom: String, e: Etat, touches: List<Int> = emptyList()) {
         val ctx = paparazzi.context
@@ -72,23 +72,32 @@ class EcransTest {
         paparazzi.gif(v, nom, 0, 3000, 30)
     }
     private val nuit = Meteo(17, 0, false, 420, 1260, 0)
-    @Test fun accueil() = montrer("nuit", Etat("21:30", "Rivebelle", nuit, Ciel.NUIT, films, applis, Suivis.Liste(directs)), listOf(0, 0))
-    @Test fun finDeRangee() = montrer("fin", Etat("07:10", "Rivebelle", Meteo(11, 2, true, 420, 1260, 0), Ciel.AUBE, films, applis, Suivis.Liste(directs)), List(10) { 0 })
-    @Test fun surAppli() = montrer("appli", Etat("19:45", "Rivebelle", Meteo(19, 3, true, 420, 1260, 0), Ciel.SOIR, films, applis, Suivis.Liste(emptyList())), listOf(1, 0))
-    @Test fun surDirect() = montrer("direct", Etat("22:15", "Saint-Jean-de-la-Montagne-aux-Bois", Meteo(12, 61, false, 420, 1260, 0), Ciel.PLUIE, films, applis, Suivis.Liste(directs)), listOf(1, 1, 0))
-    @Test fun premierJour() = montrer("vide", Etat("14:05", null, null, Ciel.JOUR, null, applis.take(2), Suivis.ARelier))
+    private fun etat(h: String = "21:30", m: Meteo? = nuit, c: Ciel = Ciel.NUIT, f: List<Film>? = films, l: List<Appli> = applis, t: Suivis? = Suivis.Liste(directs), prises: Boolean = false, sans: Boolean = false, sobre: Boolean = false, mf: Boolean = true, mot: String? = null, main: String? = null, ville: String = "Rivebelle") =
+        Etat(h, ville, m, c, f, l, t, prises = prises, sansLucarne = sans, jour = "Samedi 2 janvier", sobre = sobre, montrerFilms = mf, mot = mot, alerte = mot != null, enMain = main)
+    @Test fun accueil() = montrer("nuit", etat(), listOf(0, 0, 0, 0))
+    @Test fun aube() = montrer("aube", etat("07:10", Meteo(11, 2, true, 420, 1260, 0), Ciel.AUBE), listOf(0, 0))
+    @Test fun pluie() = montrer("pluie", etat("22:15", Meteo(12, 61, false, 420, 1260, 0), Ciel.PLUIE), listOf(0, 0, 0))
+    @Test fun surFilm() = montrer("film", etat("07:10", Meteo(11, 2, true, 420, 1260, 0), Ciel.AUBE), listOf(1) + List(3) { 0 })
+    @Test fun finDeRangee() = montrer("fin", etat("07:10", Meteo(11, 2, true, 420, 1260, 0), Ciel.AUBE), listOf(1) + List(10) { 0 })
+    @Test fun surDirect() = montrer("direct", etat("22:15", Meteo(12, 61, false, 420, 1260, 0), Ciel.PLUIE), listOf(1, 1, 0))
+    @Test fun enHaut() = montrer("haut", etat("14:05", Meteo(19, 3, true, 420, 1260, 0), Ciel.JOUR, prises = true, mot = "6 applis coupées sont revenues, sans doute après une mise à jour de la télé.", ville = "Saint-Jean-de-la-Montagne-aux-Bois"), listOf(0, 0, 0, 0, 2))
+    @Test fun deplacement() = montrer("main", etat(main = "p.Lucarne", c = Ciel.SOIR, h = "19:45"))
+    @Test fun sobre() = montrer("sobre", etat(sobre = true, l = applis + (1..4).map { appli("Appli $it", 0xFF24443A + it * 30L, -1) }), listOf(0))
+    @Test fun sansFilms() = montrer("sansfilms", etat(mf = false), listOf(1, 0))
+    @Test fun premierJour() = montrer("vide", Etat("14:05", null, null, Ciel.JOUR, null, applis.take(2), Suivis.ARelier, sansLucarne = true), listOf(1))
+    @Test fun volet() = page("volet") { VoletContenu(listOf(Ligne("Ménage", "À refaire") {}, Ligne("Éteindre dans…", "42 min") {}, Ligne("Écran de veille") {}, Ligne("Réseau", "Wi-Fi") {}, Ligne("Réglages de la télé") {}, Ligne("Réglages du menu") {})) }
     private fun page(nom: String, c: @androidx.compose.runtime.Composable () -> Unit) = paparazzi.gif(androidx.compose.ui.platform.ComposeView(paparazzi.context).apply { setContent {
         androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides object : androidx.activity.OnBackPressedDispatcherOwner {
             override val onBackPressedDispatcher = androidx.activity.OnBackPressedDispatcher(); override val lifecycle get() = androidx.lifecycle.LifecycleRegistry.createUnsafe(this) }) { c() } } }, nom, 0, 900, 30)
     @Test fun reglages() = page("r") { PageReglages("Réglages du menu", listOf(Ligne("Ville", "Rivebelle") {}, Ligne("Lumière de la lucarne", "Selon l'heure et la météo") {}, Ligne("Rangée Twitch", "Affichée") {}, Ligne("Relier Twitch", "Tes chaînes suivies en direct") {}, Ligne("Bouton Accueil de la télécommande", "À activer : Accessibilité, Menu Lucarne") {}, Ligne("Écran de veille", "Choisir « La lucarne »") {}, Ligne("Réglages de la télé") {}, Ligne("Version", "1.0") {}), "La météo vient d'Open-Meteo, qui reçoit la position de ta ville et rien d'autre.") {} }
     private val inutiles = Menage.catalogue(File("src/main/assets/menage.json").readText()).filter { it.paquet in setOf("com.google.android.feedback", "com.tcl.bi", "tv.samba.ssm", "com.tcl.messagebox", "com.tcl.waterfall.overseas", "com.tcl.esticker", "com.android.printspooler", "com.google.android.videos", "com.google.android.katniss", "com.tcl.channelplus") }
-    private val bilan = Bilan(inutiles, setOf("com.tcl.bi"), setOf("com.tcl.messagebox"), mapOf("tv.samba.ssm" to 43, "com.tcl.messagebox" to 61, "com.google.android.feedback" to 18, "com.google.android.katniss" to 142), 612, 1965, 2380, true, null)
-    @Test fun menage() = page("m1") { PageMenage(Etape.Pret(bilan), { it.cocher }, setOf("com.tcl.bi"), false, true, GestesMenage()) }
+    private val bilan = Bilan(inutiles, setOf("com.tcl.bi"), setOf("com.tcl.messagebox"), mapOf("p.Cinélune" to 188, "tv.samba.ssm" to 43, "com.tcl.messagebox" to 61, "com.google.android.feedback" to 18, "com.google.android.katniss" to 142), 612, 1965, 2380, true, null, setOf("p.Cinélune", "p.Radio"), setOf("p.Radio"))
+    @Test fun menage() = page("m1") { PageMenage(Etape.Pret(bilan), { it.cocher }, setOf("com.tcl.bi", "tv.samba.ssm"), false, true, GestesMenage()) }
+    @Test fun menageBas() = page("m6") { val l = Bilan(inutiles.filter { it.genre == Genre.CHOIX }, emptySet(), emptySet(), bilan.memoire, 612, 1965, 2380, true, null, bilan.miennes, bilan.retenues); PageMenage(Etape.Pret(l), { it.cocher }, emptySet(), true, true, GestesMenage(), mapOf("p.Cinélune" to "Cinélune", "p.Radio" to "Radio des Toits")) }
     @Test fun menageFini() = page("m2") { PageMenage(Etape.Pret(Bilan(inutiles, inutiles.filter { it.cocher }.map { it.paquet }.toSet(), emptySet(), emptyMap(), 871, 1965, 2380, false, Menage.FILTRE), "7 applis coupées. Mémoire libre : 612 Mo avant, 871 Mo maintenant."), { it.cocher }, setOf("com.tcl.bi"), true, true, GestesMenage()) }
     @Test fun menageGuide() = page("m3") { PageMenage(Etape.Guide(Adb.Refus.FERME), { true }, emptySet(), false, false, GestesMenage()) }
     @Test fun menageAttend() = page("m4") { PageMenage(Etape.Guide(Adb.Refus.ATTEND), { true }, emptySet(), false, false, GestesMenage()) }
     @Test fun menageTravail() = page("m5") { PageMenage(Etape.Travail("Je coupe", "Commentaires envoyés à Google", 6, 24), { true }, emptySet(), false, false, GestesMenage()) }
-    @Test fun sources() = montrer("prises", Etat("20:15", "Rivebelle", nuit, Ciel.SOIR, null, applis, null, prises = true, sansLucarne = true))
     @Test fun grille() = page("g") { PageApplis(applis + (1..9).map { appli("Appli $it", 0xFF24443A + it * 9L, -1, it % 3 != 0) }, listOf("p.Lucarne", "p.Vidéo"), {}, {}) {} }
     @Test fun veille() { paparazzi.context.getSharedPreferences("menu", 0); paparazzi.snapshot(VueVeille(paparazzi.context), "v") }
     /** Le direct choisi se termine : le choix doit revenir quelque part. Puis on revient d'une autre page : même carte. */
@@ -98,13 +107,20 @@ class EcransTest {
             var l by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Suivis>(Suivis.Liste(directs.take(1))) }; var ici by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
             if (ici) EcranAccueil(Etat("20:40", "Rivebelle", Meteo(-1, 73, false, 420, 1260, 0), Ciel.NEIGE, films.map { Film(it.titre, it.detail, null, it.lien) }, applis, l), Actions(), souvenir = s)
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(500); repeat(2) { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down); kotlinx.coroutines.delay(100) }
+                kotlinx.coroutines.delay(500); check(s.cle == "p.Lucarne") { "départ : ${s.cle}" }; repeat(2) { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down); kotlinx.coroutines.delay(100) }
                 check(s.cle == "a") { "pas sur le direct : ${s.cle}" }
-                l = Suivis.Liste(emptyList()); kotlinx.coroutines.delay(500); check(s.cle == films[0].lien) { "choix perdu : ${s.cle}" }
-                fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down); kotlinx.coroutines.delay(100); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right); kotlinx.coroutines.delay(100)
+                l = Suivis.Liste(emptyList()); kotlinx.coroutines.delay(500); check(s.cle == "p.Lucarne") { "choix perdu : ${s.cle}" }
+                fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Right); kotlinx.coroutines.delay(100)
                 ici = false; kotlinx.coroutines.delay(200); ici = true; kotlinx.coroutines.delay(500); check(s.cle == "p.Zénith") { "retour perdu : ${s.cle}" }; fini = true
             } } }
         paparazzi.gif(v, "neige", 0, 4000, 30); org.junit.Assert.assertTrue("le parcours n'est pas allé au bout", fini)
     }
     private var fini = false
+    /** Les applis arrivent après l'écran : le choix ne doit pas rester sur la loupe. */
+    @Test fun ouverture() {
+        val s = Souvenir(); val v = androidx.compose.ui.platform.ComposeView(paparazzi.context).apply { setContent {
+            var l by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(emptyList<Appli>()) }
+            EcranAccueil(etat(l = l), Actions(), souvenir = s); androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(600); l = applis } } }
+        paparazzi.gif(v, "o", 0, 2000, 30); org.junit.Assert.assertEquals("p.Lucarne", s.cle)
+    }
 }

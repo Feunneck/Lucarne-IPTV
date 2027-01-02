@@ -21,6 +21,8 @@ class Trakt(private val p: SharedPreferences, private val demander: (Request) ->
     private fun lu(k: String) = Secret.open(p.getString(k, null)).orEmpty()
     private fun garder(vararg v: Pair<String, String>) = p.edit().apply { v.forEach { putString(it.first, Secret.seal(it.second)) } }.apply()
     val pret get() = lu("client").isNotEmpty() && lu("secret").isNotEmpty(); val relie get() = pret && !p.getString("jeton", null).isNullOrEmpty()
+    /** Les deux clés, séparées par une espace. */
+    val cles: String? get() = if (pret) lu("client") + " " + lu("secret") else null
     fun poserCles(c: String, s: String): Boolean { val r = Regex("[A-Za-z0-9_-]{32,128}"); if (!r.matches(c.trim()) || !r.matches(s.trim())) return false; garder("client" to c.trim(), "secret" to s.trim()); return true }
     fun oublier(tout: Boolean = false) { if (tout) p.edit().clear().apply() else p.edit().remove("jeton").remove("relance").remove("attente").apply() }
 

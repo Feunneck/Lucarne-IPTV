@@ -11,7 +11,7 @@ permissions: {contents: read}
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults: {run: {working-directory: tele}}
     steps:
       # Outils épinglés par empreinte : une étiquette de version peut être déplacée, pas un commit.
@@ -21,7 +21,15 @@ jobs:
         run: |
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testGoogletvDebugUnitTest :app:testShieldDebugUnitTest :app:testFreeboxDebugUnitTest :app:testMobileDebugUnitTest :menu:testDebugUnitTest :app:assembleGoogletvDebug :app:assembleShieldDebug :app:assembleFreeboxDebug :app:assembleMobileDebug :menu:assembleDebug
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" :app:testGoogletvDebugUnitTest :app:testShieldDebugUnitTest :app:testFreeboxDebugUnitTest :app:testMobileDebugUnitTest :menu:testDebugUnitTest :app:assembleGoogletvDebug :app:assembleShieldDebug :app:assembleFreeboxDebug :app:assembleMobileDebug :menu:assembleDebug
+      # Sans la clé de signature, qui reste hors de GitHub : ces paquets sont signés à part avant d'être publiés.
+      - name: Paquets à signer
+        env: {GOOGLE_ID: "${{ secrets.GOOGLE_ID }}", GOOGLE_SECRET: "${{ secrets.GOOGLE_SECRET }}"}
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" -PgoogleId="$GOOGLE_ID" -PgoogleSecret="$GOOGLE_SECRET" :app:assembleGoogletvRelease :app:assembleShieldRelease :app:assembleFreeboxRelease :app:assembleMobileRelease :menu:assembleRelease
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: {name: paquets, path: "tele/*/build/outputs/apk/**/release/*.apk", retention-days: 3}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with: {name: rapports, path: "tele/*/build/reports", retention-days: 3}

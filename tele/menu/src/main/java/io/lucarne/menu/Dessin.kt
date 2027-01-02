@@ -110,6 +110,8 @@ fun PictoMeteo(code: Int, jour: Boolean, taille: Int = 28) = Box {
 /** Où est la carte choisie : son centre et son bord gauche, en pixels de l'écran. */
 class Place(val cx: Float, val cy: Float, val x: Float)
 val LocalPlace = compositionLocalOf<MutableState<Place?>?> { null }
+/** Le panneau qui porte les cartes : les places s'y mesurent, pour qu'il puisse glisser sans que rien ne soit recalculé. */
+val LocalRepere = compositionLocalOf<Array<androidx.compose.ui.layout.LayoutCoordinates?>?> { null }
 
 /**
  * Cadre commun des affiches, des applis et des directs : éclairé, agrandi et cerné de paille quand il est choisi, un peu assombri sinon.
@@ -120,9 +122,9 @@ fun Carte(nom: String, ok: () -> Unit, modifier: Modifier = Modifier, long: (() 
     var f by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (f) 1f else 0f, tween(140), label = "choix")
     val forme = remember(rayon) { RoundedCornerShape(rayon.px) }
-    val place = LocalPlace.current
+    val place = LocalPlace.current; val repere = LocalRepere.current
     val rep = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-    fun dire() { val c = rep[0] ?: return; if (c.isAttached) c.positionInRoot().let { p -> place?.value = Place(p.x + c.size.width / 2f, p.y + c.size.height / 2f, p.x) } }
+    fun dire() { val c = rep[0] ?: return; if (c.isAttached) (repere?.get(0)?.takeIf { it.isAttached }?.localPositionOf(c, Offset.Zero) ?: c.positionInRoot()).let { p -> place?.value = Place(p.x + c.size.width / 2f, p.y + c.size.height / 2f, p.x) } }
     Box(modifier
         .onGloballyPositioned { rep[0] = it; if (f) dire() }
         .graphicsLayer { val z = 1f + (zoom - 1f) * k; scaleX = z; scaleY = z }
@@ -138,11 +140,15 @@ fun Carte(nom: String, ok: () -> Unit, modifier: Modifier = Modifier, long: (() 
         Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - k }.background(Color(0x420F1A17)).border(1.dp, Color(0x1CFFFFFF), forme))
     }
 }
+/** Un rond discret ; choisi, il dit son nom. */
 @Composable
-fun Rond(trace: String, nom: String, modifier: Modifier = Modifier, ok: () -> Unit) {
+fun Rond(trace: String, nom: String, modifier: Modifier = Modifier, point: Boolean = false, ok: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    Box(modifier.size(54.px).onFocusChanged { f = it.isFocused }.touche(ok).semantics { contentDescription = nom; role = androidx.compose.ui.semantics.Role.Button }
-        .background(if (f) Teinte.Paille else Color(0xE616241F), CircleShape), Alignment.Center) { Dessin(trace, 27, if (f) Teinte.Nuit else Teinte.Craie) }
+    Row(modifier.height(60.px).onFocusChanged { f = it.isFocused }.touche(ok).semantics { contentDescription = nom; role = androidx.compose.ui.semantics.Role.Button }
+        .background(if (f) Teinte.Paille else Color(0xC716241F), CircleShape).padding(horizontal = 15.px), Arrangement.spacedBy(14.px), Alignment.CenterVertically) {
+        Box { Dessin(trace, 30, if (f) Teinte.Nuit else Teinte.Craie); if (point) Box(Modifier.align(Alignment.TopEnd).size(11.px).background(Teinte.Tomate, CircleShape)) }
+        if (f) Mot(nom, 24, Modifier.padding(end = 10.px), Teinte.Nuit, FontWeight.SemiBold)
+    }
 }
 
 /** Une liste ne se construit qu'à l'image suivante : on insiste jusqu'à ce que la carte existe. */

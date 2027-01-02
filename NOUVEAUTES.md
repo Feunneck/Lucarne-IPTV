@@ -1,8 +1,47 @@
 # Nouveautés
 
-## Menu 2.0 (2 janvier 2027)
+## 1.0 (2 janvier 2027)
 
-[Menu pour la télé](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk)
+[iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa) · [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Fold.apk) · [Windows](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Windows.exe) · [Menu pour la télé](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Menu.apk)
+
+La première version complète, avec le même numéro partout.
+
+**Se connecter sans rien retaper**
+
+* Les champs à remplir s'affichent dès l'ouverture, pour un compte Xtream ou un lien M3U
+* **Avec l'iPhone** : la télé, le Fold, l'iPad ou le PC affiche un QR code. Dans Lucarne sur l'iPhone, *Réglages*, *Connecter un autre appareil* : tu le lis, tu confirmes, et le compte, les clés, les favoris et les reprises arrivent, chiffrés, par ton Wi-Fi
+* **Avec Google** : tes comptes, tes clés, tes profils, tes favoris et tes reprises te suivent sur tous tes appareils. Ils tiennent dans un seul fichier de ton propre Google Drive, chiffré avec un code que seuls tes appareils connaissent
+* Un profil enfant garde sa protection partout : un nouvel appareil ne peut pas la lever, et l'attend si aucun code parental n'y est posé
+* Trakt et Twitch demandent encore un code par appareil : leurs accès ne se partagent pas
+
+**Le menu de la télé**
+
+L'accueil est refait :
+
+* La lucarne remplit l'écran, avec l'heure en grand, la date et la météo
+* Tes applis viennent en premier ; les films et Twitch montent quand tu descends
+* Garde OK appuyé sur une appli, puis *Déplacer* : gauche et droite la rangent sur place
+* Le bouton *Réglages* ouvre un volet : ménage, extinction programmée, écran de veille, réseau, réglages de la télé
+* **Éteindre dans…** 15 minutes à 2 heures, avec un message une minute avant pour continuer, même si le menu est relancé entre-temps (Android 9 et plus)
+* *Décor sobre* sans image pour une vieille télé, et rangée des films masquable
+
+Le ménage va plus loin :
+
+* Chaque appli indique sur combien de modèles de télé elle a déjà été coupée
+* Tout cocher ou tout garder, groupe par groupe
+* Si une mise à jour de la télé rallume des applis coupées, le menu te prévient et les recoche
+* Tes propres applis peuvent se mettre au repos dès qu'elles quittent l'écran (Android 9 et plus)
+* Le redémarrage attend que la télé ait enregistré les changements ; Retour l'annule
+* Les composants vitaux d'Android sont refusés par une deuxième barrière, en plus de la liste
+
+**Corrections**
+
+* Une source qui range ses nouveautés dans deux rayons n'affiche plus deux fois la même rangée
+* Sur la télé, les fenêtres avec un QR code prennent toute la largeur prévue
+
+## 0.18, menu de la télé (2 janvier 2027)
+
+[Menu pour la télé](https://github.com/Feunneck/Lucarne-IPTV/raw/1fb267508efb760a1ff06d36b1f955f47a2515c3/Lucarne-Menu.apk)
 
 Le menu sait maintenant faire le ménage sur la télé, depuis le canapé, sans PC ni clé USB :
 
@@ -12,9 +51,9 @@ Le menu sait maintenant faire le ménage sur la télé, depuis le canapé, sans 
 * Sur les télés à prises (Android TV intégré), un bouton pour les entrées HDMI et l'antenne
 * Le menu peut installer l'appli Lucarne, et se met à jour tout seul
 
-## Windows 3.0 (1er janvier 2027)
+## 0.17, Windows (1er janvier 2027)
 
-[Windows](https://github.com/Feunneck/Lucarne-IPTV/raw/apk/Lucarne-Windows.exe)
+[Windows](https://github.com/Feunneck/Lucarne-IPTV/raw/aa46f922e77ad90dcaab976dc046cf340107f77a/Lucarne-Windows.exe)
 
 Lucarne arrive sur PC, avec presque tout ce que font les autres versions :
 
@@ -26,13 +65,13 @@ Lucarne arrive sur PC, avec presque tout ce que font les autres versions :
 * Téléchargements, rappels, Trakt, et reprises partagées avec l'iPhone
 * Pas encore là : Chromecast et la télécommande de la télé. Twitch s'ouvre dans sa propre fenêtre
 
-## Galaxy Fold 3.0.1 (1er janvier 2027)
+## 0.16, Galaxy Fold (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/e2dbb25391fa92feed602276fba3f86f60f87cd0/Lucarne-Fold.apk)
 
 * Corrigé : au premier lancement, l'appli pouvait rester bloquée sur « Connexion… » sans jamais ouvrir le catalogue
 
-## 3.0, tous les appareils (1er janvier 2027)
+## 0.15, tous les appareils (1er janvier 2027)
 
 [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/resultats/Lucarne.ipa) · [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk)
 
@@ -62,7 +101,7 @@ Lucarne arrive sur PC, avec presque tout ce que font les autres versions :
 * Changer de chaîne en glissant, luminosité et volume au doigt
 * Lecteur plus fluide, réglages rangés par pages, recherche à la voix
 
-## Galaxy Fold 2.10 et iPhone, iPad 2.5 (1er janvier 2027)
+## 0.14, Galaxy Fold, iPhone et iPad (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/6c9dbeb3834e8c73a8f817742e620beceffd5997/Lucarne-Fold.apk), [iPhone et iPad](https://github.com/Feunneck/Lucarne-IPTV/raw/5ad28b6987240f039ca99fc8788b825011d8f7ab/Lucarne.ipa)
 
@@ -77,7 +116,7 @@ iPhone et iPad
 * Fermer le lecteur, ou le mini-lecteur, n'arrête plus un enregistrement. Une barre montre qu'il continue, permet de l'arrêter et ramène à la chaîne
 * La minuterie coupe l'image et le son, mais laisse l'enregistrement finir
 
-## Galaxy Fold 2.9.1 (1er janvier 2027)
+## 0.13, Galaxy Fold (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/4e196e616170a1d813aae4c384853e7f251bf0d0/Lucarne-Fold.apk)
 
@@ -85,7 +124,7 @@ iPhone et iPad
 * Une notification montre l'enregistrement en cours et permet de l'arrêter ; une barre dans l'appli ramène à la chaîne
 * Les téléchargements attendent la fin de l'enregistrement : une seule connexion à la fois
 
-## Galaxy Fold 2.9 (1er janvier 2027)
+## 0.12, Galaxy Fold (1er janvier 2027)
 
 [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/34290ca49c94a8566bd09dfb517b590a58cf5beb/Lucarne-Fold.apk)
 
@@ -100,7 +139,7 @@ Le Fold rattrape l'iPhone et la télé.
 
 Les autres appareils restent en 2.8 et 2.4 : rien ne change pour eux.
 
-## Android 2.8 et iPhone, iPad 2.4 (31 décembre 2026)
+## 0.11, Android, iPhone et iPad (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-SHIELD.apk) · [Freebox Pop](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-FreeboxPop.apk) · [Galaxy Fold](https://github.com/Feunneck/Lucarne-IPTV/raw/9a33e870ee65ab6b07131b0ac5d1e5dbdc66c173/Lucarne-Fold.apk)
 
@@ -129,7 +168,7 @@ Une version par appareil.
 
 * Un ancien rappel ne rouvre plus sa chaîne quand l'appli revient des applis récentes
 
-## Télé 2.7 et iPhone 2.3 (31 décembre 2026)
+## 0.10, télé et iPhone (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/e1336cc17489678fc6b9572e03cf53441583aef8/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/e1336cc17489678fc6b9572e03cf53441583aef8/Lucarne-SHIELD.apk)
 
@@ -153,7 +192,7 @@ Une version par appareil.
 * « Épisode suivant » proposé trente secondes avant la fin
 * Accueil plus léger : l'heure ne le redessine plus
 
-## Télé 2.6 (31 décembre 2026)
+## 0.9, télé (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9bcbc7355d4495ac0a5e7e28cf3ffb54b3586643/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9bcbc7355d4495ac0a5e7e28cf3ffb54b3586643/Lucarne-SHIELD.apk)
 
@@ -163,7 +202,7 @@ Une version par appareil.
 * Une image de film ne reste plus derrière une chaîne
 * Logo et heure en haut du menu
 
-## Télé 2.5 (31 décembre 2026)
+## 0.8, télé (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/d087054c12fe8c44edca7b764b38aafb77708bb5/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/d087054c12fe8c44edca7b764b38aafb77708bb5/Lucarne-SHIELD.apk)
 
@@ -175,7 +214,7 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * L'appli demande à Android de la compiler quand on ne s'en sert pas
 * Réglages, À propos : la fluidité mesurée sur le boîtier
 
-## Télé 2.4 (31 décembre 2026)
+## 0.7, télé (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/1e641d9b2eaf357823bf5dbdc2851d83e3065102/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/1e641d9b2eaf357823bf5dbdc2851d83e3065102/Lucarne-SHIELD.apk)
 
@@ -186,13 +225,13 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * Passer le résumé et le générique, tout seul si tu veux ; sous-titres trouvés réglables à la demi-seconde
 * Connexion avec un lien M3U collé en entier
 
-## iPhone 2.2 (31 décembre 2026)
+## 0.6, iPhone (31 décembre 2026)
 
 * Les catégories « 4K » et « FULL HD » d'un fournisseur ne se confondent plus en une seule sans nom
 * « Adult Swim » n'est plus prise pour une catégorie adulte
 * Noms de catégories plus soignés
 
-## Télé 2.3 (31 décembre 2026)
+## 0.5, télé (31 décembre 2026)
 
 [Google TV](https://github.com/Feunneck/Lucarne-IPTV/raw/9b2d8b1b30575370a180829eb76a635e02c3b63e/Lucarne-GoogleTV.apk) · [SHIELD](https://github.com/Feunneck/Lucarne-IPTV/raw/9b2d8b1b30575370a180829eb76a635e02c3b63e/Lucarne-SHIELD.apk)
 
@@ -200,13 +239,13 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * Chaque profil a ses favoris, ses reprises, ses épisodes vus, ses rappels et ses catégories masquées
 * La sauvegarde et l'envoi vers une autre télé gardent les données de chaque profil
 
-## Télé 2.2 et menu 1.0 (28 décembre 2026)
+## 0.4, télé et menu (28 décembre 2026)
 
 * Deux versions de l'appli télé : une pour le Google TV Streamer 4K, une pour la SHIELD tube
 * Le son Dolby et DTS peut partir tel quel vers une barre de son ou un ampli
 * Nouveau : le menu Lucarne, un écran d'accueil pour la télé avec les nouveautés, tes applis et Twitch
 
-## 2.1 (28 décembre 2026)
+## 0.3, télé (28 décembre 2026)
 
 **iPhone**
 
@@ -221,12 +260,12 @@ Pour les petits boîtiers (2 Go), plus de rapidité partout :
 * Mise à jour depuis les réglages
 * Mode démo sur l'écran de connexion
 
-## 2.0 (28 décembre 2026)
+## 0.2, télé (28 décembre 2026)
 
 * Lucarne arrive sur Android TV
 * Reprises, favoris et épisodes vus partagés entre l'iPhone et la télé, sur le Wi-Fi
 * iPhone : enregistrement du direct, épisodes préparés à l'avance, Siri et Raccourcis, rappel de l'histoire avant de reprendre une série
 
-## 1.0 (27 décembre 2026)
+## 0.1, première télé (27 décembre 2026)
 
 * Aura devient Lucarne : nouveau nom, nouveau logo, nouvelles couleurs

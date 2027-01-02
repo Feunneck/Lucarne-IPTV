@@ -1,5 +1,6 @@
 package io.lucarne.tv.data
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -23,7 +24,7 @@ object M3u {
     fun sansExtension(u: String) = u.substringBefore('?').substringAfterLast('/').let { '.' !in it || it.substringAfterLast('.').length !in 2..5 }
     /** L'adresse de la liste va avec le guide dans le champ chiffré ; l'hôte affiché n'en dit rien. */
     fun compte(liste: String, guide: String, nom: String): Account {
-        val h = runCatching { java.net.URI(liste).host }.getOrNull().orEmpty().ifBlank { "liste" }
+        val h = hote(liste) ?: "liste"
         val m = PhoneProtocol.hash(liste).take(10)
         return Account("m3u://$h/$m", "$UTILISATEUR-$m", liste + "\n" + guide, nom.ifBlank { "Liste M3U" })
     }
@@ -31,10 +32,12 @@ object M3u {
     fun guide(a: Account) = a.pass.substringAfter('\n', "")
 
     /** Une adresse web entière. Celle d'un guide porte souvent un utilisateur et un mot de passe. */
-    fun web(s: String) = s.trim().let { (it.startsWith("http://", true) || it.startsWith("https://", true)) && runCatching { java.net.URI(it.substringBefore('|')).host }.getOrNull() != null }
+    fun web(s: String) = s.trim().let { (it.startsWith("http://", true) || it.startsWith("https://", true)) && hote(it) != null }
+    /** Le nom du serveur, même quand il porte un _ ou que la suite contient des accolades : java.net.URI les refuse, l'iPhone les accepte. */
+    fun hote(s: String): String? = s.substringBefore('|').toHttpUrlOrNull()?.host?.ifBlank { null }
 
     /** Une adresse web qui n'est pas un compte Xtream déguisé. */
-    fun lien(s: String): String? = s.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }?.takeIf { LoginLink.read(it) == null && runCatching { java.net.URI(it.substringBefore('|')).host }.getOrNull() != null }
+    fun lien(s: String): String? = s.trim().takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }?.takeIf { LoginLink.read(it) == null && hote(it) != null }
 
     /** L'adresse ressemble-t-elle à une liste, plutôt qu'à un serveur ? Le formulaire s'y adapte pendant la saisie. */
     fun fichier(s: String) = lien(s) != null && s.substringBefore('|').lowercase().let { it.contains(".m3u") || it.contains("type=m3u") || it.contains("/playlist") }

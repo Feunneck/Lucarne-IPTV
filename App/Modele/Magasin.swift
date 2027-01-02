@@ -214,14 +214,38 @@ final class Magasin {
             switch e { case .compteInactif, .identifiants: if compte == abonnement { compteEnPanne = true; erreur = e.localizedDescription }; default: break }
         } catch {}
     }
-    func connecter(_ compte: Compte) async throws {
+    /// Ce qu'un autre appareil, ou Google, apporte d'un coup. Rien ne change tant que le serveur n'a pas accepté le compte.
+    func adopter(_ x: Jumelage.Message) async throws {
+        if let c = x.comptes.first, c != source?.abonne {
+            if demo { _ = try await c.source.infos(); deconnecter() }
+            if source == nil { try await connecter(c, attendre: false) } else { try await passer(c) }
+        }
+        for c in x.comptes.dropFirst() { retenirProfil(c) }
+        poserCles(x.cles)
+        if !x.valeurs.isEmpty { let s = session; Task { while chargement { try? await Task.sleep(for: .milliseconds(300)) }; guard session == s, x.marque == nil || x.marque == abonne.map({ Nuage.marque($0) }) else { return }; oublierEchange(""); _ = await recevoir(x.valeurs) } }
+    }
+    var abonne: Compte? { demo ? nil : source?.abonne }
+    /// Mot de passe changé ou compte ajouté ailleurs ; celui en service suit aussi.
+    func retenir(_ c: Compte) { retenirProfil(c); if let a = abonne, a != c, Self.empreinte(a) == Self.empreinte(c) { Coffre.ranger(c); brancher(c.source, demo: false) } }
+    /// Trakt et Twitch ont leurs propres objets : l'appli les branche ici.
+    @ObservationIgnored var autresCles: () -> [String: String] = { [:] }
+    @ObservationIgnored var poserAutreCle: (String, String?) -> Void = { _, _ in }
+    /// Les clés saisies par l'utilisateur. Les jetons Trakt et Twitch restent sur l'appareil : ils ne servent qu'à un seul à la fois.
+    var clesUtilisateur: [String: String] { var d = autresCles(); for k in ["tmdb", "opensubtitles"] { d[k] = Coffre.secret(k) }; return d.filter { !$0.value.isEmpty } }
+    func poserCles(_ c: [String: String], retirer: Set<String> = []) {
+        var tout: [String: String?] = [:]; for (k, v) in c { tout[k] = .some(v) }; for k in retirer { tout[k] = .some(nil) }
+        for (k, v) in tout {
+            switch k { case "tmdb": enregistrerTmdb(v); case "opensubtitles": enregistrerOpenSubtitles(v); case "trakt", "twitch": poserAutreCle(k, v); default: break }
+        }
+    }
+    func connecter(_ compte: Compte, attendre: Bool = true) async throws {
         let i = try await compte.source.infos(), ici = Self.empreinte(compte), avant = reglages.stringArray(forKey: "empreinte")
         // Un compte déjà connu retrouve ses favoris ; ceux du compte quitté sont rangés avec lui.
         let connu = !demo && ici != avant && reglages.dictionary(forKey: boite(ici.joined())) != nil
         if connu { await basculer(vers: ici) }
         installer(compte, i, demander: !connu, connu: connu)
         if connu { compteOuvert() }
-        await actualiser()
+        if attendre { await actualiser() } else { chargement = true; Task { chargement = false; await actualiser() } }
     }
     /// Le serveur a dit oui : à partir d'ici, plus rien ne peut échouer.
     private func installer(_ compte: Compte, _ i: InfosCompte, demander: Bool = true, connu: Bool = false) {
@@ -300,9 +324,11 @@ final class Magasin {
         reglages.set(d, forKey: boite(id))
     }
     func ouvrirArchive(_ id: String) {
-        let d = reglages.dictionary(forKey: boite(id)) ?? [:]
+        let jamais = reglages.dictionary(forKey: boite(id)) == nil, d = reglages.dictionary(forKey: boite(id)) ?? [:]
         for k in Self.clesCompte { if let v = d[k] { reglages.set(v, forKey: k) } else { reglages.removeObject(forKey: k) } }
-        reglages.removeObject(forKey: boite(id)); oublierEchanges()
+        reglages.removeObject(forKey: boite(id)); oublierEchanges(google: false)
+        // Jamais ouvert ici, ou recréé : ce qu'on en savait autrefois ferait passer son vide pour des retraits.
+        if jamais { oublierEchange(Self.google + boite(id)) }
     }
 
     /// Rien de lisible : seulement de quoi reconnaître un changement.
@@ -1045,9 +1071,10 @@ final class Magasin {
         // Rien d'attendu entre la lecture des favoris et leur écriture : un cœur touché pendant ce temps serait perdu.
         await completerSuites(de)
         guard compte == abonnement else { return "" }
-        let ici = partages, la = partages(v), entrees = Echange.reprises(v)
+        let ici = partages, la = partages(v), entrees = Echange.reprises(v), vusLa = Echange.ensemble(v, "watched")
         // Un appareil entièrement vide vient d'être remis à neuf : il n'a rien « retiré ».
-        let neuf = (la.isEmpty && entrees.isEmpty) || (ici.isEmpty && reprises.isEmpty)
+        // Avec Google, on sait déjà si l'un des deux est neuf : le dernier favori retiré est un vrai retrait.
+        let neuf = !de.hasPrefix(Self.google) && ((la.isEmpty && entrees.isEmpty) || (ici.isEmpty && reprises.isEmpty))
         if neuf { oublierEchange(de) }
         let avant = (reglages.stringArray(forKey: cle("echange" + de))).map(Set.init), retraits = retirees(entrees, de)
         let tout = Echange.fusionner(ici: ici, la: la, avant: avant)
@@ -1057,7 +1084,7 @@ final class Magasin {
         favoris = favoris.filter { tout.contains(commune("poste-", $0)) } + neufs.filter { $0.hasPrefix("poste-") }.compactMap(Self.numero)
         maListe = maListe.filter { k in Self.numero(k).map { tout.contains(commune(k.hasPrefix("film") ? "film-" : "serie-", $0)) } ?? false } + neufs.filter { !$0.hasPrefix("poste-") }
         reglages.set(favoris, forKey: cle("favoris")); reglages.set(maListe, forKey: cle("liste"))
-        let vus = Echange.ensemble(v, "watched")
+        let vus = vusLa.subtracting(decoches(de)); decocher(vusLa, de)
         // Retirée de « Reprendre » sur la télé depuis le dernier échange, sans avoir été reprise ici : elle part d'ici aussi.
         // À quarante entrées, la télé a pu simplement laisser tomber les plus anciennes.
         if !de.isEmpty, entrees.count < 40 {
@@ -1100,6 +1127,8 @@ final class Magasin {
                 if e.suivant {
                     guard i > 0 else { continue }
                     let a = l[i - 1], d = Double(a.duree ?? 2700)
+                    // Décoché ici depuis le dernier échange : la suite proposée là-bas ne le recoche pas.
+                    guard !vusLa.contains("ep:\(p[0]):\(a.id)") || vus.contains("ep:\(p[0]):\(a.id)") else { continue }
                     reprises[s.cleEpisode(a.saison, a.numero)] = Reprise(serie: s.id, episode: a.leger, suivant: l[i].leger, position: d, duree: d, date: e.date); n += 1
                 } else if e.duree > 60 {
                     reprises[s.cleEpisode(l[i].saison, l[i].numero)] = Reprise(serie: s.id, episode: l[i].leger, suivant: i + 1 < l.count ? l[i + 1].leger : nil, position: e.position, duree: e.duree, date: e.date); n += 1
@@ -1124,7 +1153,7 @@ final class Magasin {
             let connus = Set(la.compactMap { Int($0) }.map { commune(g.1, $0) })
             r[g.0] = .ensemble(la.union(tout.filter { $0.hasPrefix(g.1) && !connus.contains($0) }.compactMap(Self.numero).map(String.init)))
         }
-        var entrees = Dictionary(recues.filter { !retraits.contains($0.cle) }.map { ($0.cle, $0) }, uniquingKeysWith: { a, _ in a }), vus = Echange.ensemble(v, "watched")
+        var entrees = Dictionary(recues.filter { !retraits.contains($0.cle) }.map { ($0.cle, $0) }, uniquingKeysWith: { a, _ in a }), vus = Echange.ensemble(v, "watched").subtracting(decoches(de))
         for x in reprises.values {
             if let f = x.film.flatMap({ vitrine.filmParId[$0] }) {
                 let k = f.versions.map { "vod:\($0.id)" }
@@ -1146,7 +1175,7 @@ final class Magasin {
             }
         }
         r["continue"] = .texte(Echange.texte(Array(entrees.values)))
-        if !vus.isEmpty { r["watched"] = .ensemble(vus) }
+        if !vus.isEmpty || r["watched"] != nil { r["watched"] = .ensemble(vus) }
         return r
     }
     /// La TV a bien reçu : les deux appareils ont la même chose.
@@ -1156,10 +1185,49 @@ final class Magasin {
         // Seulement ce que les deux connaissent : une reprise que l'iPhone n'a pas su lire n'a pas été retirée ici.
         let ici = encours
         reglages.set(Dictionary(Echange.reprises(v).compactMap { e in titre(e.cle).flatMap { ici[$0] == nil ? nil : $0 }.map { ($0, e.date.timeIntervalSince1970 * 1000) } }, uniquingKeysWith: max), forKey: cle("echange-reprises" + de))
+        let tous = reperes, dates = Echange.ensemble(v, "watched").compactMap { k in repere(k).flatMap { tous[$0] }.flatMap { $0.value.terminee ? (k, $0.value.date.timeIntervalSince1970 * 1000) : nil } }
+        reglages.set(Dictionary(dates, uniquingKeysWith: max), forKey: cle("echange-vus" + de))
     }
-    func oublierEchange(_ de: String) { for k in ["echange", "echange-reprises"] { reglages.removeObject(forKey: cle(k + de)) } }
+    /// Le même film ou épisode, quelle que soit sa version : pour retrouver ici ce qu'un autre appareil a coché.
+    private func repere(_ k: String) -> String? {
+        let n = k.split(separator: ":").dropFirst().compactMap { Int($0) }
+        if k.hasPrefix("vod:") { return n.first.flatMap { vitrine.filmParId[$0] }.map { "f\($0.id)" } }
+        return n.count == 2 ? vitrine.serieParId[n[0]].map { "s\($0.id):\(n[1])" } : nil
+    }
+    private var reperes: [String: (key: String, value: Reprise)] {
+        var d: [String: (key: String, value: Reprise)] = [:]
+        for (k, r) in reprises {
+            guard let x = r.film.flatMap({ vitrine.filmParId[$0] }).map({ "f\($0.id)" }) ?? r.serie.flatMap({ vitrine.serieParId[$0] }).flatMap({ s in r.episode.map { "s\(s.id):\($0.id)" } }) else { continue }
+            if let y = d[x], y.value.date >= r.date { continue }; d[x] = (k, r)
+        }
+        return d
+    }
+    private func memoireVus(_ de: String) -> [String: Double] { de.isEmpty ? [:] : reglages.dictionary(forKey: cle("echange-vus" + de)) as? [String: Double] ?? [:] }
+    /// Cochés des deux côtés au dernier échange, et décochés ici depuis.
+    private func decoches(_ de: String) -> Set<String> {
+        let m = memoireVus(de)
+        // Tout près de la limite, une reprise absente a pu simplement céder sa place.
+        guard !m.isEmpty, reprises.count < 7000 else { return [] }
+        let tous = reperes; return Set(m.keys.filter { k in repere(k).map { tous[$0] == nil } ?? false })
+    }
+    /// Décochés là-bas depuis le dernier échange, et pas revus ici entre-temps.
+    private func decocher(_ la: Set<String>, _ de: String) {
+        let m = memoireVus(de); guard !m.isEmpty else { return }
+        let tous = reperes, restent = Set(la.compactMap(repere))
+        for (k, d) in m where !la.contains(k) {
+            guard let x = repere(k), !restent.contains(x), let (c, r) = tous[x], r.terminee, r.date.timeIntervalSince1970 * 1000 <= d + 1 else { continue }
+            // La série reste dans « Reprendre », à cet épisode.
+            if r.suivant != nil { reprises[c]?.position = 0; reprises[c]?.suivant = nil } else { reprises[c] = nil }
+        }
+    }
+    /// La mémoire de ce que Google garde, à part pour chaque compte et chaque personne : changer de profil ne l'efface pas.
+    private static let google = "google."
+    var echangeGoogle: String { Self.google + boite(idCompte ?? "") }
+    func oublierGoogle() { for k in reglages.dictionaryRepresentation().keys where Self.estGoogle(k) { reglages.removeObject(forKey: k) } }
+    private static func estGoogle(_ k: String) -> Bool { ["echange", "echange-reprises", "echange-vus"].contains { k.hasPrefix($0 + google) } }
+    func oublierEchange(_ de: String) { for k in ["echange", "echange-reprises", "echange-vus"] { reglages.removeObject(forKey: cle(k + de)) } }
     /// Sans la mémoire des échanges, aucune télé ne prend une liste remise à neuf pour des retraits.
-    private func oublierEchanges() { for k in reglages.dictionaryRepresentation().keys where k.hasPrefix(cle("echange")) { reglages.removeObject(forKey: k) } }
+    private func oublierEchanges(google: Bool = true) { for k in reglages.dictionaryRepresentation().keys where k.hasPrefix(cle("echange")) && (google || !Self.estGoogle(k)) { reglages.removeObject(forKey: k) } }
     /// Ce qu'il y avait dans « Reprendre » des deux côtés au dernier échange, avec la date de chaque reprise (ms).
     private func memoire(_ de: String) -> [String: Double] { de.isEmpty ? [:] : reglages.dictionary(forKey: cle("echange-reprises" + de)) as? [String: Double] ?? [:] }
     private func titre(_ cle: String) -> String? {

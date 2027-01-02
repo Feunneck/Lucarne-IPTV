@@ -9,7 +9,11 @@ final class ServeurLocal: @unchecked Sendable {
     private var liens: [ObjectIdentifier: NWConnection] = [:]
     /// Reçoit la première ligne de la demande (« GET /x HTTP/1.1 »), sur la file du serveur.
     private let repondre: @Sendable (String) -> Reponse
-    init(_ repondre: @escaping @Sendable (String) -> Reponse) { self.repondre = repondre }
+    /// Les demandes qui apportent quelque chose ; sans elle, elles sont refusées.
+    private let corps: (@Sendable (String, Data) async -> Reponse)?
+    /// Ouvert au réseau local sans s'annoncer : l'adresse est donnée autrement.
+    private let ouvert: Bool
+    init(ouvert: Bool = false, corps: (@Sendable (String, Data) async -> Reponse)? = nil, _ repondre: @escaping @Sendable (String) -> Reponse) { self.ouvert = ouvert; self.corps = corps; self.repondre = repondre }
 
     /// `annonce` : nom et type Bonjour ; sans elle, seul l'iPhone lui-même peut se connecter.
     func demarrer(port: UInt16 = 0, annonce: (nom: String, type: String)? = nil) async -> UInt16? {
@@ -17,7 +21,7 @@ final class ServeurLocal: @unchecked Sendable {
             file.async {
                 let p = NWParameters.tcp
                 p.allowLocalEndpointReuse = true
-                if annonce == nil { p.requiredInterfaceType = .loopback } else { p.prohibitedInterfaceTypes = [.cellular] }
+                if annonce == nil, !self.ouvert { p.requiredInterfaceType = .loopback } else { p.prohibitedInterfaceTypes = [.cellular] }
                 let essai = NWEndpoint.Port(rawValue: port) ?? .any
                 guard let e = (try? NWListener(using: p, on: essai)) ?? (try? NWListener(using: p)) else { suite.resume(returning: nil); return }
                 self.ecoute = e
@@ -52,7 +56,13 @@ final class ServeurLocal: @unchecked Sendable {
         c.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] d, _, fini, erreur in
             guard let self else { c.cancel(); return }
             let tout = deja + (d ?? Data())
-            if let r = tout.range(of: Data("\r\n\r\n".utf8)) { self.traiter(c, String(decoding: tout[..<r.lowerBound], as: UTF8.self)) }
+            if let corps = self.corps, tout.starts(with: Data("POST ".utf8)), let r = tout.range(of: Data("\r\n\r\n".utf8)) {
+                let tete = String(decoding: tout[..<r.lowerBound], as: UTF8.self), l = tete.components(separatedBy: "\r\n")
+                let n = l.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? -1, recu = tout.count - tout.distance(from: tout.startIndex, to: r.upperBound)
+                guard (0...8_000_000).contains(n) else { c.cancel(); return }
+                if recu >= n { let d = Data(tout[r.upperBound...].prefix(n)); Task { let x = await corps(l[0], d); self.file.async { self.rendre(c, x, l) } } }
+                else if fini || erreur != nil { c.cancel() } else { self.lire(c, tout) }
+            } else if let r = tout.range(of: Data("\r\n\r\n".utf8)) { self.traiter(c, String(decoding: tout[..<r.lowerBound], as: UTF8.self)) }
             else if fini || erreur != nil || tout.count > 32_768 { c.cancel() }
             else { self.lire(c, tout) }
         }
@@ -60,7 +70,10 @@ final class ServeurLocal: @unchecked Sendable {
     private static let mots = [200: "OK", 206: "Partial Content", 403: "Forbidden", 404: "Not Found", 416: "Range Not Satisfiable"]
     private func traiter(_ c: NWConnection, _ demande: String) {
         let lignes = demande.components(separatedBy: "\r\n")
-        var r = repondre(lignes.first ?? "")
+        rendre(c, repondre(lignes.first ?? ""), lignes)
+    }
+    private func rendre(_ c: NWConnection, _ reponse: Reponse, _ lignes: [String]) {
+        var r = reponse
         if let f = r.fichier { if let d = try? Data(contentsOf: f, options: .mappedIfSafe) { r.corps = d } else { r = Reponse(code: 404) } }
         var plus = ""
         let total = r.corps.count

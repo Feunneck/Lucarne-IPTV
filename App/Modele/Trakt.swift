@@ -28,6 +28,8 @@ final class Trakt {
         guard c.wholeMatch(of: m) != nil, s.wholeMatch(of: m) != nil else { erreur = "Les deux clés comptent 64 lettres et chiffres. Recopie-les en entier."; return false }
         erreur = nil; etat = Etat(client: c, secret: s); return true
     }
+    /// Les deux clés, séparées par une espace.
+    var clesEnPlace: String? { etat.client.isEmpty ? nil : etat.client + " " + etat.secret }
     /// Le profil qui l'avait relié n'existe plus.
     func oublier(si qui: String) { if relie, !qui.isEmpty, etat.qui == qui { oublier() } }
     func oublier(tout: Bool = false) { if tout { etat = Etat() } else { etat.jeton = ""; etat.relance = "" } }

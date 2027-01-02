@@ -20,6 +20,8 @@ class LucarneApp : Application(), ImageLoaderFactory {
     val updates by lazy { io.lucarne.tv.data.Updates(this, BuildConfig.VERSION_CODE) }
     /** Échange automatique avec l'iPhone, sur le Wi-Fi (voir PhoneLink). */
     val phone by lazy { io.lucarne.tv.data.PhoneLink(this, prefs) }
+    /** « Se connecter avec Google » : l'appareil et le fichier du Drive restent pareils. */
+    val google by lazy { io.lucarne.tv.data.SynchroGoogle(this, prefs) }
     /** Tâches de fond de l'appli (synchro après la lecture…), qui survivent à un écran. */
     lateinit var trakt: io.lucarne.tv.data.TraktSuivi
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
@@ -32,6 +34,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         }
         io.lucarne.tv.data.CrashLog.install(this)   // plantages gardés sur l'appareil (5 derniers), sans adresse ni compte
         io.lucarne.tv.data.Boitier.init(this)
+        io.lucarne.tv.data.Jumelage.nom = runCatching { android.provider.Settings.Global.getString(contentResolver, "device_name") }.getOrNull()
         prefs = Prefs(this)
         Thread { io.lucarne.tv.ui.HeroCache.init(this) }.start()   // vedette de l'accueil gardée sur le disque : changement de film immédiat
         io.lucarne.tv.data.QualityOrder.apply(this)   // ordre des qualités selon l'écran, avant les regroupements
@@ -53,6 +56,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         repo.xmltv = io.lucarne.tv.data.XmltvGuide(filesDir)
         repo.tmdb = io.lucarne.tv.data.TmdbClient(filesDir, { io.lucarne.tv.data.TmdbKey.get(this) }, prefs.lightDevice)
         scope.launch { runCatching { prefs.tidyReminders() } }
+        if (google.google.possible) scope.launch { google.guetter() }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { io.lucarne.tv.data.Compilation.auCalme(this@LucarneApp) }
         // compte Xtream : mots de passe en clair des anciennes versions chiffrés (Secret) ; jamais de valeur dans le journal
         scope.launch { runCatching { prefs.separerComptes() }.onFailure { runCatching { android.util.Log.w("Lucarne", "données par profil : $it") } } }

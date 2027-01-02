@@ -16,14 +16,15 @@ android {
         applicationId = "io.lucarne.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "3.0"
+        versionCode = 15
+        versionName = "1.0"
         // Clés facultatives : ~/.gradle/gradle.properties ou -P. Sans elles, l'appli marche ; chacun saisit la sienne dans les Réglages.
         fun key(name: String) = "\"" + (project.findProperty(name) as String? ?: "").trim() + "\""
         buildConfigField("String", "TMDB_API_KEY", key("tmdbKey"))
         buildConfigField("String", "FOOTBALLDATA_KEY", key("footballDataKey"))
         buildConfigField("String", "APISPORTS_KEY", key("apiSportsKey"))
         buildConfigField("String", "TWITCH_CLIENT_ID", key("twitchClientId"))
+        buildConfigField("String", "GOOGLE_ID", key("googleId")); buildConfigField("String", "GOOGLE_SECRET", key("googleSecret"))
     }
 
     // Une version par famille de boîtiers ; ce qui change entre les deux est dans data/Boitier.kt.
@@ -55,7 +56,6 @@ android {
         // Téléphones et pliants : même moteur, autre interface (src/mobile).
         create("mobile") {
             dimension = "boitier"
-            versionCode = 14; versionName = "3.0.1"
             versionNameSuffix = " Fold"
             ndk { abiFilters += "arm64-v8a" }
             buildConfigField("boolean", "LIGHT", "false")

@@ -46,6 +46,8 @@ struct LucarneApp: App {
     @State private var preparation = Preparation()
     @State private var lien = LienTele()
     @State private var maj = MiseAJour()
+    @State private var google = SynchroGoogle()
+    @State private var copie: Jumelage.Cible?
     @State private var twitch = Twitch()
     @State private var trakt = Trakt()
     @Environment(\.scenePhase) private var phase
@@ -78,6 +80,10 @@ struct LucarneApp: App {
         diffusion.enchaineVoulu = { magasin.enchainer }
         diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
         trakt.personne = { magasin.personne.id }
+        magasin.autresCles = { var d: [String: String] = [:]; d["trakt"] = trakt.clesEnPlace; d["twitch"] = twitch.client; return d }
+        magasin.poserAutreCle = { k, v in
+            if k == "twitch" { if let v { _ = twitch.poserClient(v) } else { twitch.retirerClient() } } else if let p = v?.split(separator: " "), p.count == 2 { if trakt.clesEnPlace == nil { _ = trakt.cles(String(p[0]), String(p[1])) } } else { trakt.oublier(tout: true) }
+        }
         magasin.suivi = { trakt.noter($0, $1, $2, vu: $3) }
         lecteur.pauseVoulue = { magasin.pauseDirect }
         lecteur.sauterSeul = { magasin.sauterGeneriques }
@@ -139,7 +145,7 @@ struct LucarneApp: App {
         for d in Enregistreur.restes() { telechargements.accueillir(d) }
         await magasin.attendreTout(); Chrono.complet = Chrono.depuisLancement
         ChainesSiri.garder(magasin)
-        lien.guetter(magasin)
+        lien.guetter(magasin); google.suivre(magasin)
         await magasin.actualiserSiBesoin()
         if !magasin.demo, let v = await trakt.vusAilleurs() { magasin.cocher(films: v.films, episodes: v.episodes) }
         if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Lucarne \(v) est disponible. Tu la trouveras en haut des réglages." }
@@ -161,15 +167,21 @@ struct LucarneApp: App {
             Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
             Button("Tout garder", role: .cancel) {}
         } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(maj).environment(twitch).environment(trakt)
+        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(google).environment(maj).environment(twitch).environment(trakt)
         .preferredColorScheme(.dark).tint(Color.paille)
         .environment(\.locale, Locale(identifier: "fr_FR"))
     }
     private func changer(_ phase: ScenePhase) {
         if phase == .active, pret { Task { await magasin.actualiserSiBesoin(); preparer() } }
         if phase != .inactive { telechargements.premierPlan(phase == .active) }
-        if phase == .active, pret { lien.guetter(magasin); Task { await lien.synchroniser() } }
-        if phase == .background { lien.arreter() }
+        if phase == .active, pret { google.suivre(magasin); lien.guetter(magasin); Task { await lien.synchroniser() } }
+        if phase == .background { lien.arreter(); google.suspendre() }
+        if phase == .background, pret, google.relie {
+            // Ce qui vient d'être regardé part tout de suite ; iOS laisse quelques secondes.
+            nonisolated(unsafe) var t = UIBackgroundTaskIdentifier.invalid
+            t = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(t) }
+            Task { await google.synchroniser(); UIApplication.shared.endBackgroundTask(t) }
+        }
         if phase == .background, pret, magasin.connecte { ChainesSiri.garder(magasin) }
         if phase == .background { finir(); Self.programmer() }
     }
@@ -188,7 +200,10 @@ struct LucarneApp: App {
             .onChange(of: telechargements.avance) { preparer() }
             .onChange(of: "\(lecteur.media?.id ?? "")|\(diffusion.media?.id ?? "")") { preparer() }
             .onChange(of: enLigne) { telechargements.bloquer(enLigne) }
+            .onChange(of: google.relie) { if google.relie, pret { google.relancer(magasin) } }
+            .onChange(of: magasin.profilActif) { if pret, google.relie { google.relancer(magasin) } }
             .onChange(of: magasin.connecte) { if !magasin.connecte { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.oublier(); widgets?.vider(); ChainesSiri.oublier() } }
+            .sheet(item: $copie) { c in CopierVersView(cible: c, parLien: true).environment(magasin).environment(lien).environment(google).preferredColorScheme(.dark) }
             .onOpenURL { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
             .onChange(of: lecteur.media == nil) { if lecteur.media == nil, pret { Task { await magasin.actualiserSiBesoin() } } }
         }
@@ -223,6 +238,7 @@ struct LucarneApp: App {
     }
     /// aura://fiche/film-123, aura://reprendre/serie-45, aura://chaine/678, aura://direct
     private func ouvrir(_ u: URL) {
+        if let c = Jumelage.Cible(u.absoluteString) { if CodeParental.actif || magasin.personne.enfant { magasin.avis = "Passe par Réglages, « Connecter un autre appareil » : le code parental est demandé." } else if magasin.connecte, !magasin.demo { Ecran.fermerFeuilles(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { copie = c } } else { magasin.avis = "Connecte-toi d'abord dans Lucarne sur cet iPhone." }; return }
         guard magasin.connecte, u.scheme == "aura" else { return }
         let id = u.lastPathComponent, n = id.split(separator: "-").last.flatMap { Int($0) } ?? 0
         let jouer = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)

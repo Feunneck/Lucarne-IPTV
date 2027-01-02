@@ -273,6 +273,11 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
         activer(p, a)
     }
 
+    /** Arrivé d'un autre appareil : dans la liste, sans quitter le compte en service. */
+    suspend fun poserCompte(a: Account) { ds.edit { p -> val l = parseAccounts(p[K.ACCOUNTS]); p[K.ACCOUNTS] = encodeAccounts(if (l.any { it.key == a.key }) l.map { if (it.key == a.key) it.copy(pass = a.pass) else it } else l + a)
+        if (actif(p)?.key == a.key) p[K.PASS] = Secret.seal(a.pass) } }
+    suspend fun retirerCompte(a: Account) { ds.edit { p -> if (actif(p)?.key != a.key) p[K.ACCOUNTS] = encodeAccounts(parseAccounts(p[K.ACCOUNTS]).filter { it.key != a.key }) } }
+
     suspend fun switchAccount(a: Account) { if (!Demo.isDemo(a)) leaveDemo(); useAccount(a) }
     private suspend fun useAccount(a: Account) = changer { p -> activer(p, a) }
 

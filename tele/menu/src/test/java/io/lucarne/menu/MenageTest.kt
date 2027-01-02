@@ -31,10 +31,12 @@ class MenageTest {
 
     @Test fun lecture() {
         val b = Menage.lire(listOf("package:com.tcl.bi\npackage:com.google.android.feedback\npackage:com.android.tv.settings", "package:com.tcl.bi", "   RSS NAME\n 20480 com.google.android.feedback\n10240 com.google.android.feedback:push\n 999 [kworker]",
-            "MemTotal:        2014208 kB\nMemFree:  10 kB\nMemAvailable:     614400 kB", "0.5", "cname=com.google.android.feedback\ncname=android.uid.system:1000", "/dev/block/dm-5 5000000 2000000 2437120 45% /data", "hostname\ndns.adguard-dns.com"), tous)
+            "MemTotal:        2014208 kB\nMemFree:  10 kB\nMemAvailable:     614400 kB", "0.5", "cname=com.google.android.feedback\ncname=android.uid.system:1000", "/dev/block/dm-5 5000000 2000000 2437120 45% /data", "hostname\ndns.adguard-dns.com", "package:tv.exemple.cine\npackage:com.tailscale.ipn", "tv.exemple.cine\n"), tous)
         assertEquals(setOf("com.tcl.bi", "com.google.android.feedback"), b.la.map { it.paquet }.toSet()); assertEquals(setOf("com.tcl.bi"), b.coupes)
         assertEquals(30, b.memoire["com.google.android.feedback"]); assertEquals(600, b.libre); assertEquals(1967, b.total); assertEquals(2380, b.place)
         assertTrue(b.rapide); assertTrue("com.google.android.feedback" in b.proteges); assertEquals(Menage.FILTRE, b.dns)
+        assertEquals(setOf("tv.exemple.cine", "com.tailscale.ipn"), b.miennes); assertEquals(setOf("tv.exemple.cine"), b.retenues); assertTrue(b.la.first { it.paquet == "com.google.android.feedback" }.modeles > 50)
+        assertTrue(Menage.lire(List(9) { "" } + "No operations.", tous).retenues.isEmpty())
         val vide = Menage.lire(listOf("error"), tous); assertTrue(vide.la.isEmpty()); assertNull(vide.dns)
         assertNull(Menage.lire(List(7) { "" } + "opportunistic\ndns.ancien.fr", tous).dns)
     }
@@ -85,5 +87,10 @@ class MenageTest {
     @Test fun silence() = Tele(true, muette = 3).use { t -> Adb.ouvrir(cle, false, port = t.port).use { a ->
         try { Menage.couper(a, listOf(x("com.tcl.bi"), x("com.tcl.logkit")), { _, _ -> }) { }; fail() } catch (e: java.io.IOException) {}
         assertTrue(t.ordres.any { "sleep 60" in it }); assertFalse(t.ordres.any { it.startsWith("touch") || "logkit" in it }) } }
+    /** Le cœur d'Android ne passe pas, même si quelqu'un l'ajoutait au catalogue. */
+    @Test fun coeur() { for (p in listOf("com.android.shell", "com.android.providers.settings", "com.google.android.permissioncontroller", "com.google.android.ext.services", "com.google.android.modulemetadata", "com.google.android.overlay.modules.ext.services", "com.android.networkstack.tethering", "com.cltv.mal", "com.android.tv.settings", "com.google.android.webview", "android.ext.shared"))
+        assertTrue(p, Menage.catalogue("""[{"p":"$p","n":"x","d":"","c":"S","o":1}]""").isEmpty())
+        assertEquals(3, Menage.catalogue("""[{"p":"com.google.android.ext.adservices.api","n":"x","d":"","c":"P","o":1,"v":3}]""").single().modeles) }
+    @Test fun repos() = Tele(true).use { t -> Adb.ouvrir(cle, false, port = t.port).use { a -> Menage.retenir(a, "tv.exemple.cine", true); assertTrue("RUN_ANY_IN_BACKGROUND ignore; cmd appops write-settings" in t.ordres.joinToString("\n")); val n = t.ordres.size; Menage.retenir(a, "x; reboot", true); assertEquals(n, t.ordres.size) }; assertEquals(90, Menage.patience("TCL TCL")); assertEquals(25, Menage.patience("google Google")) }
     @Test fun fiche() { assertEquals(2, Installe.fiche("""{"code":2,"nom":"2.0","notes":"n","sha256":"${"a".repeat(64)}"}""")!!.code); assertNull(Installe.fiche("{}")); assertNull(Installe.fiche("""{"code":2,"nom":"2.0","sha256":"abc"}""")) }
 }

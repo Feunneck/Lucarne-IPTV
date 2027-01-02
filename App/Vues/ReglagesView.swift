@@ -18,6 +18,11 @@ struct ReglagesView: View {
     @State private var sauvegarde: URL?
     @State private var importer = false
     @State private var complete = false
+    @State private var copier = false
+    @State private var relierGoogle = false
+    @State private var quitterGoogle = false
+    @State private var codeVu = false
+    @Environment(SynchroGoogle.self) private var google
     private let fr = Locale(identifier: "fr_FR")
 
     var body: some View {
@@ -29,6 +34,23 @@ struct ReglagesView: View {
             }
             if let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 15 * 86400 {
                 Section { Label("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") le \(d.formatted(.dateTime.day().month(.wide).locale(fr))).", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte)
+            }
+            if !magasin.demo {
+                Section {
+                    Button { protege { copier = true } } label: { Titre("Connecter un autre appareil", "qrcode.viewfinder") }.foregroundStyle(.craie).accessibilityIdentifier("connecter-autre")
+                    if google.possible {
+                        if google.relie {
+                            Button { if google.codeVoulu { protege { relierGoogle = true } } else { Task { await google.synchroniser() } } } label: { HStack { Titre(google.adresse ?? "Compte Google", "person.crop.circle.badge.checkmark"); Spacer(); if google.travail { ProgressView() } } }.foregroundStyle(.craie)
+                            if google.codeVoulu { Button("Taper le code Lucarne") { protege { relierGoogle = true } } }
+                            else { Button { if codeVu { codeVu = false } else { protege { codeVu = true } } } label: { HStack { Titre("Code Lucarne", "key"); Spacer(); Text(codeVu ? google.google.coffret.map { Coffret.lisible($0.code) } ?? "Aucun" : "Afficher").font(.body.monospaced()).foregroundStyle(.secondary) } }.foregroundStyle(.craie) }
+                            Button("Ne plus relier Google", role: .destructive) { protege { quitterGoogle = true } }
+                        } else { Button { protege { relierGoogle = true } } label: { Titre("Relier mon compte Google", "person.crop.circle") }.foregroundStyle(.craie).accessibilityIdentifier("relier-google") }
+                    }
+                } header: { Text("Mes appareils") } footer: {
+                    if let e = google.erreur { Text(e).foregroundStyle(.alerte) }
+                    else if google.relie { Text((google.enfants.isEmpty ? "" : "Crée un code parental (Profils) pour recevoir le profil enfant \(google.enfants.joined(separator: ", ")).\n") + (google.le.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(fr)) + ". Touche l'adresse pour mettre à jour maintenant." } ?? "Première mise à jour en cours.")) }
+                    else { Text(google.possible ? "Lis le QR code d'une télé, d'un Fold, d'un iPad ou d'un ordinateur, et il est prêt. Avec Google, tes comptes, tes favoris et tes reprises te suivent partout, même hors de chez toi." : "Lis le QR code d'une télé, d'un Fold, d'un iPad ou d'un ordinateur : il reçoit ton compte, tes clés et tes favoris.") }
+                }.listRowBackground(Color.carte)
             }
             Section("Profils et menus") {
                 NavigationLink(value: Etape.profils) { HStack { Titre("Profils", "person.2"); Spacer(); Text(magasin.personne.nom).foregroundStyle(.secondary) } }.accessibilityIdentifier("profils")
@@ -102,7 +124,7 @@ struct ReglagesView: View {
                     ForEach(magasin.profils) { p in
                         Button { changer(p) } label: { HStack { Text(p.nom).foregroundStyle(.craie); Spacer(); if passage == p.id { ProgressView() } else if p.id == magasin.profilActif { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }
                             .disabled(passage != nil).deleteDisabled(p.id == magasin.profilActif)
-                    }.onDelete { i in for p in i.map({ magasin.profils[$0] }) { magasin.oublierProfil(p) } }
+                    }.onDelete { i in let l = i.map { magasin.profils[$0] }; protege { for p in l { magasin.oublierProfil(p) } } }
                     Button("Ajouter un compte") { if CodeParental.actif { demandeCode = { ajouter = true } } else { ajouter = true } }.disabled(passage != nil)
                     if let erreurCompte { Text(erreurCompte).font(.footnote).foregroundStyle(.alerte) }
                 } header: { Text("Comptes") } footer: { Text("Chaque compte garde ses favoris, sa liste et ses reprises. Touche un compte pour y passer, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
@@ -127,10 +149,17 @@ struct ReglagesView: View {
         .sheet(isPresented: Binding(get: { demandeCode != nil }, set: { if !$0 { demandeCode = nil } })) { CodeView { let f = demandeCode; demandeCode = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { f?() } } }
         .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .sheet(isPresented: $ajouter) { ConnexionView(ajout: { ajouter = false }).overlay(alignment: .topTrailing) { Button("Fermer") { ajouter = false }.padding(20) } }
+        .sheet(isPresented: $copier) { CopierVersView() }.sheet(isPresented: $relierGoogle) { GoogleView { _ in } }
+        .confirmationDialog("Ne plus relier Google ?", isPresented: $quitterGoogle, titleVisibility: .visible) {
+            Button("Ne plus relier cet iPhone") { Task { await google.oublier(effacer: false) } }
+            Button("Ne plus relier, et effacer ce que Google garde", role: .destructive) { Task { await google.oublier(effacer: true) } }
+        } message: { Text("Cet iPhone garde tout ce qu'il a.") }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
             Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
         } message: { if !magasin.demo { Text("Tes identifiants seront effacés de cet iPhone. Tes favoris et ta liste sont conservés.") } }
     }
+    /// Ce qui donne accès au compte demande le code parental, s'il y en a un.
+    private func protege(_ f: @escaping () -> Void) { if CodeParental.actif { demandeCode = f } else { f() } }
     private func changer(_ p: Magasin.Profil) {
         guard p.id != magasin.profilActif else { return }
         passage = p.id; erreurCompte = nil

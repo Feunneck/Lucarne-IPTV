@@ -22,28 +22,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 
-/** Un QR code sur fond clair, marge comprise. */
-@Composable
-fun CodeQr(texte: String, taille: Dp, modifier: Modifier = Modifier) {
-    val m = remember(texte) { Qr.coder(texte) } ?: return
-    Canvas(modifier.size(taille).background(Color.White, RoundedCornerShape(12.dp))) { val n = m.size + 6; val c = size.width / n
-        // un pixel de recouvrement : aucun filet clair entre deux cases
-        for (y in m.indices) for (x in m.indices) if (m[y][x]) drawRect(Color.Black, Offset((x + 3) * c, (y + 3) * c), Size(c + 0.6f, c + 0.6f)) }
-}
-
 /** Fenêtre « Depuis ton téléphone » : un QR code à scanner, une page qui s'ouvre sur le téléphone, et le texte arrive ici. */
 @Composable
-fun TelephoneDialog(titre: String, aide: String, champs: List<SaisieTel.Champ>, recu: (Map<String, String>) -> String?, onClose: () -> Unit) {
+fun TelephoneDialog(titre: String, aide: String, champs: List<SaisieTel.Champ>, recu: (Map<String, String>) -> String?, jumeau: SaisieTel.Jumeau? = null, onClose: () -> Unit) {
     var fini by remember { mutableStateOf<Map<String, String>?>(null) }
-    val s = remember { runCatching { SaisieTel(titre, aide, champs) { v -> val e = recu(v); if (e == null) fini = v; e } }.getOrNull() }
+    val s = remember { runCatching { SaisieTel(titre, aide, champs, jumeau) { v -> val e = recu(v); if (e == null) fini = v; e } }.getOrNull() }
     DisposableEffect(Unit) { onDispose { s?.close() } }; LaunchedEffect(fini) { if (fini != null) onClose() }; LaunchedEffect(Unit) { delay(10 * 60_000); onClose() }
     val f = remember { FocusRequester() }; LaunchedEffect(Unit) { delay(80); runCatching { f.requestFocus() } }
-    Dialog(onDismissRequest = onClose) {
-        Row(Modifier.width(680.dp).background(LucarneColors.Panel.copy(alpha = 0.98f), RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(26.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-            s?.adresse?.let { CodeQr(it, 220.dp) }
+    Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Row(Modifier.width(720.dp).background(LucarneColors.Panel.copy(alpha = 0.98f), RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)).padding(26.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            s?.code?.let { CodeQr(it, if (jumeau == null) 220.dp else 250.dp) }
             Column(Modifier.weight(1f)) {
                 Text(titre, fontSize = LucarneType.Title, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp))
-                Text(if (s?.adresse == null) "La télé n'est pas sur un réseau local : tape le texte ici à la place." else "Scanne ce code avec l'appareil photo de ton téléphone, sur le même Wi-Fi. Une page s'ouvre : remplis-la, elle s'envoie ici.", fontSize = LucarneType.Label, color = LucarneColors.Muted)
+                Text(if (s?.adresse == null) "La télé n'est pas sur un réseau local : tape le texte ici à la place." else if (jumeau != null) "Sur ton iPhone, ouvre Lucarne, puis Réglages et « Connecter un autre appareil ». Scanne ce code et confirme : ton compte, tes clés et tes favoris arrivent ici.\n\nSans Lucarne sur le téléphone, l'appareil photo suffit : une page s'ouvre pour remplir ton compte. Même Wi-Fi dans les deux cas." else "Scanne ce code avec l'appareil photo de ton téléphone, sur le même Wi-Fi. Une page s'ouvre : remplis-la, elle s'envoie ici.", fontSize = LucarneType.Label, color = LucarneColors.Muted)
                 s?.adresse?.let { Spacer(Modifier.height(10.dp)); Text("Ou ouvre $it", fontSize = LucarneType.Caption, color = LucarneColors.Muted) }
                 Spacer(Modifier.height(20.dp)); LucarneButton("Annuler", Modifier.focusRequester(f)) { onClose() }
             }

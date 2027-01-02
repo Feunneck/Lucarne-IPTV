@@ -8,8 +8,10 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.0"
+    MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
+    GOOGLE_ID: ""
+    GOOGLE_SECRET: ""
     TARGETED_DEVICE_FAMILY: "1,2"
 targets:
   Lucarne:
@@ -48,8 +50,11 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # Beaucoup de serveurs Xtream ne proposent que http
         NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
-        NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et partager tes reprises avec Lucarne sur la télé.
+        NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et partager ton compte et tes reprises avec tes autres appareils.
         NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp, _lucarne._tcp]
+        NSCameraUsageDescription: Pour lire le QR code d'un autre appareil et y connecter Lucarne.
+        GoogleID: $(GOOGLE_ID)
+        GoogleSecret: $(GOOGLE_SECRET)
         NSFaceIDUsageDescription: Pour afficher les catégories adultes.
   LucarneWidgets:
     type: app-extension

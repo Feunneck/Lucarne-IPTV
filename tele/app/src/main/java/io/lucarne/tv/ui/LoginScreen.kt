@@ -27,15 +27,17 @@ fun LoginScreen(prefs: Prefs, repo: Repository, addMode: Boolean = false, onCanc
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    var choix by rememberSaveable { mutableIntStateOf(0) }   // 0 : à choisir, 1 : Xtream, 2 : M3U
-    var tel by remember { mutableStateOf(false) }
-    val premier = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(choix) { kotlinx.coroutines.delay(80); runCatching { premier.requestFocus() } }
-    androidx.activity.compose.BackHandler(choix != 0) { choix = 0; error = null }
+    var m3u by rememberSaveable { mutableStateOf(false) }
+    var tel by remember { mutableStateOf(false) }; var goo by remember { mutableStateOf(false) }; var mot by rememberSaveable { mutableStateOf<String?>(null) }
+    val premier = remember { androidx.compose.ui.focus.FocusRequester() }; val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { premier.requestFocus() } }
     fun entrer(a: Account) { busy = true; error = null; scope.launch { runCatching { repo.testAccount(a) }.onSuccess { prefs.saveAccount(a); onDone() }.onFailure { error = it.message ?: "Connexion impossible" }; busy = false } }
-    if (tel) TelephoneDialog(if (choix == 2) "Ton lien M3U" else "Ton compte", if (choix == 2) "Colle le lien de ta liste." else "Recopie ce que ton fournisseur t'a donné. Un lien complet suffit aussi, colle-le dans l'adresse.",
-        if (choix == 2) listOf(champ("lien", "Lien M3U"), champ("guide", "Adresse du guide XMLTV (facultatif)", libre = true)) else listOf(champ("lien", "Adresse du serveur"), champ("user", "Nom d'utilisateur", libre = true), champ("pass", "Mot de passe", secret = true, libre = true)),
-        { v -> val a = compteDepuis(choix == 2, v["lien"].orEmpty(), v["guide"].orEmpty(), v["user"].orEmpty(), v["pass"].orEmpty(), name); if (a.first != null) scope.launch { entrer(a.first!!) }; a.second }) { tel = false }
+    if (tel) TelephoneDialog("Se connecter avec ton téléphone", "Recopie ce que ton fournisseur t'a donné. Un lien complet suffit aussi, colle-le dans l'adresse.",
+        champsConnexion(), { v -> val a = compteSaisi(v, name); if (a.first != null) scope.launch { entrer(a.first!!) }; a.second },
+        remember { io.lucarne.tv.data.Jumelage.jumeau(ctx, prefs, "tele", (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.phone, (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.google, { repo.testAccount(it) }) { scope.launch { tel = false; onDone() } } }) { tel = false }
+
+    val app = ctx.applicationContext as? io.lucarne.tv.LucarneApp; val google = UiMode.preview || app?.google?.google?.possible == true
+    if (goo) GoogleDialog(app?.google, { repo.testAccount(it) }, { goo = false }) { pret -> goo = false; if (pret) onDone() else mot = GoogleModele.VIDE }
 
     Row(Modifier.fillMaxSize().padding(horizontal = SafeH + 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(64.dp)) {
         Column(Modifier.weight(1f)) {
@@ -45,33 +47,33 @@ fun LoginScreen(prefs: Prefs, repo: Repository, addMode: Boolean = false, onCanc
             Spacer(Modifier.height(8.dp))
             Text("Tes chaînes, tes films et tes séries, avec l'abonnement que tu as déjà.", color = LucarneColors.Text.copy(alpha = 0.86f), fontSize = LucarneType.TitleSmall, lineHeight = 26.sp)
             Spacer(Modifier.height(14.dp))
-Text(when (choix) { 0 -> "Comment te connectes-tu ?"; 1 -> "L'adresse du serveur, le nom d'utilisateur et le mot de passe sont dans le message de ton fournisseur. Un lien complet, collé dans l'adresse, remplit tout."; else -> "Le lien se termine souvent par .m3u ou .m3u8. Le guide des programmes est lu dans la liste quand elle l'annonce." }, color = LucarneColors.Muted, fontSize = LucarneType.Body, lineHeight = 22.sp)
+            Text("L'adresse du serveur, le nom d'utilisateur et le mot de passe sont dans le message de ton fournisseur. Un lien complet, collé dans l'adresse, remplit tout.", color = LucarneColors.Muted, fontSize = LucarneType.Body, lineHeight = 22.sp)
+            mot?.let { Spacer(Modifier.height(14.dp)); Text(it, color = LucarneColors.Accent, fontSize = LucarneType.Body, lineHeight = 22.sp) }
         }
         Column(Modifier.width(420.dp)) {
-            if (choix == 0) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ListRow("Compte Xtream", Modifier.focusRequester(premier), secondary = "Serveur, utilisateur et mot de passe") { choix = 1 }
-                ListRow("Lien M3U", secondary = "L'adresse d'une liste de chaînes, avec ou sans guide") { choix = 2 }
-                if (addMode) ListRow("Annuler") { onCancel() } else ListRow("Essayer la démo", secondary = "Un catalogue inventé, sans compte") { if (!busy) { busy = true; scope.launch { prefs.enterDemo(); onDone() } } }
-            } else {
-            LucarneButton("Remplir depuis mon téléphone", Modifier.focusRequester(premier), enabled = !busy) { tel = true }
-            Spacer(Modifier.height(16.dp))
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill("Compte Xtream", null, !m3u) { m3u = false; error = null }; Pill("Lien M3U", null, m3u) { m3u = true; error = null } }
             LucarneTextField(host, { v -> // un lien collé d'un coup remplit les trois champs ; tapé lettre à lettre, il est lu à la connexion
                 val l = if (v.length - host.length > 8) io.lucarne.tv.data.LoginLink.read(v) else null
-                if (l == null) host = v.trim() else { host = l.first; user = l.second; pass = l.third; choix = 1 }
-            }, if (choix == 2) "Lien M3U" else "Adresse du serveur", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            Spacer(Modifier.height(12.dp))
-            if (choix == 2) LucarneTextField(guide, { guide = it.trim() }, "Adresse du guide XMLTV (facultatif)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)) else {
+                if (l == null) host = v.trim() else { host = l.first; user = l.second; pass = l.third; m3u = false }
+            }, if (m3u) "Lien M3U" else "Adresse du serveur", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            Spacer(Modifier.height(9.dp))
+            if (m3u) LucarneTextField(guide, { guide = it.trim() }, "Adresse du guide XMLTV (facultatif)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)) else {
                 LucarneTextField(user, { user = it.trim() }, "Nom d'utilisateur")
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(9.dp))
                 LucarneTextField(pass, { pass = it.trim() }, "Mot de passe", password = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(9.dp))
             LucarneTextField(name, { name = it }, "Nom du compte (facultatif, ex. Salon)")
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LucarneButton(if (busy) "Connexion…" else "Se connecter", enabled = !busy, primary = true) { val (c, e) = compteDepuis(choix == 2, host, guide, user, pass, name); error = e; c?.let(::entrer) }
-                LucarneButton("Retour") { choix = 0; error = null }
+                LucarneButton(if (busy) "Connexion…" else "Se connecter", enabled = !busy, primary = true) { val (c, e) = compteDepuis(m3u, host, guide, user, pass, name); error = e; c?.let(::entrer) }
+                if (addMode) LucarneButton("Annuler") { onCancel() } else LucarneButton("Essayer la démo", enabled = !busy) { busy = true; scope.launch { prefs.enterDemo(); onDone() } }
             }
+            Text("Ou sans rien taper :", Modifier.padding(top = 14.dp, bottom = 7.dp), fontSize = LucarneType.Caption, color = LucarneColors.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LucarneButton("Avec mon téléphone", Modifier.focusRequester(premier), enabled = !busy) { tel = true }
+                if (google) LucarneButton("Avec Google", enabled = !busy) { goo = true }
             }
             if (error != null) {
                 Spacer(Modifier.height(14.dp))
@@ -81,4 +83,3 @@ Text(when (choix) { 0 -> "Comment te connectes-tu ?"; 1 -> "L'adresse du serveur
     }
 }
 
-private fun champ(cle: String, nom: String, secret: Boolean = false, libre: Boolean = false) = io.lucarne.tv.data.SaisieTel.Champ(cle, nom, secret, libre)

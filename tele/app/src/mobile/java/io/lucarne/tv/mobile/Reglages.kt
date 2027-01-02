@@ -31,27 +31,64 @@ import kotlinx.coroutines.withContext
 fun Connexion(prefs: Prefs, repo: Repository, ajout: Boolean, onCancel: () -> Unit, onDone: () -> Unit) {
     var nom by rememberSaveable { mutableStateOf("") }; var hote by rememberSaveable { mutableStateOf("") }; var user by rememberSaveable { mutableStateOf("") }; var mdp by remember { mutableStateOf("") }
     var guide by rememberSaveable { mutableStateOf("") }; var occupe by remember { mutableStateOf(false) }; var erreur by remember { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
-    var choix by rememberSaveable { mutableIntStateOf(0) }; BackHandler(choix != 0) { choix = 0; erreur = null }
-    fun lire(v: String) { val l = LoginLink.read(v); if (l == null) hote = v.trim() else { hote = l.first; user = l.second; mdp = l.third; choix = 1 } }
+    var m3u by rememberSaveable { mutableStateOf(false) }; var tel by remember { mutableStateOf(false) }; var goo by remember { mutableStateOf(false) }; var mot by rememberSaveable { mutableStateOf<String?>(null) }; val ctx = LocalContext.current; BackHandler(tel || goo) { tel = false; goo = false }
+    fun entrer(c: Account) { occupe = true; scope.launch { runCatching { repo.testAccount(c) }.onSuccess { prefs.saveAccount(c); onDone() }.onFailure { erreur = it.message ?: "Connexion impossible" }; occupe = false } }
+    fun lire(v: String) { val l = LoginLink.read(v); if (l == null) hote = v.trim() else { hote = l.first; user = l.second; mdp = l.third; m3u = false } }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 460.dp).padding(vertical = 34.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LucarneMark(Modifier.align(Alignment.CenterHorizontally), size = 104.dp)
             Texte(if (ajout) "Nouveau compte" else "Lucarne", Modifier.fillMaxWidth(), taille = 40, titre = true, centre = true)
             Texte("Tes chaînes, tes films et tes séries, avec l'abonnement que tu as déjà.", Modifier.fillMaxWidth().padding(bottom = 10.dp), taille = 15, couleur = Brume, lignes = 3, centre = true)
-            if (choix == 0) {
-                Choix("Compte Xtream", "Serveur, utilisateur et mot de passe, donnés par ton fournisseur") { choix = 1 }
-                Choix("Lien M3U", "L'adresse d'une liste de chaînes, avec ou sans guide") { choix = 2 }
-            } else {
-                Champ(hote, { v -> if (v.length - hote.length > 8) lire(v) else hote = v.trim() }, if (choix == 2) "Lien M3U" else "Adresse du serveur, ou lien complet", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                if (choix == 2) Champ(guide, { guide = it.trim() }, "Adresse du guide XMLTV (facultatif)", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri)) else { Champ(user, { user = it.trim() }, "Nom d'utilisateur"); Champ(mdp, { mdp = it.trim() }, "Mot de passe", secret = true, clavier = KeyboardOptions(keyboardType = KeyboardType.Password)) }
-                Champ(nom, { nom = it }, "Nom du compte (facultatif)")
-                erreur?.let { Texte(it, taille = 14, couleur = LucarneColors.Danger, lignes = 4) }
-                Bouton(if (occupe) "Connexion…" else "Se connecter", Modifier.fillMaxWidth(), true, actif = !occupe) { val (c, e) = compteDepuis(choix == 2, hote, guide, user, mdp, nom); erreur = e
-                    if (c != null) { occupe = true; scope.launch { runCatching { repo.testAccount(c) }.onSuccess { prefs.saveAccount(c); onDone() }.onFailure { erreur = it.message ?: "Connexion impossible" }; occupe = false } } }
-                Bouton("Retour", Modifier.fillMaxWidth()) { choix = 0; erreur = null }
-            }
-            if (choix == 0) if (ajout) Bouton("Annuler", Modifier.fillMaxWidth(), onClick = onCancel) else Bouton("Essayer la démo", Modifier.fillMaxWidth(), actif = !occupe) { occupe = true; scope.launch { prefs.enterDemo(); onDone() } }
+            if (tel) { CodeIphone(prefs, repo, (ctx.applicationContext as? LucarneApp)?.phone, { tel = false }, { c -> tel = false; entrer(c) }) { tel = false; onDone() }; return@Column }
+            val app = ctx.applicationContext as? LucarneApp
+            if (goo) { CodeGoogle(app?.google, { repo.testAccount(it) }, { goo = false }) { pret -> goo = false; if (pret) onDone() else mot = GoogleModele.VIDE }; return@Column }
+            mot?.let { Texte(it, Modifier.fillMaxWidth(), taille = 15, couleur = Paille, lignes = 5, centre = true) }
+            Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(15.dp)).padding(4.dp)) { for ((i, x) in listOf("Compte Xtream", "Lien M3U").withIndex()) { val oui = m3u == (i == 1)
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).touche(x) { m3u = i == 1; erreur = null }.background(if (oui) LucarneColors.Shutter else Color.Transparent, RoundedCornerShape(12.dp)), Alignment.Center) { Texte(x, taille = 15, gras = FontWeight.SemiBold, couleur = if (oui) Craie else Brume) } } }
+            Champ(hote, { v -> if (v.length - hote.length > 8) lire(v) else hote = v.trim() }, if (m3u) "Lien M3U" else "Adresse du serveur, ou lien complet", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            if (m3u) Champ(guide, { guide = it.trim() }, "Adresse du guide XMLTV (facultatif)", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri)) else { Champ(user, { user = it.trim() }, "Nom d'utilisateur"); Champ(mdp, { mdp = it.trim() }, "Mot de passe", secret = true, clavier = KeyboardOptions(keyboardType = KeyboardType.Password)) }
+            Champ(nom, { nom = it }, "Nom du compte (facultatif)")
+            erreur?.let { Texte(it, taille = 14, couleur = LucarneColors.Danger, lignes = 4) }
+            Bouton(if (occupe) "Connexion…" else "Se connecter", Modifier.fillMaxWidth(), true, actif = !occupe) { val (c, e) = compteDepuis(m3u, hote, guide, user, mdp, nom); erreur = e; c?.let(::entrer) }
+            Bouton("Se connecter avec mon iPhone", Modifier.fillMaxWidth(), actif = !occupe) { tel = true }
+            if (UiMode.preview || app?.google?.google?.possible == true) Bouton("Se connecter avec Google", Modifier.fillMaxWidth(), actif = !occupe) { goo = true }
+            if (ajout) Bouton("Annuler", Modifier.fillMaxWidth(), onClick = onCancel) else Bouton("Essayer la démo", Modifier.fillMaxWidth(), actif = !occupe) { occupe = true; scope.launch { prefs.enterDemo(); onDone() } }
         }
+    }
+}
+
+/** Le code à valider chez Google, sur cet appareil ou un autre. */
+@Composable
+private fun CodeGoogle(suivi: SynchroGoogle?, essayer: (suspend (Account) -> Unit)?, fermer: () -> Unit, fin: (Boolean) -> Unit) {
+    val m = remember { GoogleModele(suivi, essayer) }; var tour by remember { mutableIntStateOf(0) }; var perdu by remember { mutableStateOf(false) }; var saisie by remember { mutableStateOf("") }; val ctx = LocalContext.current; val presse = androidx.compose.ui.platform.LocalClipboardManager.current; LaunchedEffect(tour) { m.entrer()?.let { fin(it == GoogleModele.Fin.PRET) } }
+    fun aller(u: String) { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))) } }
+    Column(Modifier.fillMaxWidth().background(LucarneColors.Card, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { val c = m.code
+        Texte("Se connecter avec Google", taille = 21, titre = true)
+        if (c != null) { Texte("Copie ce code, colle-le sur la page de Google et choisis ton compte. Si Google montre une case pour les fichiers de Lucarne, coche-la. Ne valide jamais un code que quelqu'un t'envoie.", taille = 14, couleur = Brume, lignes = 4, centre = true); Texte(c.code, taille = 32, gras = FontWeight.Bold, couleur = Paille, centre = true)
+            Bouton("Copier et ouvrir Google", Modifier.fillMaxWidth(), true) { presse.setText(androidx.compose.ui.text.AnnotatedString(c.code)); aller(c.adresse) } }
+        else if (m.aNoter != null) { val n = m.aNoter.orEmpty(); Texte("Voici ton code Lucarne. Note-le : il ouvre tes affaires sur chaque nouvel appareil.", taille = 14, couleur = Brume, lignes = 3, centre = true); Texte(Coffret.lisible(n), taille = 28, gras = FontWeight.Bold, couleur = Paille, centre = true)
+            Texte("Tout est chiffré avec lui : ni Google, ni personne d'autre ne peut lire ton fichier. Tu le retrouveras dans les réglages de tes appareils connectés.", taille = 13, couleur = Brume, lignes = 4, centre = true)
+            Bouton("Copier le code", Modifier.fillMaxWidth()) { presse.setText(androidx.compose.ui.text.AnnotatedString(Coffret.lisible(n))) }; Bouton("C'est noté", Modifier.fillMaxWidth(), true) { m.note() }; return@Column }
+        else if (m.aTaper && perdu) { Texte("Sans ce code, personne ne peut ouvrir ce que Google garde. Recommencer efface ce fichier : tu rempliras ton compte une nouvelle fois, et tu auras un nouveau code. Tes appareils déjà connectés gardent leurs affaires, et te demanderont le nouveau code.", taille = 14, couleur = Brume, lignes = 7, centre = true)
+            Bouton("Garder le code", Modifier.fillMaxWidth(), true) { perdu = false }; Bouton("Effacer et recommencer", Modifier.fillMaxWidth()) { perdu = false; m.perdu() }; return@Column }
+        else if (m.aTaper) { Texte("Tape ton code Lucarne. Il est dans les réglages de tes appareils déjà connectés, à « Compte Google ».", taille = 14, couleur = Brume, lignes = 3, centre = true); Champ(saisie, { saisie = it.uppercase() }, "Code Lucarne, 12 caractères")
+            if (m.faux) Texte("Ce n'est pas le bon code.", taille = 14, couleur = LucarneColors.Danger); Bouton(if (m.occupe) "Vérification…" else "Valider", Modifier.fillMaxWidth(), true, actif = !m.occupe) { m.taper(saisie) }; Bouton("Code perdu", Modifier.fillMaxWidth()) { perdu = true } }
+        else { Texte(m.erreur ?: "Un instant…", taille = 14, couleur = if (m.erreur != null) LucarneColors.Danger else Brume, lignes = 5, centre = true); if (m.erreur != null) Bouton("Réessayer", Modifier.fillMaxWidth(), true) { tour++ } }
+        Bouton("Fermer", Modifier.fillMaxWidth(), onClick = fermer)
+    }
+}
+
+/** Le QR code que lit Lucarne sur l'iPhone : le compte, les clés et les favoris arrivent d'un coup, chiffrés. */
+@Composable
+private fun CodeIphone(prefs: Prefs, repo: Repository, telephone: PhoneLink?, fermer: () -> Unit, saisi: (Account) -> Unit, fini: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val s = remember { runCatching { SaisieTel("Ton compte", "Recopie ce que ton fournisseur t'a donné.", champsConnexion(), Jumelage.jumeau(ctx, prefs, "telephone", telephone, (ctx.applicationContext as? LucarneApp)?.google, { repo.testAccount(it) }) { scope.launch { fini() } }) { v -> val a = compteSaisi(v, ""); a.first?.let { c -> scope.launch { saisi(c) } }; a.second } }.getOrNull() }
+    DisposableEffect(Unit) { onDispose { s?.close() } }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(10 * 60_000); fermer() }
+    Column(Modifier.fillMaxWidth().background(LucarneColors.Card, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        val c = s?.code
+        if (c != null) CodeQr(c, 240.dp)
+        Texte(if (c == null) "Cet appareil n'est pas sur un réseau local. Connecte-le au même Wi-Fi que ton iPhone, puis réessaie." else "Sur ton iPhone, ouvre Lucarne, puis Réglages et « Connecter un autre appareil ». Scanne ce code et confirme, sur le même Wi-Fi.", taille = 14, couleur = Brume, lignes = 6, centre = true)
+        Bouton("Fermer", Modifier.fillMaxWidth(), onClick = fermer)
     }
 }
 
@@ -151,6 +188,13 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             Ligne("Ajouter un compte", "Serveur Xtream ou liste M3U", chevron = true) { avecCode(onAjout) }
             Ligne(if (charge) "Actualisation…" else "Actualiser le catalogue", "${catalog.liveGroups.size} chaînes · ${catalog.vodGroups.size} films · ${catalog.seriesGroups.size} séries") { repo.reloadAsync() }
         }
+        if (page == "Comptes et profils" && app?.google?.google?.possible == true) groupe("Compte Google") { val g = app.google.etat.collectAsState().value; var ouvert by remember { mutableStateOf(false) }
+            if (ouvert) CodeGoogle(app.google, null, { ouvert = false }) { ouvert = false }
+            else if (!g.relie) Ligne("Relier mon compte Google", "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils", chevron = true) { avecCode { ouvert = true } }
+            else { Ligne(g.adresse ?: "Compte Google relié", GoogleModele.detail(g) + if (g.code) " Touche pour taper le code" else " · Touche pour mettre à jour") { if (g.code) avecCode { ouvert = true } else app.scope.launch { app.google.synchroniser() } }
+                var vu by remember { mutableStateOf(false) }; Ligne(if (vu) "Code Lucarne : " + (app.google.google.coffret?.let { Coffret.lisible(it.code) } ?: "aucun") else "Voir mon code Lucarne", "À taper sur un nouvel appareil, après la connexion à Google") { if (vu) vu = false else avecCode { vu = true } }
+                Ligne("Ne plus relier", "Cet appareil garde tout, mais ne suit plus les autres") { avecCode { app.scope.launch { app.google.oublier(false) } } }
+                Ligne("Effacer ce que Google garde", "Supprime le fichier de Lucarne dans ton Drive, et ne relie plus cet appareil") { avecCode { app.scope.launch { app.google.oublier(true) } } } } }
         if (page == "Lecture") groupe("Lecture") {
             val noms = listOf("fr" to "Français", "en" to "Anglais", "auto" to "Celle du fichier"); Ligne("Langue", noms.firstOrNull { it.first == langue }?.second ?: "Français", chevron = true) { feuille.spec = MenuSpec("Langue", null, noms.map { (k, n) -> MenuAction((if (k == langue) "✓  " else "") + n) { scope.launch { p.setAudioLang(k) } } }) }
             val st = listOf("off" to "Aucun", "fr" to "Français", "en" to "Anglais", "auto" to "Ceux du fichier"); Ligne("Sous-titres", st.firstOrNull { it.first == sous }?.second ?: "Aucun", chevron = true) { feuille.spec = MenuSpec("Sous-titres", null, st.map { (k, n) -> MenuAction((if (k == sous) "✓  " else "") + n) { scope.launch { p.setSubLang(k) } } }) }
@@ -228,9 +272,6 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
         }
     }
 }
-
-@Composable
-private fun Choix(t: String, sous: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().touche(t, onClick = onClick).background(LucarneColors.Card, RoundedCornerShape(20.dp)).padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Texte(t, taille = 19, titre = true); Texte(sous, Modifier.padding(top = 3.dp), taille = 14, couleur = Brume, lignes = 3) }; Dessin(Signe.CHEVRON, Paille, 15.dp) }
 
 /** Trakt : deux clés à coller une fois, puis un code à valider sur leur page. */
 @Composable

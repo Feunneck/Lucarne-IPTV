@@ -12,9 +12,12 @@ struct ConnexionView: View {
     @State private var erreur: String?
     @FocusState private var champ: Int?
 
-    /// Le premier choix : un compte Xtream ou une liste M3U.
     private enum Mode { case xtream, liste }
-    @State private var mode: Mode?
+    @State private var mode = Mode.xtream
+    @State private var attendre = false
+    @State private var avecGoogle = false
+    @State private var vide = false
+    @Environment(SynchroGoogle.self) private var google
     @State private var guide = ""
 
     /// Un lien Xtream collé côté M3U est reconnu, et l'inverse aussi.
@@ -26,35 +29,33 @@ struct ConnexionView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                SceneToit(seuil: 0.72, plafond: 0.26).frame(height: 360).padding(.horizontal, -24).padding(.bottom, -46)
+                SceneToit(seuil: 0.78, plafond: 0.3).frame(height: 250).padding(.horizontal, -24).padding(.bottom, -46)
                 VStack(spacing: 4) {
                     Text("Lucarne").font(.titre(46)).foregroundStyle(.craie)
-                    Text(mode == nil ? "Comment te connectes-tu ?" : mode == .liste ? "Colle ton lien M3U" : "Connecte ton compte Xtream").foregroundStyle(.secondary)
+                    Text("Tes chaînes, tes films et tes séries, avec ton abonnement").foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                if mode == nil {
-                    choix("Compte Xtream", "Serveur, utilisateur et mot de passe, donnés par ton fournisseur", "person.badge.key", "choix-xtream") { mode = .xtream }
-                    choix("Lien M3U", "L'adresse d'une liste de chaînes, avec ou sans guide", "link", "choix-m3u") { mode = .liste }
-                } else {
-                    VStack(spacing: 12) {
-                        ligne(mode == .liste ? "Lien M3U, en entier" : "Serveur, par exemple http://serveur:8080", texte: $serveur, n: 0).keyboardType(.URL).textContentType(.URL)
-                        if mode == .liste { ligne("Adresse du guide XMLTV (facultatif)", texte: $guide, n: 1).keyboardType(.URL) } else {
-                            ligne("Nom d'utilisateur", texte: $utilisateur, n: 1).textContentType(.username)
-                            SecureField("Mot de passe", text: $motDePasse).textContentType(.password).focused($champ, equals: 2).submitLabel(.go).onSubmit(connecter).modifier(Cadre())
-                        }
+                if vide { Label("Ton compte Google est relié. Il n'a encore rien de Lucarne : remplis ton compte une dernière fois, il le gardera pour tes autres appareils.", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Color.paille) }
+                Picker("Type de compte", selection: $mode.animation(.snappy)) { Text("Compte Xtream").tag(Mode.xtream); Text("Lien M3U").tag(Mode.liste) }.pickerStyle(.segmented).controlSize(.large).accessibilityIdentifier("type-compte")
+                VStack(spacing: 12) {
+                    ligne(mode == .liste ? "Lien M3U, en entier" : "Serveur, par exemple http://serveur:8080", texte: $serveur, n: 0).keyboardType(.URL).textContentType(.URL)
+                    if mode == .liste { ligne("Adresse du guide XMLTV (facultatif)", texte: $guide, n: 1).keyboardType(.URL) } else {
+                        ligne("Nom d'utilisateur", texte: $utilisateur, n: 1).textContentType(.username)
+                        SecureField("Mot de passe", text: $motDePasse).textContentType(.password).focused($champ, equals: 2).submitLabel(.go).onSubmit(connecter).modifier(Cadre())
                     }
                 }
                 if let erreur { Label(erreur, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.alerte).frame(maxWidth: .infinity, alignment: .leading) }
-                if mode != nil { Button(action: connecter) {
+                Button(action: connecter) {
                     Group { if enCours { ProgressView().tint(.nuit) } else { Text("Se connecter").fontWeight(.bold) } }
                         .frame(maxWidth: .infinity, minHeight: 52).background(Color.paille, in: RoundedRectangle(cornerRadius: 15, style: .continuous)).foregroundStyle(Color.nuit)
                 }
                 .disabled(compte == nil || enCours).opacity(compte == nil ? 0.45 : 1).accessibilityIdentifier("connexion")
-                    Button("Revenir au choix") { mode = nil; erreur = nil }.frame(minHeight: 44).disabled(enCours)
+                HStack(spacing: 12) { trait; Text("ou sans rien taper").font(.footnote).foregroundStyle(.secondary).fixedSize(); trait }
+                VStack(spacing: 10) {
+                    autre("Se connecter avec mon iPhone", "qrcode", "avec-iphone") { attendre = true }
+                    if google.possible { autre("Se connecter avec Google", "person.crop.circle", "avec-google") { avecGoogle = true } }
+                    if ajout == nil { autre("Restaurer une sauvegarde", "arrow.counterclockwise", "restaurer") { restaurer = true } }
                 }
-                if ajout == nil, mode == nil {
-                    Button { restaurer = true } label: { Label("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 48).surface(15) }.disabled(enCours).accessibilityIdentifier("restaurer")
-                    Button("Découvrir avec des contenus de démonstration") { Task { await magasin.ouvrirDemo() } }.font(.callout).frame(minHeight: 44)
-                }
+                if ajout == nil { Button("Découvrir avec des contenus de démonstration") { Task { await magasin.ouvrirDemo() } }.font(.callout).frame(minHeight: 44).disabled(enCours) }
                 if let compte, (compte.estListe ? compte.adresseListe.lowercased().hasPrefix("http:") : compte.serveur.scheme != "https") {
                     Label("Adresse en http : tes identifiants circulent en clair sur le réseau. Si ton fournisseur propose une adresse https, préfère-la.", systemImage: "lock.open")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -64,15 +65,14 @@ struct ConnexionView: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $attendre) { AttendreIphoneView { attendre = false; ajout?() } }
+        .sheet(isPresented: $avecGoogle) { GoogleView(reprendre: true) { f in if f == .vide { withAnimation { vide = true } } else { ajout?() } } }
         .restauration($restaurer).scrollDismissesKeyboard(.interactively).ignoresSafeArea(.container, edges: .top).background { FondLucarne() }
     }
 
-    private func choix(_ t: String, _ d: String, _ i: String, _ id: String, _ f: @escaping () -> Void) -> some View {
-        Button { withAnimation(.snappy) { f() } } label: {
-            HStack(spacing: 16) { Image(systemName: i).font(.title2).foregroundStyle(Color.paille).frame(width: 34)
-                VStack(alignment: .leading, spacing: 3) { Text(t).font(.titre(20)).foregroundStyle(.craie); Text(d).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
-                Spacer(minLength: 0); Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.secondary) }.padding(18).frame(maxWidth: .infinity).surface(20).contentShape(Rectangle())
-        }.buttonStyle(Enfonce()).accessibilityIdentifier(id)
+    private var trait: some View { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
+    private func autre(_ t: String, _ i: String, _ id: String, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Label(t, systemImage: i).fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 50).surface(15) }.buttonStyle(Enfonce()).disabled(enCours).accessibilityIdentifier(id)
     }
     private func ligne(_ titre: String, texte: Binding<String>, n: Int) -> some View {
         TextField(titre, text: texte).textInputAutocapitalization(.never).autocorrectionDisabled()

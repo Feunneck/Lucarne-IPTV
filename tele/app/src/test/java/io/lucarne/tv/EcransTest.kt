@@ -125,6 +125,9 @@ class EcransTest {
     @Test fun reglages() = home("reglages", 7, null)
     @Test fun sport() = home("sport", TAB_SPORT, null)
     @Test fun connexion() { val r = repo(); shot("connexion", null) { LoginScreen(r.prefs, r, addMode = false, onCancel = {}) {} } }
+    @Test fun googleCode() = shot("googleCode", null) { GoogleDialog(null, null, {}, apercu = io.lucarne.tv.data.Google.Code("", "ABCD-EFGH", "https://www.google.com/device", 5, 60)) {} }
+    @Test fun googleNote() = shot("googleNote", null) { GoogleDialog(null, null, {}, apercuNote = "K7QM2XHD9FTA") {} }
+    @Test fun googleTaper() = shot("googleTaper", null) { GoogleDialog(null, null, {}, apercuTaper = true) {} }
     @Test fun relier() = shot("relier", null) { PhonePairDialog(PhoneLink(paparazzi.context, repo().prefs)) {} }
     @Test fun attente() = shot("attente", null) { LoadingView(Repository.State.Loading("Chargement des films", 0.62f, "18 Mo reçus")) }
     @Test fun marque() = shot("marque", null) { androidx.compose.foundation.layout.Row { CatMood.entries.forEach { LucarneMark(size = 300.dp, mood = it) } } }

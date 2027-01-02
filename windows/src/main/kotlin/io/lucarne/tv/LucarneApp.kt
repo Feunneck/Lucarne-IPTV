@@ -16,6 +16,7 @@ class LucarneApp(racine: File, cache: File, videos: File) : Context() {
     val recordings = Enregistrements(File(videos, "Lucarne"), File(filesDir, "enregistrements.json"))
     val updates by lazy { Updates(this) }
     val phone by lazy { PhoneLink(this, prefs) }
+    val google by lazy { SynchroGoogle(this, prefs) }
     val joueur by lazy { Joueur(this) }
 
     @Volatile var rappels: List<Reminder> = emptyList(); private set
@@ -30,6 +31,7 @@ class LucarneApp(racine: File, cache: File, videos: File) : Context() {
         repo.sportsCal = SportsCalendar(filesDir) { SportKey.get(this) }; repo.teamBadges = TeamBadges(filesDir); repo.espn = EspnCalendar(filesDir)
         val q = getSharedPreferences("sport-quota", MODE_PRIVATE)
         repo.sportHub = SportHub(filesDir, repo.sportsCal, repo.espn, { BuildConfig.APISPORTS_KEY }, { SportKey.espnOn(this) }, SportBudget({ q.getInt(it, 0) }, { k, v -> q.edit().putInt(k, v).apply() }, { SportHub.dayKey() })).also { it.badges = repo.teamBadges }
+        if (google.google.possible) scope.launch { google.guetter() }
         repo.xmltv = XmltvGuide(filesDir); repo.tmdb = TmdbClient(filesDir, { TmdbKey.get(this) }, false)
         scope.launch(Dispatchers.IO) { recordings.charger(); runCatching { PrefsBackup(this@LucarneApp, prefs).atStartup() }.getOrNull()?.let { Dire.mot.value = it }; runCatching { prefs.tidyReminders() }; prefs.reminders.collect { rappels = it; ReminderAlarms.rescheduleAll(this@LucarneApp, it) } }
     }

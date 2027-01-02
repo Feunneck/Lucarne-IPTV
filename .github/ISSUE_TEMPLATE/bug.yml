@@ -9,7 +9,7 @@ body:
     attributes: {label: Appli, options: [iPhone, Android TV, "Le lien entre les deux"]}
     validations: {required: true}
   - type: input
-    attributes: {label: Version de Lucarne, description: "En bas des réglages sur iPhone, dans Aide sur la télé", placeholder: "2.1"}
+    attributes: {label: Version de Lucarne, description: "En bas des réglages sur iPhone, dans Aide sur la télé", placeholder: "1.0"}
     validations: {required: true}
   - type: input
     attributes: {label: Appareil et système, placeholder: "iPhone 16, iOS 26.2"}
