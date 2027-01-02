@@ -1,0 +1,13 @@
+2:    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild -project Lucarne.xcodeproj -scheme Lucarne -clonedSourcePackagesDirPath paquets -destination id=5BE88E82-DDE6-4997-8300-42700B0FD914 -derivedDataPath build-sim -parallel-testing-enabled NO GOOGLE_ID=*** GOOGLE_SECRET=*** test
+2230:** TEST FAILED **
+2196:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:119: error: type 'DirectView.Vue' has no member 'affichees'
+2199:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:131: error: reference to member 'direct' cannot be resolved without a contextual type
+2202:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:140: error: reference to member 'sport' cannot be resolved without a contextual type
+2205:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:148: error: reference to member 'guide' cannot be resolved without a contextual type
+2208:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:156: error: reference to member 'twitch' cannot be resolved without a contextual type
+2181:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:39: error: type 'DirectView.Vue' has no member 'affichees'
+2184:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:51: error: reference to member 'sport' cannot be resolved without a contextual type
+2187:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:59: error: reference to member 'guide' cannot be resolved without a contextual type
+2190:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:70: error: reference to member 'chaines' cannot be resolved without a contextual type
+2193:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:80: error: reference to member 'twitch' cannot be resolved without a contextual type
+2172:/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/NouveautesTests.swift:93:9: error: type 'Any' cannot conform to 'Equatable'
