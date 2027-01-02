@@ -23,7 +23,8 @@ $versions = @(
     @{ tag = 'v0.15'; avant = 'v3.0'; commit = '0353aee1954550ed1dcb14d970d289fabbb8ec79'; titre = '0.15,'; fichiers = @('d3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-GoogleTV.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-SHIELD.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-FreeboxPop.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Fold.apk', 'd3db89c689cad09fd803d28046be800f9ad654f1/Lucarne-Menu.apk', '0075361e4b4cadd012fd80c43e75d89afbec7f2a/Lucarne.ipa') },
     @{ tag = 'v0.16'; avant = 'fold-3.0.1'; commit = '6130ea3d86d478e67f94b9480810faa8992ed4ea'; titre = '0.16,'; fichiers = @('e2dbb25391fa92feed602276fba3f86f60f87cd0/Lucarne-Fold.apk') },
     @{ tag = 'v0.17'; avant = 'windows-3.0'; commit = '513a936'; titre = '0.17,'; fichiers = @('aa46f922e77ad90dcaab976dc046cf340107f77a/Lucarne-Windows.exe') },
-    @{ tag = 'v0.18'; avant = 'menu-2.0'; commit = '3326819a1f20f6ff1a64b290c578252c58083fc2'; titre = '0.18,'; fichiers = @('1fb267508efb760a1ff06d36b1f955f47a2515c3/Lucarne-Menu.apk') }
+    @{ tag = 'v0.18'; avant = 'menu-2.0'; commit = '3326819a1f20f6ff1a64b290c578252c58083fc2'; titre = '0.18,'; fichiers = @('1fb267508efb760a1ff06d36b1f955f47a2515c3/Lucarne-Menu.apk') },
+    @{ tag = 'v1.0'; commit = '0693ec3c7180eb7a6eae857ede87af5ddc5b14be'; titre = '1.0 '; fichiers = @('d16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-GoogleTV.apk', 'd16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-SHIELD.apk', 'd16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-FreeboxPop.apk', 'd16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-Fold.apk', 'd16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-Menu.apk', 'd16734cd0bc4bf13dd9931be4cd92b3f76d41507/Lucarne-Windows.exe', '7fa60a440e8f9608a2a76a3ccfefa386ec8886a4/Lucarne.ipa'); derniere = $true }
 )
 
 $dossier = Join-Path ([IO.Path]::GetTempPath()) ('lucarne-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
