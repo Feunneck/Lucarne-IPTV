@@ -20,6 +20,8 @@ class JumelageTest {
         assertNull(Jumelage.ouvrir(ByteArray(32), message)); assertNull(Jumelage.ouvrir(cle, message.copyOf().also { it[40] = (it[40] + 1).toByte() })); assertNull(Jumelage.ouvrir(cle, ByteArray(3)))
         assertNull(Jumelage.lire("{}".toByteArray())); assertNull(Jumelage.lire("""{"version":1}""".toByteArray()))
     }
+    @Test fun avecGoogle() { val g = Jumelage.lire("""{"version":1,"cles":{"tmdb":"k"},"google":{"relance":"1//abcdefghij","adresse":"a@b.c","code":"K7QM2XHD9FTA","sel":"AAECAwQFBgcICQoLDA0ODw==","tours":300000,"cle":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}}""".toByteArray())!!.google!!; assertEquals("K7QM2XHD9FTA", g.coffret.code); assertEquals(32, g.coffret.cle.size); assertEquals("a@b.c", g.adresse)
+        assertNull(Jumelage.lire("""{"version":1,"cles":{"tmdb":"k"},"google":{"relance":"x"}}""".toByteArray())!!.google) }
     @Test fun rienNeSePerd() {
         val m = Jumelage.melanger(mapOf("fav_vod" to setOf("1"), "langue" to "fr", "continue" to """{"vod:1":{"p":5,"t":10},"vod:2":{"p":9,"t":50}}"""),
             mapOf("fav_vod" to setOf("2"), "langue" to "en", "continue" to """{"vod:1":{"p":7,"t":20},"vod:2":{"p":1,"t":40}}"""))

@@ -112,8 +112,8 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
         vite({ it.avec(oui) }, { it.avec(!oui) }) { a -> change(); Menage.retenir(a, p, oui) == oui } }
     /** Android note ses changements avec retard : on lui laisse le temps, sinon le ménage serait oublié au démarrage. */
     fun redemarrer() { renonce = false; faire("La télé enregistre les changements") { a ->
-        val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt()
-        while (dernier > 0 && fait < sur && !renonce) { etape = Etape.Travail("La télé enregistre les changements", "Redémarrage dans ${sur - fait} s", fait, sur); Thread.sleep(1000); fait++ }
+        val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt().coerceAtMost(sur - 5)   // cinq secondes au moins pour changer d'avis
+        while (fait < sur && !renonce) { etape = Etape.Travail("La télé enregistre les changements", "Redémarrage dans ${sur - fait} s. Retour pour annuler.", fait, sur); Thread.sleep(1000); fait++ }
         if (renonce) ecran(a, "Redémarrage annulé. Tu peux le faire plus tard.") else runCatching { a.faire("reboot", 5000) } } }
 
     companion object {

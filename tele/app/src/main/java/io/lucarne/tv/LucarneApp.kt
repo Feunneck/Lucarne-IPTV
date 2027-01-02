@@ -56,6 +56,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         repo.xmltv = io.lucarne.tv.data.XmltvGuide(filesDir)
         repo.tmdb = io.lucarne.tv.data.TmdbClient(filesDir, { io.lucarne.tv.data.TmdbKey.get(this) }, prefs.lightDevice)
         scope.launch { runCatching { prefs.tidyReminders() } }
+        if (google.google.possible) scope.launch { google.guetter() }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { io.lucarne.tv.data.Compilation.auCalme(this@LucarneApp) }
         // compte Xtream : mots de passe en clair des anciennes versions chiffrés (Secret) ; jamais de valeur dans le journal
         scope.launch { runCatching { prefs.separerComptes() }.onFailure { runCatching { android.util.Log.w("Lucarne", "données par profil : $it") } } }

@@ -35,7 +35,9 @@ enum Jumelage {
     static func fermer(_ d: Data, _ k: Data) -> Data? { try? AES.GCM.seal(d, using: SymmetricKey(data: k), authenticating: sceau).combined }
     static func ouvrir(_ d: Data, _ k: Data) -> Data? { (try? AES.GCM.SealedBox(combined: d)).flatMap { try? AES.GCM.open($0, using: SymmetricKey(data: k), authenticating: sceau) } }
 
-    struct Message { var comptes: [Compte] = [], cles: [String: String] = [:], valeurs: Echange.Valeurs = [:] }
+    struct Message { var comptes: [Compte] = [], cles: [String: String] = [:], valeurs: Echange.Valeurs = [:], google: Google.Acces?
+        /// Le compte auquel les favoris et les reprises appartiennent ; chez un autre fournisseur, les numéros désignent d'autres titres.
+        var marque: String? }
     static func objet(_ c: Compte) -> [String: Any] { c.estListe ? ["nom": "", "liste": c.adresseListe, "guide": c.adresseGuide] : ["nom": "", "serveur": c.serveur.absoluteString, "utilisateur": c.utilisateur, "motDePasse": c.motDePasse] }
     static func compte(_ o: [String: Any]) -> Compte? {
         if let l = o["liste"] as? String, !l.isEmpty { return Compte(liste: l, guide: o["guide"] as? String ?? "") }
@@ -45,6 +47,8 @@ enum Jumelage {
     static func ecrire(_ m: Message, lien: (cle: String, nom: String)? = nil) -> Data {
         var o: [String: Any] = ["version": 1, "comptes": m.comptes.map(objet), "cles": m.cles]
         if !m.valeurs.isEmpty { o["valeurs"] = try? JSONSerialization.jsonObject(with: Echange.ecrire(m.valeurs)) }
+        if let x = m.marque { o["marque"] = x }
+        if let g = m.google { o["google"] = g.objet }
         if let lien { o["lien"] = ["cle": lien.cle, "nom": lien.nom] }
         return (try? JSONSerialization.data(withJSONObject: o)) ?? Data()
     }
@@ -52,6 +56,8 @@ enum Jumelage {
         guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["version"] as? Int == 1 else { return nil }
         var m = Message(comptes: (o["comptes"] as? [[String: Any]] ?? []).prefix(20).compactMap(compte), cles: (o["cles"] as? [String: String] ?? [:]).filter { !$0.value.isEmpty })
         if let v = o["valeurs"], let x = try? JSONSerialization.data(withJSONObject: v) { m.valeurs = Echange.lire(x) ?? [:] }
+        m.marque = o["marque"] as? String
+        m.google = (o["google"] as? [String: Any]).flatMap { Google.Acces($0) }
         return m.comptes.isEmpty && m.cles.isEmpty && m.valeurs.isEmpty ? nil : m
     }
 
@@ -90,14 +96,14 @@ final class ReceptionJumelage {
     private(set) var travail = false
     @ObservationIgnored private var serveur: ServeurLocal?
 
-    func ouvrir(_ m: Magasin, fini: @escaping @MainActor () -> Void) async {
+    func ouvrir(_ m: Magasin, _ google: SynchroGoogle, fini: @escaping @MainActor () -> Void) async {
         guard serveur == nil else { return }
         let cle = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }), jeton = String((0..<8).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
         let qui = (try? JSONSerialization.data(withJSONObject: ["lucarne": 1, "nom": UIDevice.current.name, "genre": UIDevice.current.userInterfaceIdiom == .pad ? "tablette" : "telephone"] as [String: Any])) ?? Data()
-        let s = ServeurLocal(ouvert: true, corps: { [weak self, weak m] ligne, d in
+        let s = ServeurLocal(ouvert: true, corps: { [weak self, weak m, weak google] ligne, d in
             guard ligne.hasPrefix("POST /\(jeton)/lucarne "), let x = Jumelage.ouvrir(d, cle).flatMap(Jumelage.lire) else { return .init(code: 403, type: "application/json", corps: Data("{}".utf8)) }
             let e = await self?.poser(x, m) ?? "Lucarne a été fermé."
-            if e.isEmpty { Task { @MainActor in try? await Task.sleep(for: .seconds(0.6)); fini() } }
+            if e.isEmpty { if let g = x.google { await google?.adopter(g) }; Task { @MainActor in try? await Task.sleep(for: .seconds(0.6)); fini() } }
             return .init(code: 200, type: "application/json", corps: (try? JSONSerialization.data(withJSONObject: e.isEmpty ? [:] : ["erreur": e])) ?? Data("{}".utf8))
         }) { ligne in
             if ligne.hasPrefix("GET /\(jeton)/qui ") { return .init(type: "application/json", corps: qui) }

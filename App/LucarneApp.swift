@@ -200,8 +200,10 @@ struct LucarneApp: App {
             .onChange(of: telechargements.avance) { preparer() }
             .onChange(of: "\(lecteur.media?.id ?? "")|\(diffusion.media?.id ?? "")") { preparer() }
             .onChange(of: enLigne) { telechargements.bloquer(enLigne) }
+            .onChange(of: google.relie) { if google.relie, pret { google.relancer(magasin) } }
+            .onChange(of: magasin.profilActif) { if pret, google.relie { google.relancer(magasin) } }
             .onChange(of: magasin.connecte) { if !magasin.connecte { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.oublier(); widgets?.vider(); ChainesSiri.oublier() } }
-            .sheet(item: $copie) { c in CopierVersView(cible: c).environment(magasin).environment(lien).preferredColorScheme(.dark) }
+            .sheet(item: $copie) { c in CopierVersView(cible: c, parLien: true).environment(magasin).environment(lien).environment(google).preferredColorScheme(.dark) }
             .onOpenURL { u in if pret { ouvrir(u) } else { lienEnAttente = u } }
             .onChange(of: lecteur.media == nil) { if lecteur.media == nil, pret { Task { await magasin.actualiserSiBesoin() } } }
         }

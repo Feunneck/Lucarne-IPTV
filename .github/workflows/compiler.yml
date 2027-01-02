@@ -73,6 +73,8 @@ jobs:
           # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet] ou au lancement à la main.
           LEGER: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[complet]')) && ' ' || '-skip-testing:LucarneUITests' }}
           MESSAGE: ${{ github.event.head_commit.message }}
+          GOOGLE_ID: ${{ secrets.GOOGLE_ID }}
+          GOOGLE_SECRET: ${{ secrets.GOOGLE_SECRET }}
           # « [ipad] » : les mêmes essais, sur un iPad Pro.
           MODE: ${{ contains(github.event.head_commit.message, '[ipad]') && '[ipad]' || '' }}
         run: |
@@ -84,10 +86,12 @@ jobs:
           d=json.load(sys.stdin)['devices'];ipad='[ipad]' in '''$MODE'''
           l=[(r,x['name'],x['udid']) for r in d for x in d[r] if 'iOS' in r and ('iPad Pro' if ipad else 'iPhone') in x['name']]
           l.sort(key=lambda t:([int(n) for n in t[0].split('iOS-')[1].split('-')],('13' if ipad else 'Pro Max') in t[1],t[1]));print(l[-1][2]);print(l[-1],file=sys.stderr)")
-          xcodebuild -project Lucarne.xcodeproj -scheme Lucarne -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER test > sortie/tests.txt 2>&1
+          xcodebuild -project Lucarne.xcodeproj -scheme Lucarne -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER GOOGLE_ID="$GOOGLE_ID" GOOGLE_SECRET="$GOOGLE_SECRET" test > sortie/tests.txt 2>&1
       - name: Rassembler les résultats
         if: always()
         run: |
+          # Ces journaux se téléchargent : rien de l'identifiant Google ne doit y rester.
+          for f in sortie/*.txt; do [ -f "$f" ] && sed -i '' -E 's/GOOGLE_(ID|SECRET)=[^ ]*/GOOGLE_\1=***/g; s/GOCSPX-[A-Za-z0-9_-]+/***/g; s/[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com/***/g' "$f"; done
           mkdir -p sortie/captures && cp /tmp/captures/* sortie/captures/ 2>/dev/null || true
           for f in sortie/captures/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null; done
           for t in compilation tests; do [ -f sortie/$t.txt ] && { grep -nE "error:|warning: .*\.swift|\*\* |Test Case.*(passed|failed)|Executed " sortie/$t.txt | sort -u -t: -k2 | tail -80 > sortie/$t-resume.txt; grep -hE "error: -\[" sortie/$t.txt | cut -c1-600 >> sortie/$t-resume.txt || true; tail -c 60000 sortie/$t.txt > x && mv x sortie/$t.txt; }; done

@@ -34,7 +34,7 @@ fun LoginScreen(prefs: Prefs, repo: Repository, addMode: Boolean = false, onCanc
     fun entrer(a: Account) { busy = true; error = null; scope.launch { runCatching { repo.testAccount(a) }.onSuccess { prefs.saveAccount(a); onDone() }.onFailure { error = it.message ?: "Connexion impossible" }; busy = false } }
     if (tel) TelephoneDialog("Se connecter avec ton téléphone", "Recopie ce que ton fournisseur t'a donné. Un lien complet suffit aussi, colle-le dans l'adresse.",
         champsConnexion(), { v -> val a = compteSaisi(v, name); if (a.first != null) scope.launch { entrer(a.first!!) }; a.second },
-        remember { io.lucarne.tv.data.Jumelage.jumeau(ctx, prefs, "tele", (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.phone, { repo.testAccount(it) }) { scope.launch { tel = false; onDone() } } }) { tel = false }
+        remember { io.lucarne.tv.data.Jumelage.jumeau(ctx, prefs, "tele", (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.phone, (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.google, { repo.testAccount(it) }) { scope.launch { tel = false; onDone() } } }) { tel = false }
 
     val app = ctx.applicationContext as? io.lucarne.tv.LucarneApp; val google = UiMode.preview || app?.google?.google?.possible == true
     if (goo) GoogleDialog(app?.google, { repo.testAccount(it) }, { goo = false }) { pret -> goo = false; if (pret) onDone() else mot = GoogleModele.VIDE }

@@ -82,7 +82,7 @@ private fun CodeGoogle(suivi: SynchroGoogle?, essayer: (suspend (Account) -> Uni
 @Composable
 private fun CodeIphone(prefs: Prefs, repo: Repository, telephone: PhoneLink?, fermer: () -> Unit, saisi: (Account) -> Unit, fini: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val s = remember { runCatching { SaisieTel("Ton compte", "Recopie ce que ton fournisseur t'a donné.", champsConnexion(), Jumelage.jumeau(ctx, prefs, "telephone", telephone, { repo.testAccount(it) }) { scope.launch { fini() } }) { v -> val a = compteSaisi(v, ""); a.first?.let { c -> scope.launch { saisi(c) } }; a.second } }.getOrNull() }
+    val s = remember { runCatching { SaisieTel("Ton compte", "Recopie ce que ton fournisseur t'a donné.", champsConnexion(), Jumelage.jumeau(ctx, prefs, "telephone", telephone, (ctx.applicationContext as? LucarneApp)?.google, { repo.testAccount(it) }) { scope.launch { fini() } }) { v -> val a = compteSaisi(v, ""); a.first?.let { c -> scope.launch { saisi(c) } }; a.second } }.getOrNull() }
     DisposableEffect(Unit) { onDispose { s?.close() } }; LaunchedEffect(Unit) { kotlinx.coroutines.delay(10 * 60_000); fermer() }
     Column(Modifier.fillMaxWidth().background(LucarneColors.Card, RoundedCornerShape(20.dp)).padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
         val c = s?.code

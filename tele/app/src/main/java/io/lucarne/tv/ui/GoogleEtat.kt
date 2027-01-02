@@ -35,5 +35,6 @@ class GoogleModele(private val suivi: SynchroGoogle?, private val essayer: (susp
         } catch (e: CancellationException) { throw e } catch (e: Exception) { erreur = e.message ?: "Google ne répond pas."; return null } finally { code = null; occupe = false; aNoter = null; aTaper = false }
     }
     companion object { const val VIDE = "Ton compte Google est relié. Il n'a encore rien de Lucarne : remplis ton compte une dernière fois, il le gardera pour tes autres appareils."
-        fun detail(e: SynchroGoogle.Etat) = e.erreur ?: if (e.travail) "Mise à jour…" else if (e.le > 0) "À jour : ${dateFr(e.le / 1000)} à ${hhmm(e.le / 1000)}" else "Relié" }
+        fun detail(e: SynchroGoogle.Etat) = (if (e.enfants.isEmpty()) "" else "Crée un code parental pour recevoir le profil enfant ${e.enfants.joinToString()}  ·  ") + etat(e)
+        private fun etat(e: SynchroGoogle.Etat) = e.erreur ?: if (e.travail) "Mise à jour…" else if (e.le > 0) "À jour : ${dateFr(e.le / 1000)} à ${hhmm(e.le / 1000)}" else "Relié" }
 }

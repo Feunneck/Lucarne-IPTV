@@ -11,4 +11,6 @@
     <exclude domain="sharedpref" path="twitch.xml" />
     <exclude domain="sharedpref" path="teles.xml" />
     <exclude domain="sharedpref" path="trakt.xml" />
+    <exclude domain="sharedpref" path="google.xml" />
+    <exclude domain="sharedpref" path="google-suivi.xml" />
 </full-backup-content>

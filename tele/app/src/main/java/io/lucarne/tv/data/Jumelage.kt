@@ -2,6 +2,7 @@ package io.lucarne.tv.data
 
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.crypto.Cipher
@@ -17,7 +18,8 @@ object Jumelage {
     /** Le nom que l'utilisateur a donné à l'appareil ; à défaut, son modèle. */
     @Volatile var nom: String? = null
     val appareil get() = (nom?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Lucarne").take(40)
-    class Recu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Any>, val lien: Pair<String, String>?)
+    class Recu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Any>, val lien: Pair<String, String>?, val google: Google.Acces? = null,
+        /** Le compte auquel les favoris et les reprises appartiennent ; chez un autre fournisseur, les numéros désignent d'autres titres. */ val marque: String? = null)
 
     fun cle(): ByteArray = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
     fun texte(k: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(k)
@@ -31,7 +33,7 @@ object Jumelage {
         val c = o.optJSONArray("comptes") ?: JSONArray(); val k = o.optJSONObject("cles") ?: JSONObject(); val l = o.optJSONObject("lien")
         Recu((0 until minOf(c.length(), 20)).mapNotNull { compte(c.getJSONObject(it)) }, k.keys().asSequence().associateWith { k.getString(it).trim() }.filterValues { it.isNotEmpty() },
             o.optJSONObject("valeurs")?.let { PrefsCodec.decode(it.toString()) }.orEmpty().filterKeys { it in PhoneProtocol.SHARED },
-            l?.let { it.getString("cle") to it.getString("nom") }?.takeIf { Regex("[0-9a-f]{48}").matches(it.first) })
+            l?.let { it.getString("cle") to it.getString("nom") }?.takeIf { Regex("[0-9a-f]{48}").matches(it.first) }, o.optJSONObject("google")?.let(Google.Acces::lire), o.optString("marque").ifBlank { null })
     }.getOrNull()?.takeIf { it.comptes.isNotEmpty() || it.cles.isNotEmpty() || it.valeurs.isNotEmpty() || it.lien != null }
     fun objet(a: Account): JSONObject = if (M3u.est(a)) JSONObject().put("nom", a.name).put("liste", M3u.liste(a)).put("guide", M3u.guide(a)) else JSONObject().put("nom", a.name).put("serveur", a.host).put("utilisateur", a.user).put("motDePasse", a.pass)
     fun compte(o: JSONObject): Account? { val nom = o.optString("nom").trim().take(40)
@@ -52,7 +54,7 @@ object Jumelage {
             r.comptes.drop(1).reversed().forEach { prefs.saveAccount(it) }; prefs.saveAccount(a)
         }
         poserCles(ctx, r.cles)
-        if (r.valeurs.isNotEmpty() && !prefs.inDemo()) { val ici = prefs.exportValues(); prefs.importValues(melanger(ici, r.valeurs)) }
+        if (r.valeurs.isNotEmpty() && !prefs.inDemo() && (r.marque == null || prefs.account.first()?.let { Nuage.marque(it) } == r.marque)) { val ici = prefs.exportValues(); prefs.importValues(melanger(ici, r.valeurs)) }
         return null
     }
     private fun trakt(ctx: Context) = Trakt(ctx.getSharedPreferences("trakt", Context.MODE_PRIVATE))
@@ -63,8 +65,8 @@ object Jumelage {
         c["trakt"]?.split(' ')?.takeIf { it.size == 2 }?.let { (a, b) -> val t = trakt(ctx); if (!t.pret) t.poserCles(a, b) } }
     fun retirerCles(ctx: Context, k: Set<String>) { if ("tmdb" in k) TmdbKey.set(ctx, null); if ("opensubtitles" in k) SubsKey.set(ctx, null); if ("twitch" in k) Twitch.de(ctx).let { it.oublier(); it.client = "" }; if ("trakt" in k) trakt(ctx).oublier(true) }
     /** Ce que l'écran de connexion donne à [SaisieTel]. [fini] est appelé une fois le compte en place ; [telephone] relie aussi l'iPhone pour la suite. */
-    fun jumeau(ctx: Context, prefs: Prefs, genre: String, telephone: PhoneLink?, essayer: suspend (Account) -> Unit, fini: () -> Unit) = SaisieTel.Jumeau(appareil, genre) { r ->
+    fun jumeau(ctx: Context, prefs: Prefs, genre: String, telephone: PhoneLink?, google: SynchroGoogle?, essayer: suspend (Account) -> Unit, fini: () -> Unit) = SaisieTel.Jumeau(appareil, genre) { r ->
         val e = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(40_000) { poser(ctx, prefs, r, essayer).orEmpty() } ?: "Ton serveur met trop de temps à répondre depuis cet appareil." } }.getOrElse { "Rien n'a été changé : ${it.message ?: "erreur inconnue"}" }
-        if (e.isNotEmpty()) SaisieTel.Jumeau.Reponse(e) else { val id = r.lien?.let { (c, n) -> telephone?.adopter(c, n) }; fini(); SaisieTel.Jumeau.Reponse(null, id) }
+        if (e.isNotEmpty()) SaisieTel.Jumeau.Reponse(e) else { val id = r.lien?.let { (c, n) -> telephone?.adopter(c, n) }; r.google?.let { g -> google?.adopter(g) }; fini(); SaisieTel.Jumeau.Reponse(null, id) }
     }
 }

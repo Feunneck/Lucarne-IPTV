@@ -43,12 +43,12 @@ struct ReglagesView: View {
                             Button { if google.codeVoulu { protege { relierGoogle = true } } else { Task { await google.synchroniser() } } } label: { HStack { Titre(google.adresse ?? "Compte Google", "person.crop.circle.badge.checkmark"); Spacer(); if google.travail { ProgressView() } } }.foregroundStyle(.craie)
                             if google.codeVoulu { Button("Taper le code Lucarne") { protege { relierGoogle = true } } }
                             else { Button { if codeVu { codeVu = false } else { protege { codeVu = true } } } label: { HStack { Titre("Code Lucarne", "key"); Spacer(); Text(codeVu ? google.google.coffret.map { Coffret.lisible($0.code) } ?? "Aucun" : "Afficher").font(.body.monospaced()).foregroundStyle(.secondary) } }.foregroundStyle(.craie) }
-                            Button("Ne plus relier Google", role: .destructive) { quitterGoogle = true }
+                            Button("Ne plus relier Google", role: .destructive) { protege { quitterGoogle = true } }
                         } else { Button { protege { relierGoogle = true } } label: { Titre("Relier mon compte Google", "person.crop.circle") }.foregroundStyle(.craie).accessibilityIdentifier("relier-google") }
                     }
                 } header: { Text("Mes appareils") } footer: {
                     if let e = google.erreur { Text(e).foregroundStyle(.alerte) }
-                    else if google.relie { Text(google.le.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(fr)) + ". Touche l'adresse pour mettre à jour maintenant." } ?? "Première mise à jour en cours.") }
+                    else if google.relie { Text((google.enfants.isEmpty ? "" : "Crée un code parental (Profils) pour recevoir le profil enfant \(google.enfants.joined(separator: ", ")).\n") + (google.le.map { "À jour : " + $0.formatted(.relative(presentation: .named).locale(fr)) + ". Touche l'adresse pour mettre à jour maintenant." } ?? "Première mise à jour en cours.")) }
                     else { Text(google.possible ? "Lis le QR code d'une télé, d'un Fold, d'un iPad ou d'un ordinateur, et il est prêt. Avec Google, tes comptes, tes favoris et tes reprises te suivent partout, même hors de chez toi." : "Lis le QR code d'une télé, d'un Fold, d'un iPad ou d'un ordinateur : il reçoit ton compte, tes clés et tes favoris.") }
                 }.listRowBackground(Color.carte)
             }
@@ -124,7 +124,7 @@ struct ReglagesView: View {
                     ForEach(magasin.profils) { p in
                         Button { changer(p) } label: { HStack { Text(p.nom).foregroundStyle(.craie); Spacer(); if passage == p.id { ProgressView() } else if p.id == magasin.profilActif { Image(systemName: "checkmark").foregroundStyle(Color.paille) } } }
                             .disabled(passage != nil).deleteDisabled(p.id == magasin.profilActif)
-                    }.onDelete { i in for p in i.map({ magasin.profils[$0] }) { magasin.oublierProfil(p) } }
+                    }.onDelete { i in let l = i.map { magasin.profils[$0] }; protege { for p in l { magasin.oublierProfil(p) } } }
                     Button("Ajouter un compte") { if CodeParental.actif { demandeCode = { ajouter = true } } else { ajouter = true } }.disabled(passage != nil)
                     if let erreurCompte { Text(erreurCompte).font(.footnote).foregroundStyle(.alerte) }
                 } header: { Text("Comptes") } footer: { Text("Chaque compte garde ses favoris, sa liste et ses reprises. Touche un compte pour y passer, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)

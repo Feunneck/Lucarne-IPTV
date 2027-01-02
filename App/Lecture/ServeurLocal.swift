@@ -58,7 +58,7 @@ final class ServeurLocal: @unchecked Sendable {
             let tout = deja + (d ?? Data())
             if let corps = self.corps, tout.starts(with: Data("POST ".utf8)), let r = tout.range(of: Data("\r\n\r\n".utf8)) {
                 let tete = String(decoding: tout[..<r.lowerBound], as: UTF8.self), l = tete.components(separatedBy: "\r\n")
-                let n = l.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? -1, recu = tout.count - tout.distance(from: tout.startIndex, to: r.upperBound)
+                let n = l.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? -1, recu = tout.count - tout.distance(from: tout.startIndex, to: r.upperBound)
                 guard (0...8_000_000).contains(n) else { c.cancel(); return }
                 if recu >= n { let d = Data(tout[r.upperBound...].prefix(n)); Task { let x = await corps(l[0], d); self.file.async { self.rendre(c, x, l) } } }
                 else if fini || erreur != nil { c.cancel() } else { self.lire(c, tout) }

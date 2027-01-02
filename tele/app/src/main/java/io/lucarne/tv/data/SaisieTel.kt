@@ -17,6 +17,8 @@ class SaisieTel(private val titre: String, private val aide: String, private val
     /** Ce que dit le QR code : la clé est après le #, que les navigateurs n'envoient jamais. */
     val code: String? get() = adresse?.let { a -> a + (jumeau?.let { "#" + Jumelage.texte(it.cle) } ?: "") }
     @Volatile private var essais = 0
+    /** Lucarne sur l'iPhone s'est présenté : le formulaire, qui circule en clair, n'a plus lieu d'être. */
+    @Volatile private var appli = false
 
     init { Thread({ while (!prise.isClosed) { val s = runCatching { prise.accept() }.getOrNull() ?: break; Thread({ runCatching { s.use { it.soTimeout = 8_000; repondre(it) } } }, "lucarne-saisie").apply { isDaemon = true; start() } } }, "lucarne-saisie").apply { isDaemon = true; start() } }
     override fun close() { runCatching { prise.close() } }
@@ -25,12 +27,13 @@ class SaisieTel(private val titre: String, private val aide: String, private val
         if (!(s.inetAddress.isSiteLocalAddress || s.inetAddress.isLinkLocalAddress || s.inetAddress.isLoopbackAddress)) return
         val e = s.getInputStream().buffered(); fun ligne(): String { val b = StringBuilder(); while (b.length < 4096) { val c = e.read(); if (c < 0 || c == 10) break; if (c != 13) b.append(c.toChar()) }; return b.toString() }
         val p = ligne().split(' '); if (p.size < 2) return; var n = 0; var total = 0; while (true) { val l = ligne(); if (l.isEmpty()) break; if (++total > 60) return; if (l.startsWith("content-length:", true)) n = l.substringAfter(':').trim().toIntOrNull() ?: 0 }
-        if (jumeau != null && p[0] == "GET" && p[1] == "/$jeton/qui") { envoyer(s, 200, org.json.JSONObject().put("lucarne", 1).put("nom", jumeau.nom).put("genre", jumeau.genre).toString(), "application/json"); return }
+        if (jumeau != null && p[0] == "GET" && p[1] == "/$jeton/qui") { appli = true; envoyer(s, 200, org.json.JSONObject().put("lucarne", 1).put("nom", jumeau.nom).put("genre", jumeau.genre).toString(), "application/json"); return }
         if (jumeau != null && p[0] == "POST" && p[1] == "/$jeton/lucarne") { if (n !in 29..8_000_000) { envoyer(s, 400, "{}", "application/json"); return }
             val b = ByteArray(n); var g = 0; while (g < n) { val r = e.read(b, g, n - g); if (r < 0) return; g += r }
             val r = Jumelage.ouvrir(jumeau.cle, b)?.let(Jumelage::lire); if (r == null) { if (++essais > 20) close(); envoyer(s, 403, "{}", "application/json"); return }
             val x = synchronized(jumeau) { jumeau.recevoir(r) }; envoyer(s, 200, org.json.JSONObject().apply { x.erreur?.let { put("erreur", it) }; x.id?.let { put("id", it) } }.toString(), "application/json"); if (x.erreur == null) close(); return }
         if (p[1].trimEnd('/') != "/$jeton") { if (++essais > 20) close(); envoyer(s, 404, page("<p>Cette page n'est plus valable. Scanne à nouveau le code affiché sur la télé.</p>")); return }
+        if (appli) { envoyer(s, 200, page("<h1>Continue dans Lucarne</h1><p>La connexion se termine dans l'appli, sur ton iPhone.</p>")); return }
         if (p[0] != "POST") { envoyer(s, 200, page(formulaire(null))); return }
         if (n !in 1..20_000) { envoyer(s, 400, page(formulaire("Envoi incomplet, recommence."))); return }
         val b = ByteArray(n); var g = 0; while (g < n) { val r = e.read(b, g, n - g); if (r < 0) return; g += r }

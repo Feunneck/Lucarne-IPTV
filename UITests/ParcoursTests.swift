@@ -33,6 +33,9 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(app.buttons["connexion"].waitForExistence(timeout: 40)); XCTAssertFalse(app.buttons["connexion"].isEnabled); sleep(1); photo("01-connexion")
         app.buttons["Lien M3U"].tap(); sleep(1); photo("01b-m3u"); app.buttons["Compte Xtream"].tap()
         app.swipeUp(); app.buttons["avec-iphone"].tap(); XCTAssertTrue(app.staticTexts["Lis ce code avec ton iPhone"].waitForExistence(timeout: 15), "Le QR code ne s'affiche pas"); sleep(1); photo("01c-qr")
+        // Seules les versions bâties par le projet portent l'identifiant de Google.
+        app.buttons["Fermer"].firstMatch.tap(); sleep(1)
+        if app.buttons["avec-google"].exists { app.buttons["avec-google"].tap(); XCTAssertTrue(app.buttons["Copier et ouvrir Google"].waitForExistence(timeout: 30), "Google ne donne pas de code"); sleep(1); photo("01d-google") }
     }
     @MainActor func test2Direct() {
         let app = ouvrir()

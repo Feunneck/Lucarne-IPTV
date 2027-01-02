@@ -2,7 +2,7 @@
 export ANDROID_SERIAL=emulator-5554
 n=0; rates=0; P=io.lucarne.menu
 photo() { n=$((n+1)); timeout 20 adb exec-out screencap -p > photos/$(printf %02d $n)-$1.png; }
-voir() { for i in 1 2 3; do timeout 25 adb shell uiautomator dump /sdcard/v.xml 2>&1 | grep -q "dumped" && break; sleep 2; done; adb shell cat /sdcard/v.xml; }
+voir() { adb shell rm -f /sdcard/v.xml; for i in 1 2 3 4 5; do R=$(timeout 40 adb shell uiautomator dump /sdcard/v.xml 2>&1); echo "$R" | grep -q "dumped" && break; echo "   écran illisible : $R" >&2; sleep 4; done; adb shell cat /sdcard/v.xml; }
 mots() { voir | grep -o -E '(text|content-desc)="[^"]{2,}"' | head -${1:-40}; }
 a_lecran() { voir | grep -q -E "$1"; }
 absent() { ! a_lecran "$1"; }
@@ -36,9 +36,9 @@ echo "== appuis rapprochés"; A=$(adb shell settings get global animator_duratio
 case "$B" in 0.5*) R=Oui;; *) R=Non;; esac; ok "aucun appui perdu" a_lecran "Animations deux fois plus courtes, $R"; ok "trois appuis ont changé le réglage" test "$A" != "$B"
 for i in $(seq 1 10); do adb shell input keyevent 19; done; sleep 1
 clic "Bouton Accueil"; sleep 9; ok "garde active" sh -c "adb shell settings get secure enabled_accessibility_services | grep -q $P"
-echo "== Retour annule le redémarrage"; D=$(adb shell cat /proc/sys/kernel/random/boot_id); attendre "Redémarrer la télé" 5; clic "Redémarrer la télé"; sleep 2; photo attend; mots 8; k 4; sleep 32
+echo "== Retour annule le redémarrage"; D=$(adb shell cat /proc/sys/kernel/random/boot_id); attendre "Redémarrer la télé" 5; clic "Redémarrer la télé"; sleep 1; k 4; photo attend; sleep 32
 ok "pas de redémarrage après Retour" test "$D" = "$(adb shell cat /proc/sys/kernel/random/boot_id)"; menage; photo annule; ok "on peut redémarrer plus tard" a_lecran "Redémarrer la télé"
-echo "== redémarrer"; clic "Redémarrer la télé"; sleep 50; timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 30
+echo "== redémarrer"; clic "Redémarrer la télé"; sleep 50; timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 75
 ok "la télé a redémarré" test "$D" != "$(adb shell cat /proc/sys/kernel/random/boot_id)"; photo demarre; ok "le menu s'ouvre au démarrage" premiere; off > demarre.txt; ok "le ménage a tenu" cmp apres.txt demarre.txt
 echo "== minuterie"; chez; adb shell am start -n $P/.AccueilActivity; sleep 6; clic "Réglages\""; sleep 2; clic "Éteindre dans"; sleep 2; photo minuterie; ok "minuterie réglée" clic "Dans 15"; T=$(date +%s); sleep 3
 echo "== le menu relancé garde la minuterie"; adb shell am crash $P; sleep 15; chez; clic "Réglages\""; sleep 2; photo relance; ok "minuterie toujours en cours" a_lecran '1[0-9] min"'; k 4

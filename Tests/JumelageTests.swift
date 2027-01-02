@@ -12,6 +12,10 @@ final class JumelageTests: XCTestCase {
         XCTAssertNil(Jumelage.ouvrir(d, Data(count: 32))); XCTAssertNil(Jumelage.lire(Data("{}".utf8)))
         let r = try XCTUnwrap(Jumelage.lire(Jumelage.ecrire(m))); XCTAssertEqual(r.comptes, m.comptes); XCTAssertEqual(r.cles, m.cles); XCTAssertEqual(Echange.ensemble(r.valeurs, "fav_live"), ["7"])
     }
+    func testAvecGoogle() throws {
+        let m = try XCTUnwrap(Jumelage.lire(Data(#"{"version":1,"cles":{"tmdb":"k"},"google":{"relance":"1//abcdefghij","adresse":"a@b.c","code":"K7QM2XHD9FTA","sel":"AAECAwQFBgcICQoLDA0ODw==","tours":300000,"cle":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}}"#.utf8))), g = try XCTUnwrap(m.google); XCTAssertEqual(g.coffret.code, "K7QM2XHD9FTA"); XCTAssertEqual(g.adresse, "a@b.c")
+        XCTAssertEqual(Jumelage.lire(Jumelage.ecrire(m))?.google, g); XCTAssertNil(Jumelage.lire(Data(#"{"version":1,"cles":{"tmdb":"k"},"google":{"relance":"x"}}"#.utf8))?.google)
+    }
     func testCible() {
         let k = Jumelage.texte(cle)
         XCTAssertEqual(Jumelage.Cible("http://192.168.1.20:4000/abcd#\(k)")?.adresse.absoluteString, "http://192.168.1.20:4000/abcd"); XCTAssertEqual(Jumelage.Cible("http://10.0.0.2:4000/abcd#\(k)")?.cle, cle)

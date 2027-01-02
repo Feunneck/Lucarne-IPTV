@@ -222,7 +222,7 @@ final class Magasin {
         }
         for c in x.comptes.dropFirst() { retenirProfil(c) }
         poserCles(x.cles)
-        if !x.valeurs.isEmpty { let s = session; Task { while chargement { try? await Task.sleep(for: .milliseconds(300)) }; guard session == s else { return }; _ = await recevoir(x.valeurs) } }
+        if !x.valeurs.isEmpty { let s = session; Task { while chargement { try? await Task.sleep(for: .milliseconds(300)) }; guard session == s, x.marque == nil || x.marque == abonne.map({ Nuage.marque($0) }) else { return }; oublierEchange(""); _ = await recevoir(x.valeurs) } }
     }
     var abonne: Compte? { demo ? nil : source?.abonne }
     /// Mot de passe changé ou compte ajouté ailleurs ; celui en service suit aussi.

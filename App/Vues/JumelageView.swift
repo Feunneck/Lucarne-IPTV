@@ -8,10 +8,14 @@ struct CopierVersView: View {
     @Environment(LienTele.self) private var lien
     @Environment(\.dismiss) private var fermer
     @State var cible: Jumelage.Cible?
+    /// Ouvert par un lien, pas par l'appareil photo de Lucarne : n'importe qui sur le Wi-Fi a pu le fabriquer.
+    var parLien = false
     @State private var appareil: Jumelage.Appareil?
     @State private var compte = true
     @State private var cles = true
     @State private var affaires = true
+    @State private var avecGoogle = true
+    @Environment(SynchroGoogle.self) private var google
     @State private var travail = false
     @State private var fini = false
     @State private var erreur: String?
@@ -26,6 +30,7 @@ struct CopierVersView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() }.disabled(travail) } }
         }
         .interactiveDismissDisabled(travail)
+        .onAppear { if parLien { avecGoogle = false } }
         .task(id: cible) { guard let c = cible else { return }; appareil = nil; erreur = nil; appareil = await Jumelage.qui(c); if appareil == nil, !Task.isCancelled { erreur = "Je ne trouve pas cet appareil. Vérifie que son QR code est toujours affiché, qu'il est sur le même Wi-Fi que l'iPhone, et que Lucarne a le droit d'utiliser le réseau local (Réglages de l'iPhone, Lucarne)." } }
     }
     private var lecture: some View {
@@ -49,15 +54,19 @@ struct CopierVersView: View {
                     if appareil == nil, erreur == nil { ProgressView() }
                 }.frame(maxWidth: .infinity).padding(.vertical, 8)
             }.listRowBackground(Color.clear)
+            if parLien, appareil != nil, let h = cible?.adresse.host() {
+                Section { Label("Ne continue que si cet appareil est le tien et que tu viens de lire le QR code affiché sur son écran. Son adresse : \(h).", systemImage: "exclamationmark.shield.fill").foregroundStyle(Color.paille) }.listRowBackground(Color.carte)
+            }
             if appareil != nil {
                 Section {
                     Toggle(magasin.profils.count > 1 ? "Mes comptes" : "Mon compte", isOn: $compte)
                     if !magasin.clesUtilisateur.isEmpty { Toggle("Mes clés (TMDB, Trakt…)", isOn: $cles) }
                     Toggle("Mes favoris et mes reprises", isOn: $affaires)
-                } footer: { Text("Tout part chiffré, directement d'un appareil à l'autre. Pour Trakt et Twitch, il restera un code à valider là-bas.") }.disabled(travail).listRowBackground(Color.carte)
+                    if google.google.acces != nil { Toggle("Mon compte Google", isOn: $avecGoogle) }
+                } footer: { Text("Tout part chiffré, directement d'un appareil à l'autre." + (google.google.acces != nil ? " Avec Google, cet appareil restera à jour même hors de chez toi : décoche-le si ce n'est pas le tien." : "") + " Pour Trakt et Twitch, il restera un code à valider là-bas.") }.disabled(travail).listRowBackground(Color.carte)
                 Section { Button { envoyer() } label: { HStack { Spacer(); if travail { ProgressView().tint(.nuit) } else { Text("Connecter").fontWeight(.bold) }; Spacer() } }.foregroundStyle(Color.nuit).disabled(travail || !(compte || cles || affaires)).accessibilityIdentifier("connecter-appareil") }.listRowBackground(Color.paille)
             }
-            if let erreur { Section { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte); Button("Lire un autre QR code") { cible = nil } }.listRowBackground(Color.carte) }
+            if let erreur { Section { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte); if !parLien { Button("Lire un autre QR code") { cible = nil } } }.listRowBackground(Color.carte) }
         }.scrollContentBackground(.hidden).interrupteurs()
     }
     private var reussi: some View {
@@ -77,7 +86,8 @@ struct CopierVersView: View {
             var m = Jumelage.Message()
             if compte, let x = magasin.abonne { m.comptes = [x] + magasin.profils.map(\.compte).filter { $0 != x } }
             if cles { m.cles = magasin.clesUtilisateur }
-            if affaires { m.valeurs = magasin.completer([:]) }
+            if avecGoogle { m.google = google.google.acces }
+            if affaires { m.valeurs = magasin.completer([:]); m.marque = magasin.abonne.map { Nuage.marque($0) } }
             // Une clé partagée, et les deux appareils restent à jour ensuite sans autre code. Un iPad ne rend pas de numéro : il n'a rien à garder.
             let k = affaires ? (0..<24).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined() : nil
             switch await Jumelage.envoyer(Jumelage.ecrire(m, lien: k.map { ($0, UIDevice.current.name) }), a: c) {
@@ -131,6 +141,7 @@ struct AttendreIphoneView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.dismiss) private var fermer
     @State private var reception = ReceptionJumelage()
+    @Environment(SynchroGoogle.self) private var google
     var body: some View {
         NavigationStack {
             ScrollView { VStack(spacing: 20) {
@@ -142,7 +153,7 @@ struct AttendreIphoneView: View {
                 .background { FondLucarne() }.navigationTitle("Avec mon iPhone").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } } }
         }
-        .task { UIApplication.shared.isIdleTimerDisabled = true; await reception.ouvrir(magasin) { fini() } }
+        .task { UIApplication.shared.isIdleTimerDisabled = true; await reception.ouvrir(magasin, google) { fini() } }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; reception.fermer() }
     }
 }
