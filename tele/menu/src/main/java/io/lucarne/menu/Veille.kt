@@ -49,7 +49,7 @@ class Veille : DreamService() {
 class GardeAccueil : AccessibilityService() {
     private val relances = ArrayDeque<Long>()
     override fun onServiceConnected() {
-        super.onServiceConnected()
+        super.onServiceConnected(); Minuterie.brancher(this)
         // Au démarrage de la télé, l'accueil de Google s'est affiché avant nous.
         if (SystemClock.elapsedRealtime() < 120_000) ouvrir()
     }
@@ -64,6 +64,7 @@ class GardeAccueil : AccessibilityService() {
         runCatching { startActivity(Intent(this, AccueilActivity::class.java).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
     }
     override fun onInterrupt() {}
+    override fun onDestroy() { Minuterie.debrancher(this); super.onDestroy() }
     companion object {
         /** « Accueil de Google » dans les réglages : la garde se tait une minute. */
         @Volatile var laissezPasser = 0L

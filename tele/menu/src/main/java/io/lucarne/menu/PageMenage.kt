@@ -47,13 +47,24 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
     var etape by mutableStateOf<Etape>(Etape.Cherche); private set
     /** Ce qu'on a coché ou décoché soi-même. */
     var cochees by mutableStateOf<Map<String, Boolean>>(emptyMap()); private set
-    fun cochee(x: Inutile) = cochees[x.paquet] ?: x.cocher
+    /** Une appli qu'on avait coupée et qui est revenue est recochée d'office. */
+    fun cochee(x: Inutile) = cochees[x.paquet] ?: (x.cocher || x.paquet in m.coupees)
+    fun cocherTout(l: List<Inutile>, oui: Boolean) { cochees = cochees + l.associate { it.paquet to oui } }
     fun cocher(x: Inutile) { cochees = cochees + (x.paquet to !cochee(x)) }
 
     /** [demander] : l'utilisateur est devant la télé et peut répondre à sa question. */
     fun voir(demander: Boolean = false) { this.demander = demander; faire { ecran(it, null) } }
     @Volatile private var demander = false
-    private fun ecran(a: Adb, fait: String?) { val (b, f) = Menage.regarder(a, tous, fixes); fixes = f; etape = Etape.Pret(b, fait) }
+    private fun ecran(a: Adb, fait: String?) { val (b, f) = Menage.regarder(a, tous, fixes); fixes = f; noterControle(b.la.map { it.paquet }.toSet(), b.coupes); etape = Etape.Pret(b, fait) }
+    private fun noterControle(la: Set<String>, coupes: Set<String>) { m.revenues = m.coupees.count { it in la && it !in coupes }; m.controle = System.currentTimeMillis(); m.systeme = android.os.Build.FINGERPRINT }
+    /** Sans rien demander à personne : après une mise à jour de la télé, ou une fois par semaine, ce qu'on avait coupé l'est-il toujours ? */
+    fun controler() {
+        if (m.coupees.isEmpty()) { m.revenues = 0; return }
+        if (travail?.isActive == true || (m.systeme == android.os.Build.FINGERPRINT && System.currentTimeMillis() - m.controle < 7 * 86_400_000L)) return
+        try { Adb.ouvrir(cle, false).use { a -> val (off, la) = Menage.coupees(a); noterControle(la, off) } } catch (e: java.io.IOException) { /* débogage fermé : on réessaiera */ }
+    }
+    private var dernier = 0L
+    private fun change() { dernier = android.os.SystemClock.elapsedRealtime() }
     private fun faire(f: (Adb) -> Unit) {
         if (travail?.isActive == true) return
         if (etape !is Etape.Pret) etape = Etape.Cherche
@@ -64,10 +75,10 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
         }
     }
     fun couper() { val b = (etape as? Etape.Pret)?.b ?: return; val l = b.la.filter { cochee(it) && it.paquet !in b.coupes && it.paquet !in b.proteges }; if (l.isEmpty()) return
-        faire { a -> val faites = try { Menage.couper(a, l) { i, x -> etape = Etape.Travail("Je coupe", x.nom, i, l.size) } } catch (e: java.io.IOException) { etape = Etape.Guide(Adb.Refus.AUTRE); return@faire }
-            Thread.sleep(1500); m.coupees = m.coupees + faites; val (n, _) = Menage.regarder(a, tous, fixes)
+        faire { a -> val faites = try { Menage.couper(a, l, { i, x -> etape = Etape.Travail("Je coupe", x.nom, i, l.size) }, { p -> m.coupees = m.coupees + p; change() }) } catch (e: java.io.IOException) { etape = Etape.Guide(Adb.Refus.AUTRE); return@faire }
+            Thread.sleep(1500); val (n, _) = Menage.regarder(a, tous, fixes); noterControle(n.la.map { it.paquet }.toSet(), n.coupes)
             etape = Etape.Pret(n, if (faites.isEmpty()) "La télé a refusé : elle protège ces applis." else "${compte(faites.size)}. Mémoire libre : ${taille(b.libre)} avant, ${taille(n.libre)} maintenant.") } }
-    fun remettre(p: Collection<String>) = faire { a -> Menage.remettre(a, p) { i, x -> if (p.size > 1) etape = Etape.Travail("Je remets", tous.firstOrNull { it.paquet == x }?.nom ?: x, i, p.size) }; m.coupees = m.coupees - p.toSet(); ecran(a, if (p.size > 1) "Tout est comme avant." else null) }
+    fun remettre(p: Collection<String>) = faire { a -> Menage.remettre(a, p) { i, x -> if (p.size > 1) etape = Etape.Travail("Je remets", tous.firstOrNull { it.paquet == x }?.nom ?: x, i, p.size) }; m.coupees = m.coupees - p.toSet(); cochees = cochees + p.associateWith { false }; change(); ecran(a, if (p.size > 1) "Tout est comme avant." else null) }
     fun animations(oui: Boolean) = faire { Menage.animations(it, oui); ecran(it, null) }
     fun accueil() = faire { Menage.accueil(it); Thread.sleep(600); ecran(it, "Le bouton Accueil ouvre maintenant ce menu.") }
     fun veille() = faire { Menage.veille(it); ecran(it, "La lucarne est ton écran de veille.") }
@@ -77,7 +88,12 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
     fun filtre(oui: Boolean) = faire { a -> etape = Etape.Travail(if (oui) "J'essaie le filtre" else "Je retire le filtre", "", 0, 0); Menage.filtre(a, oui); Thread.sleep(3000)
         val marche = !oui || (1..3).any { runCatching { java.net.InetAddress.getAllByName("${System.currentTimeMillis()}.github.io"); true }.getOrDefault(false).also { ok -> if (!ok) Thread.sleep(1500) } }
         if (!marche) Menage.filtre(a, false); ecran(a, if (!marche) "Ta connexion n'accepte pas ce filtre : je l'ai retiré." else if (oui) "Le filtre est en place. Une appli ne s'ouvre plus ? Retire-le ici." else "Le filtre est retiré.") }
-    fun redemarrer() = faire { runCatching { it.faire("reboot", 5000) } }
+    fun retenir(p: String, oui: Boolean) = faire { Menage.retenir(it, p, oui); change(); ecran(it, null) }
+    /** Android note ses changements avec retard : on lui laisse le temps, sinon le ménage serait oublié au démarrage. */
+    fun redemarrer() = faire { a ->
+        val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt()
+        while (dernier > 0 && fait < sur) { etape = Etape.Travail("La télé enregistre les changements", "Redémarrage dans ${sur - fait} s", fait, sur); Thread.sleep(1000); fait++ }
+        runCatching { a.faire("reboot", 5000) } }
 
     companion object {
         fun taille(mo: Int) = if (mo >= 1024) "%.1f\u00a0Go".format(java.util.Locale.FRANCE, mo / 1024f) else "$mo\u00a0Mo"
@@ -86,10 +102,10 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
 }
 
 class GestesMenage(val fermer: () -> Unit = {}, val reessayer: () -> Unit = {}, val aPropos: () -> Unit = {}, val developpeur: () -> Unit = {}, val couper: () -> Unit = {}, val cocher: (Inutile) -> Unit = {}, val remettre: (Collection<String>) -> Unit = {},
-    val animations: (Boolean) -> Unit = {}, val filtre: (Boolean) -> Unit = {}, val accueil: () -> Unit = {}, val veille: () -> Unit = {}, val caches: () -> Unit = {}, val redemarrer: () -> Unit = {})
+    val animations: (Boolean) -> Unit = {}, val filtre: (Boolean) -> Unit = {}, val accueil: () -> Unit = {}, val veille: () -> Unit = {}, val caches: () -> Unit = {}, val redemarrer: () -> Unit = {}, val cocherTout: (List<Inutile>, Boolean) -> Unit = { _, _ -> }, val retenir: (String, Boolean) -> Unit = { _, _ -> })
 
 @Composable
-fun PageMenage(e: Etape, cochee: (Inutile) -> Boolean, siennes: Set<String>, accueilFait: Boolean, veilleFaite: Boolean, g: GestesMenage) {
+fun PageMenage(e: Etape, cochee: (Inutile) -> Boolean, siennes: Set<String>, accueilFait: Boolean, veilleFaite: Boolean, g: GestesMenage, noms: Map<String, String> = emptyMap()) {
     BackHandler(onBack = g.fermer)
     Row(Modifier.fillMaxSize().background(Teinte.Nuit).padding(start = 96.px, end = 96.px, top = 80.px)) {
         Column(Modifier.width(560.px).padding(end = 60.px)) {
@@ -97,7 +113,8 @@ fun PageMenage(e: Etape, cochee: (Inutile) -> Boolean, siennes: Set<String>, acc
             when (e) {
                 is Etape.Pret -> {
                     val reste = e.b.la.filter { it.genre != Genre.CHOIX && it.paquet !in e.b.coupes && it.paquet !in e.b.proteges }
-                    Mot(e.fait ?: if (e.b.la.isEmpty()) "Cette télé n'a aucune appli inutile connue." else if (reste.isEmpty()) "Il n'y a plus rien d'inutile à couper." else if (reste.size == 1) "1 appli de cette télé ne te sert sans doute pas." else "${reste.size} applis de cette télé ne te servent sans doute pas.", 28, lignes = 5, interligne = 40)
+                    val revenues = siennes.count { p -> p !in e.b.coupes && e.b.la.any { it.paquet == p } }
+                    Mot(e.fait ?: if (revenues > 0) if (revenues == 1) "1 appli que tu avais coupée est revenue, sans doute après une mise à jour. Elle est déjà cochée." else "$revenues applis que tu avais coupées sont revenues, sans doute après une mise à jour. Elles sont déjà cochées." else if (e.b.la.isEmpty()) "Cette télé n'a aucune appli inutile connue." else if (reste.isEmpty()) "Il n'y a plus rien d'inutile à couper." else if (reste.size == 1) "1 appli de cette télé ne te sert sans doute pas." else "${reste.size} applis de cette télé ne te servent sans doute pas.", 28, lignes = 5, interligne = 40)
                     Spacer(Modifier.height(36.px)); Jauge("Mémoire libre", e.b.libre, e.b.total); Spacer(Modifier.height(30.px))
                     Mot("Place libre : ${ChefMenage.taille(e.b.place)}", 24, couleur = Teinte.Doux); Spacer(Modifier.height(36.px))
                     Mot("Rien n'est supprimé. Une appli coupée revient d'un appui, avec ses réglages. L'accueil de Google, le Play Store, le son et les prises HDMI ne sont jamais proposés.", 23, couleur = Teinte.Brume, lignes = 9, interligne = 33)
@@ -107,7 +124,7 @@ fun PageMenage(e: Etape, cochee: (Inutile) -> Boolean, siennes: Set<String>, acc
                 Etape.Cherche -> Mot("Je regarde ce qui tourne sur cette télé. Si elle demande d'autoriser le débogage, coche « Toujours autoriser » puis accepte.", 25, couleur = Teinte.Doux, lignes = 7, interligne = 36)
             }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) { when (e) { is Etape.Pret -> Liste(e.b, cochee, siennes, accueilFait, veilleFaite, e.fait != null, g); is Etape.Guide -> Guide(e.refus, g); is Etape.Travail -> Avance(e); Etape.Cherche -> Avance(null) } }
+        Box(Modifier.weight(1f).fillMaxHeight()) { when (e) { is Etape.Pret -> Liste(e.b, cochee, siennes, accueilFait, veilleFaite, e.fait != null, g, noms); is Etape.Guide -> Guide(e.refus, g); is Etape.Travail -> Avance(e); Etape.Cherche -> Avance(null) } }
     }
 }
 
@@ -128,7 +145,7 @@ private fun Avance(t: Etape.Travail?) {
         if (t != null && t.sur > 0) {
             val k by animateFloatAsState((t.i + 1f) / t.sur, label = "avance")
             Box(Modifier.widthIn(max = 900.px).fillMaxWidth().height(10.px).drawBehind { val r = CornerRadius(size.height / 2); drawRoundRect(Teinte.Choisi, cornerRadius = r); drawRoundRect(Teinte.Paille, size = Size(size.width * k, size.height), cornerRadius = r) })
-            Mot("${t.i + 1} sur ${t.sur}", 24, Modifier.padding(top = 18.px), Teinte.Brume)
+            if (t.nom.startsWith("Redémarrage").not()) Mot("${t.i + 1} sur ${t.sur}", 24, Modifier.padding(top = 18.px), Teinte.Brume)
         }
     }
 }
@@ -162,7 +179,8 @@ private fun Bouton(t: String, modifier: Modifier = Modifier, fort: Boolean = fal
 }
 
 @Composable
-private fun Liste(b: Bilan, cochee: (Inutile) -> Boolean, siennes: Set<String>, accueilFait: Boolean, veilleFaite: Boolean, fini: Boolean, g: GestesMenage) {
+private fun Liste(b: Bilan, cochee: (Inutile) -> Boolean, siennes: Set<String>, accueilFait: Boolean, veilleFaite: Boolean, fini: Boolean, g: GestesMenage, noms: Map<String, String>) {
+    val gardees = remember(b, noms) { b.miennes.mapNotNull { p -> noms[p]?.let { p to it } }.filter { (p, _) -> !Regex("lucarne|tailscale").containsMatchIn(p) }.sortedByDescending { (p, _) -> b.memoire[p] ?: 0 } }
     val f = remember { FocusRequester() }; val etat = rememberLazyListState()
     LaunchedEffect(Unit) { f.poser() }
     val n = b.la.count { cochee(it) && it.paquet !in b.coupes && it.paquet !in b.proteges }
@@ -183,20 +201,33 @@ private fun Liste(b: Bilan, cochee: (Inutile) -> Boolean, siennes: Set<String>, 
             Rangee("Bloquer pubs et pisteurs", if (autre) "Cette télé utilise déjà ${b.dns}" else "Par le DNS gratuit d'AdGuard, qui voit alors les noms des sites demandés", if (autre) "Déjà réglé" else if (b.dns != null) "Oui" else "Non", b.dns != null) { if (!autre) g.filtre(b.dns == null) } }
         item("caches") { Rangee("Vider les fichiers temporaires", "Comptes et réglages ne bougent pas", "", false, g.caches) }
         for ((k, l) in parGenre) {
-            item(k.code) { Mot(k.titre, 27, Modifier.padding(26.px, 30.px, 0.px, 6.px), Teinte.Paille, police = Titre) }
+            val libres = l.filter { it.paquet !in b.coupes && it.paquet !in b.proteges }; val tout = libres.isNotEmpty() && libres.all(cochee)
+            item(k.code) { if (k == Genre.CHOIX || libres.size < 2) Mot(k.titre, 27, Modifier.padding(26.px, 30.px, 0.px, 6.px), Teinte.Paille, police = Titre) else Groupe(k.titre, if (tout) "Tout garder" else "Tout cocher") { g.cocherTout(libres, !tout) } }
             items(l, key = { it.paquet }) { x ->
                 val coupee = x.paquet in b.coupes; val protege = x.paquet in b.proteges && !coupee; val c = !coupee && !protege && cochee(x)
-                Rangee(x.nom, listOfNotNull(x.detail.takeIf { it.isNotBlank() }, b.memoire[x.paquet]?.takeIf { it > 0 && !coupee }?.let { "$it Mo en mémoire" }).joinToString(" · ").ifBlank { x.paquet },
+                Rangee(x.nom, listOfNotNull(x.detail.takeIf { it.isNotBlank() }, b.memoire[x.paquet]?.takeIf { it > 0 && !coupee }?.let { "$it Mo en mémoire" }, x.modeles.takeIf { it >= 10 && !coupee }?.let { "coupée sur $it modèles testés" }).joinToString(" · ").ifBlank { x.paquet },
                     when { coupee -> "Coupée"; protege -> "Protégée par la télé"; c -> "À couper"; else -> "Gardée" }, c) { if (coupee) g.remettre(listOf(x.paquet)) else if (!protege) g.cocher(x) }
             }
         }
+        if (gardees.isNotEmpty()) {
+            item("fond") { Column(Modifier.padding(26.px, 30.px, 0.px, 6.px)) { Mot("Tes applis, quand tu ne les regardes pas", 27, couleur = Teinte.Paille, police = Titre); Mot("Une appli au repos s'ouvre comme avant, mais s'arrête dès qu'elle quitte l'écran. Laisse libre celle qui joue de la musique.", 22, Modifier.padding(top = 4.px), Teinte.Brume, lignes = 2, interligne = 30) } }
+            items(gardees, key = { "f" + it.first }) { (p, nom) -> val r = p in b.retenues
+                Rangee(nom, if (r) "S'arrête dès qu'elle quitte l'écran" else b.memoire[p]?.takeIf { it > 0 }?.let { "$it Mo en mémoire" } ?: "Ne tourne pas en ce moment", if (r) "Au repos" else "Libre", r) { g.retenir(p, !r) } }
+        }
+    }
+}
+@Composable
+private fun Groupe(titre: String, action: String, ok: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Row(Modifier.padding(top = 20.px).fillMaxWidth().onFocusChanged { f = it.isFocused }.touche(ok).semantics { contentDescription = "$titre, $action" }.background(if (f) Teinte.Paille else Color.Transparent, RoundedCornerShape(14.px)).padding(26.px, 12.px), verticalAlignment = Alignment.CenterVertically) {
+        Mot(titre, 27, Modifier.weight(1f), if (f) Teinte.Nuit else Teinte.Paille, police = Titre); Mot(action, 22, couleur = if (f) Teinte.Nuit else Teinte.Brume)
     }
 }
 @Composable
 private fun Rangee(nom: String, detail: String, etat: String, oui: Boolean, ok: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().onFocusChanged { f = it.isFocused }.touche(ok).semantics { contentDescription = "$nom, $etat" }.background(if (f) Teinte.Paille else Color.Transparent, RoundedCornerShape(14.px)).padding(26.px, 15.px), Arrangement.spacedBy(30.px), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Mot(nom, 27, couleur = if (f) Teinte.Nuit else Teinte.Craie, gras = FontWeight.SemiBold); if (detail.isNotBlank()) Mot(detail, 22, Modifier.padding(top = 4.px), if (f) Color(0xFF3A3A24) else Teinte.Brume) }
+        Column(Modifier.weight(1f)) { Mot(nom, 27, couleur = if (f) Teinte.Nuit else Teinte.Craie, gras = FontWeight.SemiBold); if (detail.isNotBlank()) Mot(detail, 22, Modifier.padding(top = 4.px), if (f) Color(0xFF3A3A24) else Teinte.Brume, lignes = 2, interligne = 30) }
         if (etat.isNotEmpty()) { Mot(etat, 24, couleur = if (f) Teinte.Nuit else if (oui) Teinte.Paille else Teinte.Brume, gras = if (oui) FontWeight.SemiBold else FontWeight.Normal) }
     }
 }

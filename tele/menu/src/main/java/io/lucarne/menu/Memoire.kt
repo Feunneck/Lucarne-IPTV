@@ -29,4 +29,11 @@ class Memoire(ctx: Context) {
     var coupees: Set<String> get() = lire("coupees")?.split(" ")?.toSet().orEmpty(); set(v) = noter("coupees", v.joinToString(" "))
     /** Dernière recherche d'une nouvelle version du menu. */
     var vu: Long get() = sp.getLong("maj_vue", 0); set(v) = sp.edit().putLong("maj_vue", v).apply()
+    var montrerFilms: Boolean get() = sp.getBoolean("rangee_films", true); set(v) = sp.edit().putBoolean("rangee_films", v).apply()
+    /** Sans la scène : un fond uni, plus léger pour une vieille télé. */
+    var sobre: Boolean get() = sp.getBoolean("sobre", false); set(v) = sp.edit().putBoolean("sobre", v).apply()
+    /** Le système vu au dernier contrôle du ménage : une mise à jour de la télé rallume souvent ce qui était coupé. */
+    var systeme: String? get() = lire("systeme"); set(v) = noter("systeme", v)
+    var controle: Long get() = sp.getLong("controle", 0); set(v) = sp.edit().putLong("controle", v).apply()
+    var revenues: Int get() = sp.getInt("revenues", 0); set(v) = sp.edit().putInt("revenues", v).apply()
 }

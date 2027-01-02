@@ -73,6 +73,21 @@ fun PageApplis(applis: List<Appli>, accueil: List<String>, ouvrir: (Appli) -> Un
     }
 }
 
+/** Le volet de droite : ce qu'on règle souvent, sans quitter l'accueil. */
+@Composable
+fun Volet(lignes: List<Ligne>, fermer: () -> Unit) = Dialog(fermer, DialogProperties(usePlatformDefaultWidth = false)) { VoletContenu(lignes) }
+@Composable
+fun VoletContenu(lignes: List<Ligne>) {
+    val premier = remember { FocusRequester() }
+    LaunchedEffect(Unit) { premier.poser() }
+    Box(Modifier.fillMaxSize().padding(48.px), Alignment.TopEnd) {
+        Column(Modifier.width(680.px).clip(RoundedCornerShape(28.px)).background(Teinte.Panneau).padding(34.px, 40.px), Arrangement.spacedBy(4.px)) {
+            Mot("Réglages", 44, Modifier.padding(start = 26.px, bottom = 24.px), police = Titre)
+            lignes.forEachIndexed { i, l -> Rang(l, if (i == 0) Modifier.focusRequester(premier) else Modifier) }
+        }
+    }
+}
+
 @Composable
 fun Choix(titre: String, lignes: List<Ligne>, fermer: () -> Unit) = Dialog(fermer, DialogProperties(usePlatformDefaultWidth = false)) {
     val premier = remember { FocusRequester() }

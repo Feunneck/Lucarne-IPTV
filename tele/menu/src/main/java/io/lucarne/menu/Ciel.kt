@@ -3,9 +3,9 @@ package io.lucarne.menu
 import androidx.annotation.DrawableRes
 
 /** Les six lumières de la lucarne. */
-enum class Ciel(@DrawableRes val haut: Int, @DrawableRes val plein: Int) {
-    NUIT(R.drawable.ciel_nuit, R.drawable.veille_nuit), AUBE(R.drawable.ciel_aube, R.drawable.veille_aube), JOUR(R.drawable.ciel_jour, R.drawable.veille_jour),
-    SOIR(R.drawable.ciel_soir, R.drawable.veille_soir), PLUIE(R.drawable.ciel_pluie, R.drawable.veille_pluie), NEIGE(R.drawable.ciel_neige, R.drawable.veille_neige);
+enum class Ciel(@DrawableRes val plein: Int) {
+    NUIT(R.drawable.veille_nuit), AUBE(R.drawable.veille_aube), JOUR(R.drawable.veille_jour),
+    SOIR(R.drawable.veille_soir), PLUIE(R.drawable.veille_pluie), NEIGE(R.drawable.veille_neige);
 
     companion object {
         /** [minute] de la journée ; [lever] et [coucher] aussi. La pluie et la neige l'emportent, sauf en plein jour où leur image est nocturne. */
