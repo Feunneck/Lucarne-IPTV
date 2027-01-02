@@ -8,7 +8,7 @@ struct CopierVersView: View {
     @Environment(LienTele.self) private var lien
     @Environment(\.dismiss) private var fermer
     @State var cible: Jumelage.Cible?
-    /// Ouvert par un lien, pas par l'appareil photo de Lucarne : n'importe qui sur le Wi-Fi a pu le fabriquer.
+    /// Ouvert par un lien, pas par l'appareil photo de Lucarne : n'importe qui sur le Wi‑Fi a pu le fabriquer.
     var parLien = false
     @State private var appareil: Jumelage.Appareil?
     @State private var compte = true
@@ -31,7 +31,7 @@ struct CopierVersView: View {
         }
         .interactiveDismissDisabled(travail)
         .onAppear { if parLien { avecGoogle = false; compte = false; cles = false; affaires = false } }
-        .task(id: cible) { guard let c = cible else { return }; appareil = nil; erreur = nil; appareil = await Jumelage.qui(c); if appareil == nil, !Task.isCancelled { erreur = "Je ne trouve pas cet appareil. Vérifie que son QR code est toujours affiché, qu'il est sur le même Wi-Fi que l'iPhone, et que Lucarne a le droit d'utiliser le réseau local (Réglages de l'iPhone, Lucarne)." } }
+        .task(id: cible) { guard let c = cible else { return }; appareil = nil; erreur = nil; appareil = await Jumelage.qui(c); if appareil == nil, !Task.isCancelled { erreur = "Je ne trouve pas cet appareil. Vérifie que son QR code est toujours affiché, qu'il est sur le même Wi‑Fi que l'iPhone, et que Lucarne a le droit d'utiliser le réseau local (Réglages de l'iPhone, Lucarne)." } }
     }
     private var lecture: some View {
         VStack(spacing: 20) {
@@ -73,7 +73,7 @@ struct CopierVersView: View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.menthe)
             Text("« \(appareil?.nom ?? "L'appareil") » est connecté").font(.titre(26)).multilineTextAlignment(.center)
-            if affaires { Text("Tes reprises et tes favoris suivront tout seuls quand Lucarne est ouvert sur les deux, sur le même Wi-Fi.").foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            if affaires { Text("Tes reprises et tes favoris suivront tout seuls quand Lucarne est ouvert sur les deux, sur le même Wi‑Fi.").foregroundStyle(.secondary).multilineTextAlignment(.center) }
             Button("Terminé") { fermer() }.fontWeight(.semibold).frame(minWidth: 180, minHeight: 50).background(Color.paille, in: Capsule()).foregroundStyle(Color.nuit).padding(.top, 10)
         }.padding(30)
     }
@@ -147,7 +147,7 @@ struct AttendreIphoneView: View {
             ScrollView { VStack(spacing: 20) {
                 if reception.travail { ProgressView().controlSize(.large).frame(height: 260); Text("Connexion à ton serveur…").font(.titre(22)) }
                 else if let c = reception.code { CodeQr(texte: c).frame(maxWidth: 300); Text("Lis ce code avec ton iPhone").font(.titre(24))
-                    Text("Sur l'iPhone où tu es déjà connecté, ouvre Lucarne, puis Réglages et « Connecter un autre appareil ». Les deux doivent être sur le même Wi-Fi. Laisse cette page ouverte.").foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    Text("Sur l'iPhone où tu es déjà connecté, ouvre Lucarne, puis Réglages et « Connecter un autre appareil ». Les deux doivent être sur le même Wi‑Fi. Laisse cette page ouverte.").foregroundStyle(.secondary).multilineTextAlignment(.center) }
                 else if let e = reception.erreur { Label(e, systemImage: "wifi.exclamationmark").foregroundStyle(.alerte).padding(.top, 60) } else { ProgressView().frame(height: 260) }
             }.padding(28).frame(maxWidth: 480).frame(maxWidth: .infinity) }
                 .background { FondLucarne() }.navigationTitle("Avec mon iPhone").navigationBarTitleDisplayMode(.inline)
