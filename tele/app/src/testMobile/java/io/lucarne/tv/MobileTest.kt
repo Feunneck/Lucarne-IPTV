@@ -18,6 +18,8 @@ import io.lucarne.tv.mobile.cast.*
 import io.lucarne.tv.ui.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
@@ -62,6 +64,10 @@ class MobileTest(private val pose: String) {
     @Test fun qui() = photo("qui") { kotlinx.coroutines.runBlocking { it.prefs.garderPersonne(Personne("", "Camille")); it.prefs.garderPersonne(Personne("ab", "Sacha", 1)); it.prefs.garderPersonne(Personne("cd", "Lou", 3, true)) }; QuiRegardeMobile(it.prefs) {} }
     @Test fun connexion() = photo("connexion") { Connexion(it.prefs, it, false, {}) {} }
     @Test fun manette() = photo("manette") { val m = Manette(banc.contexte).apply { vues += Manette.Vue("Salon", "h", 1) }; EcranManette({}, m) }
+    @Test fun barreChoisie() { Menu.poser(emptySet(), listOf(Menu.TWITCH, Menu.DIRECT, Menu.SPORT)); photo("barreChoisie") { Onglets(it, banc.catalog, rien, 0) }; Menu.poser(emptySet()) }
+    @Test fun barreRegles() { val b = listOf(Menu.DIRECT, Menu.TWITCH, Menu.FILMS); val v = emptySet<Menu>()
+        assertEquals(listOf(Menu.DIRECT, Menu.GUIDE, Menu.SPORT), Menu.vuesDirect(b, v)); assertEquals(listOf(Menu.SERIES), Menu.raccourcis(b, v)); assertEquals(listOf(Menu.DIRECT, Menu.TWITCH, Menu.FILMS, Menu.SPORT), Menu.visibles(b + Menu.SPORT, setOf(Menu.RECHERCHE)))
+        assertEquals(listOf(Menu.TWITCH), Menu.visibles(listOf(Menu.DIRECT, Menu.TWITCH), setOf(Menu.DIRECT, Menu.GUIDE, Menu.SPORT))); assertFalse(Menu.DIRECT in Menu.raccourcis(listOf(Menu.DIRECT, Menu.TWITCH), setOf(Menu.DIRECT, Menu.GUIDE, Menu.SPORT))) }
     @Test fun menusMasques() { Menu.poser(setOf(Menu.SPORT, Menu.TWITCH, Menu.SERIES)); photo("menusMasques") { Onglets(it, banc.catalog, rien, 1) }; Menu.poser(emptySet()) }
     @Test fun programmes() { val p = Programmes.Prevu(1, "a", "Un", null, "Film", 1000, 2000, "x"); org.junit.Assert.assertEquals(listOf(p), Programmes.lire(Programmes.ecrire(listOf(p)))); org.junit.Assert.assertNotNull(Programmes.conflit(listOf(p), p.copy(chaine = 2, debut = 2200, fin = 3000))); org.junit.Assert.assertNull(Programmes.conflit(listOf(p), p.copy(chaine = 2, debut = 2400, fin = 3000))); org.junit.Assert.assertNull(Programmes.conflit(listOf(p), p)) }
     @Test fun lecteurDirect() = photo("lecteurDirect") { Lecteur(it, PlayerTarget.Live(9000, CAT_ALL), {}, null) {} }

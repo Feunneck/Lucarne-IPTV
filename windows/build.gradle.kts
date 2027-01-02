@@ -11,7 +11,7 @@ val propres = listOf("Secret", "Boitier", "HomeProvider", "Updates", "Compilatio
 val partage by tasks.registering(Sync::class) {
     from(android) {
         include("data/*.kt"); exclude(propres.map { "data/$it.kt" })
-        include("ui/Choix.kt", "ui/ChoixTeinte.kt", "ui/CodeQr.kt", "ui/GoogleEtat.kt", "ui/Format.kt", "ui/GuideJours.kt", "ui/Minuterie.kt", "ui/TwitchEtat.kt", "ui/TraktEtat.kt", "v2/Model.kt", "v2/AccueilData.kt", "v2/DecouvrirData.kt")
+        include("ui/Choix.kt", "ui/ChoixTeinte.kt", "ui/CodeQr.kt", "ui/GoogleEtat.kt", "ui/Format.kt", "ui/GuideJours.kt", "ui/Minuterie.kt", "ui/TwitchEtat.kt", "v2/Model.kt", "v2/AccueilData.kt", "v2/DecouvrirData.kt")
     }
     into(layout.buildDirectory.dir("partage/io/lucarne/tv"))
 }

@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.lucarne.tv.data.ReminderBus
+import io.lucarne.tv.data.Menu
 import io.lucarne.tv.data.Repository
 import io.lucarne.tv.mobile.*
 import io.lucarne.tv.mobile.cast.*
@@ -133,27 +134,34 @@ private fun EnCours(repo: Repository, a: Actions, modifier: Modifier) {
 
 object Onglets { val demande = kotlinx.coroutines.flow.MutableStateFlow<Pair<Int, Int>?>(null) }
 
-/** Les cinq onglets : en bas sous le pouce, ou sur le côté quand le pliant est ouvert. */
+/** Le numéro d'onglet et l'icône de chaque menu. */
+val Menu.onglet get() = when (this) { Menu.DIRECT -> 1; Menu.FILMS -> 2; Menu.SERIES -> 3; Menu.GUIDE -> 5; Menu.SPORT -> 6; Menu.TWITCH -> 7; else -> 4 }
+val Menu.icone get() = when (this) { Menu.DIRECT -> EntryIcon.Live; Menu.FILMS -> EntryIcon.Film; Menu.SERIES -> EntryIcon.Series; Menu.GUIDE -> EntryIcon.Guide; Menu.SPORT -> EntryIcon.Sport; Menu.TWITCH -> EntryIcon.Twitch; else -> EntryIcon.Search }
+
+/** L'accueil, les menus choisis, la loupe : en bas sous le pouce, ou sur le côté quand le pliant est ouvert. */
 @Composable
 fun Onglets(repo: Repository, catalog: Repository.Catalog, a: Actions, initial: Int = 0, vueDirect: Int = 0, recherche: String = "") {
     var i by rememberSaveable { mutableIntStateOf(initial) }; var vue by rememberSaveable { mutableIntStateOf(vueDirect) }; val garde = rememberSaveableStateHolder()
-    val d by Onglets.demande.collectAsState(); LaunchedEffect(d) { d?.let { vue = it.second; if (it.first == 1) garde.removeState(1); i = it.first; Onglets.demande.value = null } }
     val leve = if (Lectures.enPetit) 80.dp else 0.dp
     BackHandler(i != 0 && !Lectures.enGrand) { i = 0 }
-    val masques by io.lucarne.tv.data.Menu.caches.collectAsState(); val vues = vuesDirect()
-    val l = listOf(Triple(0, "Accueil", EntryIcon.Home), Triple(1, if (vues.size == 1) vues[0].second.let { if (it == "Chaînes") "Direct" else it } else "Direct", EntryIcon.Live), Triple(2, "Films", EntryIcon.Film), Triple(3, "Séries", EntryIcon.Series), Triple(4, "Recherche", EntryIcon.Search))
-        .filter { (k, _, _) -> when (k) { 1 -> vues.isNotEmpty(); 2 -> io.lucarne.tv.data.Menu.FILMS !in masques; 3 -> io.lucarne.tv.data.Menu.SERIES !in masques; 4 -> io.lucarne.tv.data.Menu.RECHERCHE !in masques; else -> true } }
-    LaunchedEffect(l.size, i) { if (l.none { it.first == i }) i = 0 }
-    val page: @Composable () -> Unit = { garde.SaveableStateProvider(i) { when (i) { 0 -> Accueil(repo, catalog, a); 1 -> if (vues.isNotEmpty()) Direct(repo, catalog, a, vue); 2 -> Catalogue(repo, catalog, true, a); 3 -> Catalogue(repo, catalog, false, a); else -> Recherche(repo, catalog, a, recherche) } } }
+    val masques by Menu.caches.collectAsState(); val barre by Menu.barre.collectAsState(); val vues = vuesDirect()
+    val nomDirect = if (vues.size == 1) vues[0].second.let { if (it == "Chaînes") "Direct" else it } else "Direct"
+    val milieu = remember(barre, masques) { Menu.visibles(barre, masques) }; val ailleurs = remember(barre, masques) { Menu.raccourcis(barre, masques) }
+    val l = listOf(Triple(0, "Accueil", EntryIcon.Home)) + milieu.map { Triple(it.onglet, if (it == Menu.DIRECT) nomDirect else it.nom, it.icone) } + (if (Menu.RECHERCHE in masques) emptyList() else listOf(Triple(4, "Recherche", EntryIcon.Search)))
+    // Un menu demandé d'ailleurs s'ouvre dans son onglet s'il en a un, sinon dans Direct ou par-dessus l'accueil.
+    val d by Onglets.demande.collectAsState(); LaunchedEffect(d) { d?.let { (k, v) -> val seul = VUES_DIRECT.getOrNull(v)?.takeIf { k == 1 && v > 0 && it in milieu }; if (seul != null) i = seul.onglet else { vue = v; if (k == 1) garde.removeState(1); i = k }; Onglets.demande.value = null } }
+    LaunchedEffect(l, ailleurs, i) { if (l.none { it.first == i } && ailleurs.none { it.onglet == i }) i = 0 }
+    val page: @Composable () -> Unit = { garde.SaveableStateProvider(i) { when (i) { 0 -> Accueil(repo, catalog, a, ailleurs.map { it.onglet to if (it == Menu.DIRECT) nomDirect else it.nom }) { i = it }; 1 -> if (vues.isNotEmpty()) Direct(repo, catalog, a, vue); 2 -> Catalogue(repo, catalog, true, a); 3 -> Catalogue(repo, catalog, false, a); 5, 6, 7 -> Direct(repo, catalog, a, i - 4, true); else -> Recherche(repo, catalog, a, recherche) } } }
+    val allume = if (l.any { it.first == i }) i else 0
     if (large()) Row(Modifier.fillMaxSize().background(Nuit)) {
         Column(Modifier.width(88.dp).fillMaxHeight().systemBarsPadding().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LucarneMark(size = 44.dp); Spacer(Modifier.height(14.dp)); l.forEach { (k, n, ic) -> Onglet(n, ic, k == i, Modifier.fillMaxWidth()) { i = k } }
+            LucarneMark(size = 44.dp); Spacer(Modifier.height(14.dp)); l.forEach { (k, n, ic) -> Onglet(n, ic, k == allume, Modifier.fillMaxWidth()) { i = k } }
         }
         Box(Modifier.weight(1f)) { page(); MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + leve).widthIn(max = 460.dp)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + leve).widthIn(max = 460.dp)) }
     } else Box(Modifier.fillMaxSize().background(Nuit)) {
         page()
         MiniTele(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp + leve)); EnCours(repo, a, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 82.dp + leve))
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().background(LucarneColors.Panel.copy(alpha = 0.97f), RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 5.dp)) { l.forEach { (k, n, ic) -> Onglet(n, ic, k == i, Modifier.weight(1f)) { i = k } } }
+        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().background(LucarneColors.Panel.copy(alpha = 0.97f), RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(30.dp)).padding(horizontal = 6.dp, vertical = 5.dp)) { l.forEach { (k, n, ic) -> Onglet(n, ic, k == allume, Modifier.weight(1f)) { i = k } } }
     }
 }
 

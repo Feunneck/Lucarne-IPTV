@@ -63,6 +63,7 @@ fun Connexion(prefs: Prefs, repo: Repository, ajout: Boolean, onCancel: () -> Un
             erreur?.let { Texte(it, taille = 14, couleur = LucarneColors.Danger, lignes = 4) }
             Bouton(if (occupe) "Connexion…" else "Ajouter ce serveur", Modifier.fillMaxWidth(), true, actif = !occupe) { val (c, e) = compteDepuis(m3u, hote, guide, user, mdp, nom); erreur = e; c?.let(::entrer) }
             if (!ajout) Bouton("Avec mon iPhone", Modifier.fillMaxWidth(), actif = !occupe) { tel = true }
+            if (!ajout && mot == null && (UiMode.preview || app?.google?.google?.possible == true)) Bouton("Lier ce profil à mon compte Google", Modifier.fillMaxWidth(), actif = !occupe) { goo = true }
             if (ajout) Bouton("Annuler", Modifier.fillMaxWidth(), onClick = onCancel) else Bouton("Modifier mon profil", Modifier.fillMaxWidth(), actif = !occupe) { serveur = false }
         }
     }
@@ -167,7 +168,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
                 Ligne("Accueil et menus", if (masques.isEmpty()) "Tous les menus sont affichés" else masques.joinToString(", ") { it.nom } + if (masques.size > 1) " masqués" else " masqué", chevron = true) { page = "Accueil et menus" }
                 Ligne("Lecture", "Langue, qualité, lecture en petit", chevron = true) { page = "Lecture" }
                 Ligne("Contenus", "Catégories, code parental", chevron = true) { page = "Contenus" }
-                Ligne("Services", "Twitch, Trakt, TMDB, sport, sous-titres", chevron = true) { page = "Services" }
+                Ligne("Services", "Twitch, TMDB, sport, sous-titres", chevron = true) { page = "Services" }
             }
             groupe("Le reste") {
                 Ligne("Téléchargements", "Épisodes préparés d'avance, émissions enregistrées", chevron = true) { page = "Téléchargements" }
@@ -193,7 +194,6 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
         if (page == "Services") groupe("Twitch") {
             val t = remember { TwitchModele.de(ctx) }; Ligne("Compte Twitch", if (t.nom != null) "Relié : ${t.nom}" else "Chaînes suivies, directs et tchat, dans l'onglet Direct", chevron = true) { if (t.nom != null) feuille.spec = MenuSpec("Twitch", t.nom, listOf(MenuAction("Ne plus relier ce compte") { scope.launch { t.oublier() } })) else { if (Menu.TWITCH in masques) Menu.cacher(ctx, Menu.TWITCH, false); Onglets.demande.value = 1 to 3; retour() } }
         }
-        if (page == "Services") groupe("Trakt") { ReglageTrakt(app) }
         if (page == "Profils et serveurs") groupe("Mes serveurs IPTV") {
             for (c in comptes) Ligne(c.label, if (c.key == compte?.key) listOfNotNull("Actif", infos?.expDate?.let { "jusqu'au ${dateFr(it)}" }, infos?.maxConnections?.let { "$it connexion" + if (it == "1") "" else "s" }).joinToString(" · ") else "Clique pour y passer, ou le retirer") {
                 feuille.spec = MenuSpec(c.label, maskHost(c.host), listOfNotNull(if (c.key != compte?.key) MenuAction("Utiliser ce serveur") { scope.launch { p.switchAccount(c); onChange() } } else null, MenuAction("Retirer ce serveur", "Ses favoris et ses reprises sont gardés") { scope.launch { p.removeAccount(c); if (c.key == compte?.key) { if (comptes.size > 1) onChange() else onSortie() } } })) }
@@ -282,17 +282,4 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             Ligne("Lucarne ${BuildConfig.VERSION_NAME}", "Images et fiches : TMDB. Lucarne utilise l'API TMDB sans être approuvée ni certifiée par TMDB.")
         }
     }
-}
-
-/** Trakt : deux clés à coller une fois, puis un code à valider sur leur page. */
-@Composable
-private fun ColumnScope.ReglageTrakt(app: io.lucarne.tv.LucarneApp?) {
-    val s = app?.trakt ?: run { Ligne("Suivi Trakt", "Facultatif : note ce que tu as vu", chevron = true); return }; val m = remember { TraktModele(s) }; val scope = rememberCoroutineScope(); val ctx = LocalContext.current; var ouvert by remember { mutableStateOf(false) }; var c by remember { mutableStateOf("") }; var x by remember { mutableStateOf("") }
-    Ligne("Suivi Trakt", if (m.etape == 2) "Relié : ce que tu regardes est noté tout seul" else "Facultatif : note ce que tu as vu, et reprend ce que tu as vu dans d'autres applis", chevron = true) { ouvert = !ouvert }
-    if (ouvert) Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { val k = m.code
-        if (k != null) { Texte(k.code, Modifier.fillMaxWidth(), taille = 36, gras = FontWeight.Bold, couleur = Paille, centre = true); Bouton("Valider ce code sur Trakt", Modifier.fillMaxWidth(), true) { ouvrirPage(k.adresse.trimEnd('/') + "/" + k.code) } }
-        else if (m.etape == 0) { Texte("Crée une application gratuite sur Trakt, puis colle ici ses deux clés.", taille = 14, couleur = Brume, lignes = 3); TraktModele.ETAPES.forEach { (a, b) -> Texte("$a : $b", taille = 14, lignes = 2) }; Bouton("Ouvrir la page de Trakt", Modifier.fillMaxWidth(), true) { ouvrirPage(Trakt.CREER) }
-            Champ(c, { c = it.trim() }, "Client ID"); Champ(x, { x = it.trim() }, "Client Secret", secret = true); Bouton("Enregistrer les clés", Modifier.fillMaxWidth(), actif = c.isNotEmpty() && x.isNotEmpty()) { m.erreur = m.cles(c, x); if (m.erreur == null) scope.launch { m.relier() } } }
-        else if (m.etape == 1) { Bouton("Relier mon compte", Modifier.fillMaxWidth(), true) { scope.launch { m.relier() } }; Bouton("Changer les clés", Modifier.fillMaxWidth()) { m.oublier(true) } } else Bouton("Ne plus relier", Modifier.fillMaxWidth()) { m.oublier(false) }
-        m.erreur?.let { Texte(it, taille = 14, couleur = LucarneColors.Danger, lignes = 4) } }
 }

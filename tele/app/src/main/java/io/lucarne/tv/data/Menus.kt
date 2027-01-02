@@ -16,11 +16,24 @@ enum class Menu(val nom: String, val detail: String) {
         private val ENFANT = setOf(SPORT, TWITCH)
         /** Ceux que l'utilisateur a masqués sur cet appareil, profil par profil. */
         val caches: StateFlow<Set<Menu>> get() = _caches
-        fun profil(ctx: Context, p: Personne) { if (qui == p.id) return; qui = p.id; val v = runCatching { sp(ctx).getString(cle(), null) }.getOrNull(); _caches.value = if (v == null && p.enfant) ENFANT else lire(v) }
+        private val DEFAUT = listOf(DIRECT, FILMS, SERIES); private val VUES = listOf(DIRECT, GUIDE, SPORT, TWITCH)
+        private val _barre = MutableStateFlow(DEFAUT); private fun cleBarre() = cle().replaceFirst("caches", "barre")
+        /** Ce que l'utilisateur met dans la barre du téléphone, dans son ordre. L'accueil est toujours à gauche, la loupe à droite. */
+        val barre: StateFlow<List<Menu>> get() = _barre
+        fun ranger(ctx: Context, l: List<Menu>) { _barre.value = l; sp(ctx).edit().putString(cleBarre(), l.joinToString(",") { it.name }).apply() }
+        fun places(caches: Set<Menu>) = if (RECHERCHE in caches) 4 else 3
+        /** Les onglets de la barre, entre l'accueil et la loupe. */
+        fun visibles(b: List<Menu>, caches: Set<Menu>) = b.filter { it != RECHERCHE && it != FAVORIS && it !in caches }.distinct().take(places(caches))
+        /** Ce que montre l'onglet Direct : les chaînes, et ce qui n'a pas son propre onglet. */
+        fun vuesDirect(b: List<Menu>, caches: Set<Menu>): List<Menu> { val d = visibles(b, caches); return VUES.filter { it !in caches && (it == DIRECT || it !in d) } }
+        /** Affichés, mais ni dans la barre ni dans Direct : l'accueil y mène. */
+        fun raccourcis(b: List<Menu>, caches: Set<Menu>): List<Menu> { val d = visibles(b, caches); return DEFAUT.filter { it !in d && if (it == DIRECT) vuesDirect(b, caches).isNotEmpty() else it !in caches } }
+        fun profil(ctx: Context, p: Personne) { if (qui == p.id) return; qui = p.id; val v = runCatching { sp(ctx).getString(cle(), null) }.getOrNull(); _caches.value = if (v == null && p.enfant) ENFANT else lire(v)
+            val b = runCatching { sp(ctx).getString(cleBarre(), null) }.getOrNull(); _barre.value = if (b == null) DEFAUT else lire(b).toList() }
         fun lire(s: String?): Set<Menu> = s.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n } }.toSet()
         fun cacher(ctx: Context, m: Menu, oui: Boolean) { val v = if (oui) _caches.value + m else _caches.value - m; _caches.value = v; sp(ctx).edit().putString(cle(), v.joinToString(",") { it.name }).apply() }
         /** Essais et captures. */
-        fun poser(v: Set<Menu>) { _caches.value = v }
+        fun poser(v: Set<Menu>, b: List<Menu> = DEFAUT) { _caches.value = v; _barre.value = b }
     }
 }
 

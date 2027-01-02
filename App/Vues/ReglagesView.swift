@@ -76,7 +76,6 @@ struct ReglagesView: View {
                 NavigationLink(value: Etape.widgets) { Titre("Widgets de l'écran d'accueil", "square.grid.2x2") }
                 NavigationLink(value: Etape.tele) { Titre("Lucarne sur la télé", "tv") }
                 if !lien.reliees.isEmpty { NavigationLink(value: Etape.manette) { Titre("Télécommande de la télé", "appletvremote.gen4") } }
-                NavigationLink(value: Etape.trakt) { Titre("Suivi Trakt", "checkmark.seal") }
             }.listRowBackground(Color.carte)
             Section {
                 NavigationLink(value: Etape.categories(.direct)) { Titre("Chaînes", "tv") }

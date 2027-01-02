@@ -80,7 +80,6 @@ struct CodeView: View {
 
 struct ProfilsView: View {
     @Environment(Magasin.self) private var magasin
-    @Environment(Trakt.self) private var trakt
     @State private var fiche: Personne?
     @State private var nouvelle = false
     @State private var code = CodeParental.actif
@@ -94,7 +93,7 @@ struct ProfilsView: View {
                         HStack(spacing: 14) { PastillePersonne(personne: p, taille: 38); VStack(alignment: .leading, spacing: 2) { Text(p.nom).foregroundStyle(.craie).fontWeight(.semibold); Text(p.enfant ? "Enfant : catégories jeunesse seulement" : "Ses favoris, ses reprises, ses menus").font(.footnote).foregroundStyle(.craie.opacity(0.6)) }
                             Spacer(); if p.id == magasin.personne.id { Image(systemName: "checkmark").foregroundStyle(Color.paille) } }
                     }.deleteDisabled(p.id.isEmpty)
-                }.onDelete { i in let l = i.map { magasin.personnes[$0] }; avecCode { Task { for p in l { await magasin.retirer(p); trakt.oublier(si: p.id) } } } }
+                }.onDelete { i in let l = i.map { magasin.personnes[$0] }; avecCode { Task { for p in l { await magasin.retirer(p) } } } }
                 if magasin.personnes.count < Personne.max { Button("Ajouter un profil", systemImage: "plus") { avecCode { nouvelle = true } }.accessibilityIdentifier("ajouter-profil") }
                 if magasin.personnes.count > 1 { Button("Changer de profil", systemImage: "person.2") { magasin.demanderQui = true } }
             } header: { Text("Qui regarde") } footer: { Text("Chacun ses favoris, sa liste, ses reprises et ses menus, sur les mêmes serveurs IPTV. Les téléchargements sont partagés. Touche un profil pour le modifier, fais glisser vers la gauche pour le retirer.") }.listRowBackground(Color.carte)
@@ -275,35 +274,4 @@ struct ManetteView: View {
     private func toucher(_ k: String) { appuis += 1; guard let t = tele else { return }; Task { mot = await lien.commander(t, "touche", k) } }
     private func fleche(_ i: String, _ n: String, _ k: String) -> some View { Button { toucher(k) } label: { Image(systemName: i).font(.title2.weight(.bold)).foregroundStyle(.craie.opacity(0.8)).frame(width: 84, height: 84).contentShape(Rectangle()) }.accessibilityLabel(n) }
     private func bouton(_ t: String, _ i: String, _ k: String) -> some View { Button { toucher(k) } label: { Label(t, systemImage: i).font(.subheadline.weight(.semibold)).foregroundStyle(.craie).frame(maxWidth: .infinity, minHeight: 50).surface(15) }.buttonStyle(Enfonce()) }
-}
-
-struct TraktView: View {
-    @Environment(Trakt.self) private var trakt
-    @Environment(Magasin.self) private var magasin
-    @State private var client = ""
-    @State private var secret = ""
-    @State private var attente: Task<Void, Never>?
-    var body: some View {
-        Form {
-            if let c = trakt.code {
-                Section { Text(c.code).font(.system(size: 42, weight: .bold, design: .rounded)).foregroundStyle(Color.paille).frame(maxWidth: .infinity).textSelection(.enabled); if let u = URL(string: c.adresse + "/" + c.code) { Link("Valider ce code sur Trakt", destination: u) } } footer: { Text("Reviens ici ensuite, la suite est automatique.") }.listRowBackground(Color.carte)
-            } else if trakt.etape == 0 {
-                Section {
-                    Link("Ouvrir la page de Trakt", destination: Trakt.creer)
-                    LabeledContent("Name", value: "Lucarne"); LabeledContent("Redirect uri") { Text("urn:ietf:wg:oauth:2.0:oob").textSelection(.enabled).font(.footnote.monospaced()) }; LabeledContent("Permissions", value: "/scrobble")
-                } header: { Text("1. Crée une application gratuite") } footer: { Text("Trakt demande une clé à chacun. Touche l'adresse longtemps pour la copier.") }.listRowBackground(Color.carte)
-                Section("2. Colle ses deux clés") {
-                    TextField("Client ID", text: $client).textInputAutocapitalization(.never).autocorrectionDisabled(); SecureField("Client Secret", text: $secret)
-                    Button("Relier mon compte") { if trakt.cles(client, secret) { client = ""; secret = ""; relier() } }.disabled(client.count < 32 || secret.count < 32)
-                }.listRowBackground(Color.carte)
-            } else if trakt.etape == 1 {
-                Section { Button("Relier mon compte") { relier() }; Button("Changer les clés", role: .destructive) { trakt.oublier(tout: true) } }.listRowBackground(Color.carte)
-            } else {
-                Section { Label("Ton compte est relié.", systemImage: "checkmark.circle.fill").foregroundStyle(.menthe); Button("Relire maintenant") { lire() }; Button("Ne plus relier", role: .destructive) { trakt.oublier() } } footer: { Text("Les films et les épisodes vus par le profil qui l'a relié sont notés sur Trakt, avec l'endroit où il s'est arrêté. Ceux vus dans une autre appli se cochent ici.") }.listRowBackground(Color.carte)
-            }
-            if let e = trakt.erreur { Section { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte) }.listRowBackground(Color.carte) }
-        }.scrollContentBackground(.hidden).barrePleine("Suivi Trakt").onDisappear { attente?.cancel() }
-    }
-    private func relier() { attente = Task { await trakt.relier(); if trakt.relie { lire() } } }
-    private func lire() { Task { if let v = await trakt.vusAilleurs(force: true) { magasin.cocher(films: v.films, episodes: v.episodes) } } }
 }

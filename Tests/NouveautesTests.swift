@@ -105,8 +105,4 @@ final class NouveautesTests: XCTestCase {
         XCTAssertTrue(t.poserClient(String(repeating: "a1", count: 15))); await t.relier()
         XCTAssertEqual(t.etape, .pret); XCTAssertEqual(t.nom, "camille"); XCTAssertEqual(t.suivis?.map(\.login), ["b", "a"])
     }
-    func testTrakt() throws {
-        let f = Trakt.corpsVu(.init(tmdb: 12), .now), e = Trakt.corpsPause(.init(tmdb: 5, saison: 2, numero: 3), 41.26)
-        XCTAssertNotNil(f["movies"]); XCTAssertNil(f["shows"]); XCTAssertEqual(e["progress"] as? Double, 41.3); XCTAssertEqual((e["episode"] as? [String: Int])?["number"], 3)
-    }
 }

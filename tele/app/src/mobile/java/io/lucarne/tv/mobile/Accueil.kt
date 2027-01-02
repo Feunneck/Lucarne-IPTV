@@ -97,7 +97,7 @@ fun rangeesAccueil(repo: Repository, catalog: Repository.Catalog): List<Rail> {
 var decouvrirDeBanc: List<Rail> = emptyList()
 
 @Composable
-fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
+fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions, raccourcis: List<Pair<Int, String>> = emptyList(), onOnglet: (Int) -> Unit = {}) {
     val rails = rangeesAccueil(repo, catalog)
     val une = rails.firstOrNull { it.shape == Shape.UNE }?.items.orEmpty()
     val decouvrir = if (UiMode.preview) decouvrirDeBanc else rememberDiscoverRails(repo, catalog)
@@ -117,6 +117,9 @@ fun Accueil(repo: Repository, catalog: Repository.Catalog, a: Actions) {
                     Rond("Réglages", onClick = a.reglages) { LucarneIcon(EntryIcon.Gear, Craie, size = 19.dp) }
                 }
             }
+            // Ce que l'utilisateur a sorti de la barre reste à un geste.
+            if (raccourcis.isNotEmpty()) item(key = "raccourcis") { Row(Modifier.padding(horizontal = marge()).widthIn(max = 560.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((k, n) in raccourcis) Box(Modifier.weight(1f).heightIn(min = 48.dp).touche(n) { onOnglet(k) }.background(LucarneColors.Card.copy(alpha = 0.8f), RoundedCornerShape(14.dp)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Texte(n, taille = 15, gras = FontWeight.SemiBold) } } }
             if (une.isNotEmpty()) item(key = "une") { Une(repo, catalog, une, a) }
             items(suite, key = { it.id }, contentType = { it.shape }) { r -> Rangee(r, onLong = { menu(it, r.id) }, tout = if (r.id == "channels") ({ a.tout("direct") }) else null) { ouvrir(it, r.play) } }
         }

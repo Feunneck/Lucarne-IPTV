@@ -13,7 +13,7 @@ enum Etape: Hashable {
     case telechargements
     case widgets
     case siri
-    case tele, menus, profils, trakt, twitch, manette
+    case tele, menus, profils, twitch, manette
     case menu(MenuLucarne)
     case etagere(String)
 }
@@ -110,7 +110,6 @@ struct Pile<C: View>: View {
                         case .menus: MenusView()
                         case .menu(let m): EcranMenu(menu: m)
                         case .profils: ProfilsView()
-                        case .trakt: TraktView()
                         case .twitch: TwitchView()
                         case .manette: ManetteView()
                         case .etagere(let id): EtagereView(id: id)

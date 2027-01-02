@@ -339,9 +339,6 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Fiches des films et séries (TMDB)", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { ListRow("Clé TMDB : ${if (tmdbCustom) "personnelle" else if (io.lucarne.tv.BuildConfig.TMDB_API_KEY.isNotBlank()) "intégrée à l'appli" else "absente"}",
                 secondary = "Logos, images de fond, distribution, tendances. Facultatif : saisir une autre clé, la tester") { tmdbKey = true } }
-            item { var ouvert by remember { mutableStateOf(false) }; val suivi = remember { (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.trakt }; var relie by remember { mutableStateOf(suivi?.trakt?.relie == true) }
-                if (ouvert && suivi != null) TraktDialog(suivi) { ouvert = false; relie = suivi.trakt.relie }
-                ListRow("Suivi Trakt : ${if (relie) "relié" else "non relié"}", secondary = "Facultatif : note ce que tu as vu, et reprend ce que tu as vu dans d'autres applis") { ouvert = true } }
             item { Spacer(Modifier.height(14.dp)); SetTitle("Sous-titres", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { ListRow("Clé OpenSubtitles : ${if (subsSet) "enregistrée" else "absente"}", secondary = "Pour chercher des sous-titres français pendant un film ou un épisode") { subsKey = true } }
             }

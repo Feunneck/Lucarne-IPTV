@@ -12,7 +12,7 @@ class LucarneApp(racine: File, cache: File, videos: File) : Context() {
     override val filesDir = racine.apply { mkdirs() }
     override val cacheDir = cache.apply { mkdirs() }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val prefs: Prefs; val repo: Repository; val trakt: TraktSuivi
+    val prefs: Prefs; val repo: Repository
     val recordings = Enregistrements(File(videos, "Lucarne"), File(filesDir, "enregistrements.json"))
     val updates by lazy { Updates(this) }
     val phone by lazy { PhoneLink(this, prefs) }
@@ -26,8 +26,7 @@ class LucarneApp(racine: File, cache: File, videos: File) : Context() {
         prefs = Prefs(this); QualityOrder.apply(this); M3u.dossier = File(noBackupFilesDir, "m3u")
         scope.launch { prefs.personne.collect { Menu.profil(this@LucarneApp, it) } }
         repo = Repository(prefs, filesDir)
-        getSharedPreferences("trakt", MODE_PRIVATE).let { sp -> trakt = TraktSuivi(sp, Trakt(sp), repo, scope); prefs.suivi = trakt::noter }
-        scope.launch { repo.state.collect { if (it is Repository.State.Ready) { delay(20_000); runCatching { trakt.actualiser() } } } }
+        getSharedPreferences("trakt", MODE_PRIVATE).edit().clear().apply()   // suivi retiré : ses clés ne restent pas
         repo.sportsCal = SportsCalendar(filesDir) { SportKey.get(this) }; repo.teamBadges = TeamBadges(filesDir); repo.espn = EspnCalendar(filesDir)
         val q = getSharedPreferences("sport-quota", MODE_PRIVATE)
         repo.sportHub = SportHub(filesDir, repo.sportsCal, repo.espn, { BuildConfig.APISPORTS_KEY }, { SportKey.espnOn(this) }, SportBudget({ q.getInt(it, 0) }, { k, v -> q.edit().putInt(k, v).apply() }, { SportHub.dayKey() })).also { it.badges = repo.teamBadges }

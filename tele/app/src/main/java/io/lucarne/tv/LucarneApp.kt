@@ -23,7 +23,6 @@ class LucarneApp : Application(), ImageLoaderFactory {
     /** « Se connecter avec Google » : l'appareil et le fichier du Drive restent pareils. */
     val google by lazy { io.lucarne.tv.data.SynchroGoogle(this, prefs) }
     /** Tâches de fond de l'appli (synchro après la lecture…), qui survivent à un écran. */
-    lateinit var trakt: io.lucarne.tv.data.TraktSuivi
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
     override fun onCreate() {
@@ -41,8 +40,7 @@ class LucarneApp : Application(), ImageLoaderFactory {
         scope.launch { prefs.personne.collect { io.lucarne.tv.data.Menu.profil(this@LucarneApp, it) } }
         io.lucarne.tv.data.M3u.dossier = java.io.File(noBackupFilesDir, "m3u")
         repo = Repository(prefs, filesDir)
-        getSharedPreferences("trakt", MODE_PRIVATE).let { sp -> trakt = io.lucarne.tv.data.TraktSuivi(sp, io.lucarne.tv.data.Trakt(sp), repo, scope); prefs.suivi = trakt::noter }
-        scope.launch { repo.state.collect { if (it is Repository.State.Ready) { kotlinx.coroutines.delay(20_000); runCatching { trakt.actualiser() } } } }
+        deleteSharedPreferences("trakt")   // suivi retiré : ses clés ne restent pas
         // calendrier sportif : lu seulement par l'écran Sport ; la clé reste dans le fichier « sport » (SportKey)
         repo.sportsCal = io.lucarne.tv.data.SportsCalendar(filesDir) { io.lucarne.tv.data.SportKey.get(this) ?: BuildConfig.FOOTBALLDATA_KEY.ifBlank { null } }
         repo.teamBadges = io.lucarne.tv.data.TeamBadges(filesDir)

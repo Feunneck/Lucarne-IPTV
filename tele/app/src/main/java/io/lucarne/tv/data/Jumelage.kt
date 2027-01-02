@@ -57,13 +57,11 @@ object Jumelage {
         if (r.valeurs.isNotEmpty() && !prefs.inDemo() && (r.marque == null || prefs.account.first()?.let { Nuage.marque(it) } == r.marque)) { val ici = prefs.exportValues(); prefs.importValues(melanger(ici, r.valeurs)) }
         return null
     }
-    private fun trakt(ctx: Context) = Trakt(ctx.getSharedPreferences("trakt", Context.MODE_PRIVATE))
-    /** Les clés que l'utilisateur a saisies lui-même. Les jetons Trakt et Twitch restent sur l'appareil : ils ne servent qu'à un seul à la fois. */
-    fun cles(ctx: Context): Map<String, String> = mapOf("tmdb" to (if (TmdbKey.custom(ctx)) TmdbKey.get(ctx) else null), "opensubtitles" to SubsKey.get(ctx), "twitch" to Twitch.de(ctx).let { t -> t.client.takeIf { it != Twitch.CLIENT } }, "trakt" to trakt(ctx).cles)
+    /** Les clés que l'utilisateur a saisies lui-même. Le jeton Twitch reste sur l'appareil : il ne sert qu'à un seul à la fois. */
+    fun cles(ctx: Context): Map<String, String> = mapOf("tmdb" to (if (TmdbKey.custom(ctx)) TmdbKey.get(ctx) else null), "opensubtitles" to SubsKey.get(ctx), "twitch" to Twitch.de(ctx).let { t -> t.client.takeIf { it != Twitch.CLIENT } })
         .mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
-    fun poserCles(ctx: Context, c: Map<String, String>) { c["tmdb"]?.let { TmdbKey.set(ctx, it) }; c["opensubtitles"]?.let { SubsKey.set(ctx, it) }; c["twitch"]?.let { Twitch.de(ctx).client = it }
-        c["trakt"]?.split(' ')?.takeIf { it.size == 2 }?.let { (a, b) -> val t = trakt(ctx); if (!t.pret) t.poserCles(a, b) } }
-    fun retirerCles(ctx: Context, k: Set<String>) { if ("tmdb" in k) TmdbKey.set(ctx, null); if ("opensubtitles" in k) SubsKey.set(ctx, null); if ("twitch" in k) Twitch.de(ctx).let { it.oublier(); it.client = "" }; if ("trakt" in k) trakt(ctx).oublier(true) }
+    fun poserCles(ctx: Context, c: Map<String, String>) { c["tmdb"]?.let { TmdbKey.set(ctx, it) }; c["opensubtitles"]?.let { SubsKey.set(ctx, it) }; c["twitch"]?.let { Twitch.de(ctx).client = it } }
+    fun retirerCles(ctx: Context, k: Set<String>) { if ("tmdb" in k) TmdbKey.set(ctx, null); if ("opensubtitles" in k) SubsKey.set(ctx, null); if ("twitch" in k) Twitch.de(ctx).let { it.oublier(); it.client = "" } }
     /** Ce que l'écran de connexion donne à [SaisieTel]. [fini] est appelé une fois le compte en place ; [telephone] relie aussi l'iPhone pour la suite. */
     fun jumeau(ctx: Context, prefs: Prefs, genre: String, telephone: PhoneLink?, google: SynchroGoogle?, essayer: suspend (Account) -> Unit, fini: () -> Unit) = SaisieTel.Jumeau(appareil, genre) { r ->
         val e = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(40_000) { poser(ctx, prefs, r, essayer).orEmpty() } ?: "Ton serveur met trop de temps à répondre depuis cet appareil." } }.getOrElse { "Rien n'a été changé : ${it.message ?: "erreur inconnue"}" }

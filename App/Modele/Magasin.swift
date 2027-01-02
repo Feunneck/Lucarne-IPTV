@@ -31,8 +31,6 @@ final class Magasin {
     private(set) var etageres: [Etagere] = []
     struct Etagere: Identifiable, Equatable { let id: String, titre: String, logo: String?, plateforme: Bool, oeuvres: [Oeuvre] }
     @ObservationIgnored private var refsEtageres: [Tmdb.Etagere] = []
-    /// Trakt écoute ici ce qui est regardé : (titre, position, durée, vu).
-    @ObservationIgnored var suivi: (Trakt.Titre, Double, Double, Bool) -> Void = { _, _, _, _ in }
     /// « auto », « max » (4K d'abord) ou « eco » (SD d'abord).
     var qualite = "auto" { didSet { reglages.set(qualite, forKey: "qualite") } }
     var autoQualite = true { didSet { reglages.set(autoQualite, forKey: "autoQualite") } }
@@ -120,6 +118,7 @@ final class Magasin {
         lireEtatGuide()
         rangees = Rangee.lire(reglages.string(forKey: "rangees")); recherches = reglages.stringArray(forKey: "recherches") ?? []
         tmdb = Coffre.secret("tmdb").map(Tmdb.init)
+        if Coffre.secret("trakt") != nil { Coffre.secret("trakt", nil) }   // suivi retiré : ses clés ne restent pas
         lirePersonnes()
     }
 
@@ -258,15 +257,15 @@ final class Magasin {
     var abonne: Compte? { demo ? nil : source?.abonne }
     /// Mot de passe changé ou compte ajouté ailleurs ; celui en service suit aussi.
     func retenir(_ c: Compte) { retenirProfil(c); if let a = abonne, a != c, Self.empreinte(a) == Self.empreinte(c) { Coffre.ranger(c); brancher(c.source, demo: false) } }
-    /// Trakt et Twitch ont leurs propres objets : l'appli les branche ici.
+    /// Twitch a son propre objet : l'appli le branche ici.
     @ObservationIgnored var autresCles: () -> [String: String] = { [:] }
     @ObservationIgnored var poserAutreCle: (String, String?) -> Void = { _, _ in }
-    /// Les clés saisies par l'utilisateur. Les jetons Trakt et Twitch restent sur l'appareil : ils ne servent qu'à un seul à la fois.
+    /// Les clés saisies par l'utilisateur. Le jeton Twitch reste sur l'appareil : il ne sert qu'à un seul à la fois.
     var clesUtilisateur: [String: String] { var d = autresCles(); for k in ["tmdb", "opensubtitles"] { d[k] = Coffre.secret(k) }; return d.filter { !$0.value.isEmpty } }
     func poserCles(_ c: [String: String], retirer: Set<String> = []) {
         var tout: [String: String?] = [:]; for (k, v) in c { tout[k] = .some(v) }; for k in retirer { tout[k] = .some(nil) }
         for (k, v) in tout {
-            switch k { case "tmdb": enregistrerTmdb(v); case "opensubtitles": enregistrerOpenSubtitles(v); case "trakt", "twitch": poserAutreCle(k, v); default: break }
+            switch k { case "tmdb": enregistrerTmdb(v); case "opensubtitles": enregistrerOpenSubtitles(v); case "twitch": poserAutreCle(k, v); default: break }
         }
     }
     func connecter(_ compte: Compte, attendre: Bool = true) async throws {
@@ -963,11 +962,6 @@ final class Magasin {
         case .episode(let s, let e, let suite): r.serie = s.id; r.episode = e.leger; r.suivant = suite.first?.leger
         default: return
         }
-        switch m.contexte {
-        case .film(let f, _): suivi(Trakt.Titre(tmdb: f.tmdb), position, duree, r.terminee)
-        case .episode(let s, let e, _): suivi(Trakt.Titre(tmdb: s.tmdb, saison: e.saison, numero: e.numero), position, duree, r.terminee)
-        default: break
-        }
         reprises[m.id] = r
         if reprises.count > 8000 { for k in reprises.sorted(by: { $0.value.date < $1.value.date }).prefix(500).map(\.key) { reprises[k] = nil } }
         enregistrerReprises()
@@ -982,26 +976,16 @@ final class Magasin {
     }
     func marquerVu(_ f: Film, _ vu: Bool) {
         for v in f.versions { reprises["film-\(v.id)"] = nil }
-        if vu { reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: .now); suivi(Trakt.Titre(tmdb: f.tmdb), 0, 0, true) }
+        if vu { reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: .now) }
         enregistrerReprises()
     }
     func marquerVu(_ l: [Episode], _ s: Serie, _ vu: Bool, parmi tous: [Episode] = []) {
         for (i, e) in l.enumerated() {
-            if vu { suivi(Trakt.Titre(tmdb: s.tmdb, saison: e.saison, numero: e.numero), 0, 0, true) }
             let d = Double(e.duree ?? 2700)
             // Le dernier de la liste est le plus récent : la série reprend juste après lui.
             reprises[s.cleEpisode(e.saison, e.numero)] = vu ? Reprise(serie: s.id, episode: e.leger, suivant: tous.firstIndex { $0.id == e.id }.flatMap { $0 + 1 < tous.count ? tous[$0 + 1].leger : nil }, position: d, duree: d, date: .now.addingTimeInterval(Double(i - l.count) / 100)) : nil
         }
         enregistrerReprises()
-    }
-    /// Ce qui a été vu dans une autre appli se coche ici, sans toucher à ce qui est en cours.
-    func cocher(films: Set<Int>, episodes: [Trakt.Titre]) {
-        var n = 0
-        for t in films { guard let f = vitrine.filmParTmdb[t], !f.versions.contains(where: { reprises["film-\($0.id)"] != nil }) else { continue }; reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: Date(timeIntervalSince1970: 1)); n += 1 }
-        for t in episodes { guard let s = vitrine.serieParTmdb[t.tmdb], reprises[s.cleEpisode(t.saison, t.numero)] == nil else { continue }
-            // Une date très ancienne, dans l'ordre des épisodes : la série reprend après le dernier, sans passer devant ce qu'on regarde ici.
-            reprises[s.cleEpisode(t.saison, t.numero)] = Reprise(serie: s.id, episode: Episode(id: 0, saison: t.saison, numero: t.numero, titre: "", resume: "", image: nil, duree: nil, format: "mp4"), position: 2700, duree: 2700, date: Date(timeIntervalSince1970: Double(t.saison * 1000 + t.numero))); n += 1 }
-        if n > 0 { enregistrerReprises() }
     }
     /// Encodage et écriture hors du fil de l'écran, dans l'ordre des changements.
     private func enregistrerReprises() {

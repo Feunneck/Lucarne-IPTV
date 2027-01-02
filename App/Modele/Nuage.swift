@@ -320,11 +320,11 @@ final class SynchroGoogle {
         for (x, c) in miens where !gardes.contains(x) { m.oublierProfil(.init(compte: c)) }
         let a = m.clesUtilisateur, b = la?.cles ?? [:]; var cles: [String: String] = [:]
         for x in Set(a.keys).union(b.keys) {
-            // En changer ferait perdre la liaison Trakt ou Twitch de cet iPhone : il garde la sienne.
-            let fixe = a[x] != nil && b[x] != nil && ["trakt", "twitch"].contains(x)
+            // En changer ferait perdre la liaison Twitch de cet iPhone : il garde la sienne.
+            let fixe = a[x] != nil && b[x] != nil && x == "twitch"
             if let y = fixe ? b[x] : Nuage.trancher(a[x], b[x], memo["k:" + x], h) { cles[x] = y; neuf["k:" + x] = h(y) }
         }
-        m.poserCles(cles.filter { a[$0.key] != $0.value && (a[$0.key] == nil || !["trakt", "twitch"].contains($0.key)) }, retirer: Set(a.keys).subtracting(cles.keys))
+        m.poserCles(cles.filter { a[$0.key] != $0.value && (a[$0.key] == nil || $0.key != "twitch") }, retirer: Set(a.keys).subtracting(cles.keys))
 
         let moi = Dictionary(m.personnes.filter { !$0.id.isEmpty }.map { ($0.cle, $0) }, uniquingKeysWith: { a, _ in a }), eux = Dictionary((la?.personnes ?? []).map { ($0.cle, $0) }, uniquingKeysWith: { a, _ in a })
         let noms = Echange.fusionner(ici: Set(moi.keys), la: Set(eux.keys), avant: liste("personnes")).union(qui.isEmpty ? [] : [qui]).sorted()

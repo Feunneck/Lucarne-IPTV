@@ -39,21 +39,6 @@ class TwitchTest {
         assertEquals("monstercat", Twitch.nomDe("https://www.twitch.tv/Monstercat?x=1")); assertEquals("a_b", Twitch.nomDe("@a_b")); assertNull(Twitch.nomDe("a b\"<")); assertEquals("1,5 k", Twitch.compte(1534)); assertEquals("2 k", Twitch.compte(2010)); assertEquals("12 k", Twitch.compte(12_300)); assertEquals("999", Twitch.compte(999))
         assertEquals(setOf(Menu.SPORT, Menu.TWITCH), Menu.lire("SPORT,ANCIEN,TWITCH")); assertTrue(Menu.lire(null).isEmpty())
     }
-    @Test fun `Trakt note un film et un épisode, et relit ce qui a été vu ailleurs`() {
-        val envois = ArrayList<String>(); var j = "a1"
-        val t = io.lucarne.tv.data.Trakt(Memoire()) { r -> val p = r.url.encodedPath; if (r.body != null) envois += p + " " + corps(r); when {
-            p.endsWith("device/code") -> 200 to """{"device_code":"D","user_code":"AB12","verification_url":"https://trakt.tv/activate","interval":5,"expires_in":600}"""
-            p.endsWith("device/token") -> 200 to """{"access_token":"a1","refresh_token":"r1"}"""
-            p.endsWith("oauth/token") -> { j = "a2"; 200 to """{"access_token":"a2","refresh_token":"r2"}""" }
-            r.header("Authorization") != "Bearer a2" -> 401 to ""
-            p.endsWith("watched/movies") -> 200 to """[{"movie":{"ids":{"tmdb":603}}},{"movie":{"ids":{"tmdb":null}}}]"""
-            p.endsWith("watched/shows") -> 200 to """[{"show":{"ids":{"tmdb":10}},"seasons":[{"number":1,"episodes":[{"number":1},{"number":2}]}]}]"""
-            else -> 201 to "{}" } }
-        assertFalse(t.poserCles("court", "court")); assertTrue(t.poserCles("c".repeat(64), "s".repeat(64))); assertFalse(t.relie); assertEquals(io.lucarne.tv.data.Trakt.Reponse.RELIE, t.verifier(t.demanderCode()!!))
-        assertTrue(t.noterVu(io.lucarne.tv.data.Trakt.Titre(603), 0)); assertTrue(envois.last() == """/sync/history {"movies":[{"ids":{"tmdb":603},"watched_at":"1970-01-01T00:00:00Z"}]}"""); assertEquals("a2", j)
-        assertTrue(t.noterVu(io.lucarne.tv.data.Trakt.Titre(10, 2, 3), 0)); assertTrue(""""seasons":[{"number":2,"episodes":[{"number":3""" in envois.last()); assertTrue(t.noterPause(io.lucarne.tv.data.Trakt.Titre(10, 2, 3), 41.26)); assertTrue(""""progress":41.3""" in envois.last())
-        assertEquals(setOf(603), t.filmsVus()); assertEquals(2, t.episodesVus()!!.size)
-    }
     @Test fun `la télécommande n'accepte que ce qu'elle connaît`() {
         val c = io.lucarne.tv.data.Commande; assertEquals("touche" to "haut", c.lire("""{"touche":"haut"}""")); assertEquals("ouvrir" to "play/ep/1/22", c.lire("""{"ouvrir":"play/ep/1/22"}"""))
         assertNull(c.lire("""{"ouvrir":"login?add=true"}""")); assertNull(c.lire("""{"touche":"power"}""")); assertNull(c.lire("x")); assertEquals(80, c.lire("""{"chercher":"${"a".repeat(200)}"}""")!!.second.length)

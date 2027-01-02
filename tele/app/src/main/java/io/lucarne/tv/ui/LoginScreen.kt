@@ -84,6 +84,7 @@ fun LoginScreen(prefs: Prefs, repo: Repository, addMode: Boolean = false, onCanc
             Text("Ou sans rien taper :", Modifier.padding(top = 14.dp, bottom = 7.dp), fontSize = LucarneType.Caption, color = LucarneColors.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LucarneButton("Avec mon téléphone", Modifier.focusRequester(premier), enabled = !busy) { tel = true }
+                if (!addMode && google && mot == null) LucarneButton("Lier mon compte Google", enabled = !busy) { goo = true }
             }
             if (error != null) {
                 Spacer(Modifier.height(14.dp))

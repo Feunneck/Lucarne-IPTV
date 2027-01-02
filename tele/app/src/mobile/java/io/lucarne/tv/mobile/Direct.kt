@@ -44,12 +44,14 @@ fun Selecteur(choix: List<String>, actif: Int, modifier: Modifier = Modifier, on
     }
 }
 
-/** Les vues de l'onglet Direct que l'utilisateur garde : numéro et nom. */
+/** Les vues de l'onglet Direct : celles que l'utilisateur garde et qui n'ont pas leur propre onglet. Numéro et nom. */
 @Composable
-fun vuesDirect(): List<Pair<Int, String>> { val m by io.lucarne.tv.data.Menu.caches.collectAsState(); return remember(m) { listOf(io.lucarne.tv.data.Menu.DIRECT to "Chaînes", io.lucarne.tv.data.Menu.GUIDE to "Guide", io.lucarne.tv.data.Menu.SPORT to "Sport", io.lucarne.tv.data.Menu.TWITCH to "Twitch").mapIndexedNotNull { i, (k, n) -> if (k in m) null else i to n } } }
+fun vuesDirect(): List<Pair<Int, String>> { val m by io.lucarne.tv.data.Menu.caches.collectAsState(); val b by io.lucarne.tv.data.Menu.barre.collectAsState()
+    return remember(m, b) { io.lucarne.tv.data.Menu.vuesDirect(b, m).map { VUES_DIRECT.indexOf(it) to if (it == io.lucarne.tv.data.Menu.DIRECT) "Chaînes" else it.nom } } }
+val VUES_DIRECT = listOf(io.lucarne.tv.data.Menu.DIRECT, io.lucarne.tv.data.Menu.GUIDE, io.lucarne.tv.data.Menu.SPORT, io.lucarne.tv.data.Menu.TWITCH)
 
 @Composable
-fun Direct(repo: Repository, catalog: Repository.Catalog, a: Actions, vueInitiale: Int = 0) {
+fun Direct(repo: Repository, catalog: Repository.Catalog, a: Actions, vueInitiale: Int = 0, fixe: Boolean = false) {
     var vue by rememberSaveable { mutableIntStateOf(vueInitiale) }
     val favs by repo.prefs.favLive.collectAsState(null)
     val recents by repo.prefs.recentLive.collectAsState(emptyList())
@@ -61,7 +63,7 @@ fun Direct(repo: Repository, catalog: Repository.Catalog, a: Actions, vueInitial
     val figes = remember(choix, recents.isEmpty()) { recents }
     val chaines = remember(catalog, choix, f, figes) { groupsFor(catalog, choix, f, figes).take(600) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        val vues = vuesDirect(); if (vues.none { it.first == vue }) SideEffect { vue = vues.first().first }
+        val vues = if (fixe) emptyList() else vuesDirect(); if (!fixe && vues.none { it.first == vue }) { if (vues.isNotEmpty()) SideEffect { vue = vues.first().first }; return@Column }
         if (vues.size > 1) Selecteur(vues.map { it.second }, vues.indexOfFirst { it.first == vue }, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp)) { vue = vues[it].first }
         if (vue == 2) { Sport(repo, catalog, a); return@Column }
         if (vue == 3) { TwitchMobile(a.twitch); return@Column }

@@ -49,7 +49,6 @@ struct LucarneApp: App {
     @State private var google = SynchroGoogle()
     @State private var copie: Jumelage.Cible?
     @State private var twitch = Twitch()
-    @State private var trakt = Trakt()
     @Environment(\.scenePhase) private var phase
 
     /// Branche les morceaux entre eux, puis ouvre l'appli. Hors de l'écran : le compilateur n'arrivait plus à tout lire d'un coup.
@@ -79,12 +78,10 @@ struct LucarneApp: App {
         diffusion.programmes = { await magasin.programmes($0) }
         diffusion.enchaineVoulu = { magasin.enchainer }
         diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
-        trakt.personne = { magasin.personne.id }
-        magasin.autresCles = { var d: [String: String] = [:]; d["trakt"] = trakt.clesEnPlace; d["twitch"] = twitch.client; return d }
+        magasin.autresCles = { var d: [String: String] = [:]; d["twitch"] = twitch.client; return d }
         magasin.poserAutreCle = { k, v in
-            if k == "twitch" { if let v { _ = twitch.poserClient(v) } else { twitch.retirerClient() } } else if let p = v?.split(separator: " "), p.count == 2 { if trakt.clesEnPlace == nil { _ = trakt.cles(String(p[0]), String(p[1])) } } else { trakt.oublier(tout: true) }
+            if k == "twitch" { if let v { _ = twitch.poserClient(v) } else { twitch.retirerClient() } }
         }
-        magasin.suivi = { trakt.noter($0, $1, $2, vu: $3) }
         lecteur.pauseVoulue = { magasin.pauseDirect }
         lecteur.sauterSeul = { magasin.sauterGeneriques }
         lecteur.chercherPassages = { m, d in
@@ -147,7 +144,6 @@ struct LucarneApp: App {
         ChainesSiri.garder(magasin)
         lien.guetter(magasin); google.suivre(magasin)
         await magasin.actualiserSiBesoin()
-        if !magasin.demo, let v = await trakt.vusAilleurs() { magasin.cocher(films: v.films, episodes: v.episodes) }
         if let v = await maj.chercher(), magasin.avis == nil { magasin.avis = "Une mise à jour de Lucarne (\(v)) est disponible. Tu la trouveras en haut des réglages." }
         // Laisse d'abord la connexion à la première chaîne qu'on ouvre.
         try? await Task.sleep(for: .seconds(40))
@@ -167,7 +163,7 @@ struct LucarneApp: App {
             Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
             Button("Tout garder", role: .cancel) {}
         } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
-        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(google).environment(maj).environment(twitch).environment(trakt)
+        .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation).environment(lien).environment(google).environment(maj).environment(twitch)
         .preferredColorScheme(.dark).tint(Color.paille)
         .environment(\.locale, Locale(identifier: "fr_FR"))
     }

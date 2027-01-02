@@ -195,10 +195,10 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
         miens.filterKeys { it !in gardes }.values.forEach { prefs.retirerCompte(it) }
         val a = Jumelage.cles(ctx); val b = la?.cles.orEmpty(); val cles = HashMap<String, String>()
         for (k in a.keys + b.keys) { val x = a[k]; val y = b[k]
-            // en changer ferait perdre la liaison Trakt ou Twitch de cet appareil : il garde la sienne
-            val v = (if (x != null && y != null && (k == "trakt" || k == "twitch")) y else Nuage.trancher(x, y, su("k:$k"), ::h)) ?: continue
+            // en changer ferait perdre la liaison Twitch de cet appareil : il garde la sienne
+            val v = (if (x != null && y != null && k == "twitch") y else Nuage.trancher(x, y, su("k:$k"), ::h)) ?: continue
             cles[k] = v; neuf["k:$k"] = h(v) }
-        Jumelage.poserCles(ctx, cles.filter { (k, v) -> a[k] != v && (a[k] == null || k != "trakt" && k != "twitch") }); Jumelage.retirerCles(ctx, a.keys - cles.keys)
+        Jumelage.poserCles(ctx, cles.filter { (k, v) -> a[k] != v && (a[k] == null || k != "twitch") }); Jumelage.retirerCles(ctx, a.keys - cles.keys)
 
         val moi = prefs.personnes.first().filter { it.id.isNotEmpty() }.associateBy { Personne.cle(it) }; val eux = la?.personnes.orEmpty().associateBy { Personne.cle(it.copy(id = "x")) }; val code = CodeParental.actif(ctx)
         val noms = (Nuage.ensembles(moi.keys, eux.keys, liste("personnes")) + setOf(qui).filter { it.isNotEmpty() }).sorted(); val attente = ArrayList<String>(); val places = ArrayList<String>()

@@ -370,10 +370,7 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     /** Titres vus jusqu'au bout (✓ dans la fiche d'une série). Un épisode vu l'est dans toutes les versions de la série :
      *  clé commune [sharedEpisodeKey] en plus de « ep:SID:EID ». */
     val watched: Flow<Set<String>> = lu { it[K.WATCHED].orEmpty() }
-    /** Trakt écoute ici : (clé, position, durée, vu). */
-    @Volatile var suivi: ((String, Long, Long, Boolean) -> Unit)? = null
     suspend fun markWatched(key: String, on: Boolean = true) = ds.edit { p ->
-        if (on && !key.startsWith("epn:") && key !in p[K.WATCHED].orEmpty()) suivi?.invoke(key, 0, 0, true)
         val s = p[K.WATCHED].orEmpty()
         p[K.WATCHED] = if (on) (s + key).let { if (it.size > 20_000) it.toList().takeLast(20_000).toSet() else it } else s - key
     }
@@ -570,7 +567,6 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     private fun seriesPrefix(key: String): String? = if (key.startsWith("ep:")) key.substringBeforeLast(':') + ":" else null
 
     suspend fun savePosition(key: String, ms: Long, durationMs: Long = 0L, title: String = "", image: String? = null, subtitle: String = "") = ds.edit { p ->
-        suivi?.invoke(key, ms, durationMs, false)
         val old = parseContinue(p[K.CONTINUE]).firstOrNull { it.key == key }
         // épisode suivant juste ouvert puis quitté avant 30 s : on garde la carte « Épisode suivant »
         if (ms <= FinDeTitre.COUP_D_OEIL && old?.next == true) return@edit

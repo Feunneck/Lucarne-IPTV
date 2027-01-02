@@ -87,7 +87,10 @@ struct ConnexionView: View {
             Text(ajout == nil ? "Ajoute ton serveur IPTV" : "Nouveau serveur IPTV").font(.titre(30)).foregroundStyle(.craie).multilineTextAlignment(.center)
             Text(ajout == nil ? "Ceux de ton abonnement. Tu pourras en ajouter d'autres dans les réglages." : "Il rejoint ceux que tu as déjà.").foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-        if vide { relie }
+        if vide { relie } else if ajout == nil, google.possible, !google.relie {
+            autre("Lier ce profil à mon compte Google", "person.crop.circle.badge.plus", "lier-google") { avecGoogle = true }
+            Text("Facultatif. Tes serveurs, tes favoris et tes reprises te suivent sur tous tes appareils, chiffrés.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
         Picker("Type de serveur", selection: $mode.animation(.snappy)) { Text("Compte Xtream").tag(Mode.xtream); Text("Lien M3U").tag(Mode.liste) }.pickerStyle(.segmented).controlSize(.large).accessibilityIdentifier("type-compte")
         VStack(spacing: 12) {
             ligne(mode == .liste ? "Lien M3U, en entier" : "Serveur, par exemple http://serveur:8080", texte: $serveur, n: 0).keyboardType(.URL).textContentType(.URL)
