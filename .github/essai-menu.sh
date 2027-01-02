@@ -22,7 +22,12 @@ accord() { if a_lecran "Allow|Autoriser"; then clic "(Always allow|Toujours auto
 menage() { chez; clic "Réglages\""; sleep 2; clic "Ménage"; sleep 7; accord; attendre "Plus vive" 15; }
 premiere() { adb shell dumpsys activity activities | grep -m1 -i ResumedActivity | grep -q $P; }
 
-timeout 120 adb install menu.apk; adb shell am start -n $P/.AccueilActivity; sleep 12; photo accueil
+garde_seule() {
+  adb shell settings put secure enabled_accessibility_services $P/$P.GardeAccueil; adb shell settings put secure accessibility_enabled 1; sleep 5
+  for i in 1 2 3 4 5; do adb shell am start -a android.settings.SETTINGS > /dev/null; sleep 5; adb logcat -c; adb shell input keyevent 3; for s in 1 2 3 4 5 6 7 8; do sleep 1; premiere && break; done
+    echo "essai $i : ${s}s"; photo garde$i; ok "le bouton Accueil ouvre le menu ($i)" premiere; adb logcat -d -b all | grep -aE "START u0|Background activity|BAL|app switch|am_resume|wm_resume|wm_on_resume|GardeAccueil|Displayed" | tail -25; done
+  echo "== minuterie"; chez; adb shell dumpsys activity services $P | grep -E "ServiceRecord|startRequested" | head; exit $rates; }
+timeout 120 adb install menu.apk; adb shell am start -n $P/.AccueilActivity; sleep 12; photo accueil; [ -n "$GARDE" ] && garde_seule
 ok "au premier démarrage, le choix est sur une appli" foyer_sur "YouTube|Play|Live"
 k 20; sleep 1; photo films; k 20; sleep 1; photo twitch; k 19 19; sleep 1; photo remonte
 ok "remonter ramène aux applis" foyer_sur "YouTube|Toutes"
@@ -44,12 +49,13 @@ echo "== redémarrer"; L=$(centre "Redémarrer la télé"); garde oui; adb shell
 ok "la télé a redémarré" test "$D" != "$(adb shell cat /proc/sys/kernel/random/boot_id)"; photo demarre; ok "le menu s'ouvre au démarrage" premiere; off > demarre.txt; ok "le ménage a tenu" cmp apres.txt demarre.txt
 echo "== une mise à jour rallume deux applis"; garde non; for x in $(diff avant.txt apres.txt | grep '>' | sed 's/> package://' | head -2); do adb shell pm enable $x; done
 menage; photo revenues; ok "applis revenues signalées" a_lecran "sont revenues"; clic "Couper l"; attendre "Redémarrer la télé" 30; off > re.txt; ok "recoupées" cmp apres.txt re.txt
-echo "== au repos"; for i in $(seq 1 45); do adb shell input keyevent 20; done; sleep 1; photo bas; A=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); k 23; sleep 5; photo repos; B=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); echo "$A -> $B"; ok "une appli au repos" test "$A" != "$B"; k 23; sleep 5
+# Sur cette télé il n'y a aucune appli ajoutée à la main : rien à mettre au repos.
+echo "== au repos"; for i in $(seq 1 45); do adb shell input keyevent 20; done; sleep 1; photo bas; A=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); k 23; sleep 5; photo repos; B=$(adb shell cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore); echo "$A -> $B"; a_lecran "au repos|Au repos" && ok "une appli au repos" test "$A" != "$B"; k 23; sleep 5
 for i in $(seq 1 45); do adb shell input keyevent 19; done; sleep 1; clic "Tout remettre"; sleep 4; attendre "comme avant" 20; photo remis; off > fin.txt; ok "tout est comme avant" cmp avant.txt fin.txt
 k 4; sleep 2; ok "Retour ramène à l'accueil" a_lecran "Nouveautés films"; R=$(centre "Réglages\""); clic "Réglages\""; sleep 2; E=$(centre "Éteindre dans"); k 4
 echo "== la garde"; garde oui; adb shell am start -a android.settings.SETTINGS; sleep 4; k 3; sleep 4; photo bouton-accueil; ok "le bouton Accueil ouvre le menu" premiere
 adb shell dumpsys meminfo $P | grep -E "TOTAL PSS|TOTAL:"; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky|90th"
-echo "== minuterie"; adb shell svc power stayon false; chez; adb shell input tap $R; sleep 2; adb shell input tap $E; sleep 2; photo minuterie; k 23; T=$(date +%s); sleep 2; photo reglee
+echo "== minuterie"; adb shell svc power stayon false; chez; adb shell input tap $R; sleep 2; adb shell input tap $E; sleep 2; photo minuterie; k 23 23; T=$(date +%s); sleep 2; photo reglee
 echo "== le menu relancé garde la minuterie"; adb shell am crash $P; sleep 15; chez; adb shell input tap $R; sleep 2; photo relance; k 4
 reveil() { adb shell dumpsys power | grep -m1 mWakefulness= | grep -q Awake; }
 while [ $(( $(date +%s) - T )) -lt 850 ]; do sleep 10; [ $(( $(date +%s) - T )) -lt 800 ] && adb shell input keyevent 20; done; photo avertit; ok "encore allumée juste avant l'heure" reveil

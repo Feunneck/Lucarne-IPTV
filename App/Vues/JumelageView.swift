@@ -64,7 +64,7 @@ struct CopierVersView: View {
                     Toggle("Mes favoris et mes reprises", isOn: $affaires)
                     if google.google.acces != nil { Toggle("Mon compte Google", isOn: $avecGoogle) }
                 } footer: { Text("Tout part chiffré, directement d'un appareil à l'autre." + (google.google.acces != nil ? " Avec Google, cet appareil restera à jour même hors de chez toi : décoche-le si ce n'est pas le tien." : "") + " Pour Trakt et Twitch, il restera un code à valider là-bas.") }.disabled(travail).listRowBackground(Color.carte)
-                Section { Button { envoyer() } label: { HStack { Spacer(); if travail { ProgressView().tint(.nuit) } else { Text("Connecter").fontWeight(.bold) }; Spacer() } }.foregroundStyle(Color.nuit).disabled(travail || !(compte || cles || affaires || avecGoogle)).accessibilityIdentifier("connecter-appareil") }.listRowBackground(Color.paille)
+                Section { Button { envoyer() } label: { HStack { Spacer(); if travail { ProgressView().tint(.nuit) } else { Text("Connecter").fontWeight(.bold) }; Spacer() } }.foregroundStyle(Color.nuit).disabled(travail || !(compte || cles || affaires)).accessibilityIdentifier("connecter-appareil") }.listRowBackground(Color.paille)
             }
             if let erreur { Section { Label(erreur, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.alerte); if !parLien { Button("Lire un autre QR code") { cible = nil } } }.listRowBackground(Color.carte) }
         }.scrollContentBackground(.hidden).interrupteurs()

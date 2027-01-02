@@ -71,7 +71,7 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
     }
     private val demarrage = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
     /** Gardé sur la télé : si le menu est relancé entre-temps, elle aura quand même le temps d'enregistrer. */
-    private var dernier = m.change(demarrage)
+    private var dernier = m.change(demarrage).takeIf { it <= android.os.SystemClock.elapsedRealtime() } ?: 0L
     /** Des applis ont changé depuis le dernier démarrage : redémarrer finit le travail. */
     val aRedemarrer get() = dernier > 0
     private fun change() { dernier = android.os.SystemClock.elapsedRealtime(); m.noterChange(demarrage, dernier) }
@@ -114,7 +114,7 @@ class ChefMenage(private val ctx: Context, private val m: Memoire) {
         vite({ it.avec(oui) }, { it.avec(!oui) }) { a -> change(); Menage.retenir(a, p, oui) == oui } }
     /** Android note ses changements avec retard : on lui laisse le temps, sinon le ménage serait oublié au démarrage. */
     fun redemarrer() { renonce = false; faire("La télé enregistre les changements") { a ->
-        val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt().coerceAtMost(sur - 5)   // cinq secondes au moins pour changer d'avis
+        val sur = Menage.patience("${android.os.Build.BRAND} ${android.os.Build.MANUFACTURER}"); var fait = ((android.os.SystemClock.elapsedRealtime() - dernier) / 1000).toInt().coerceIn(0, sur - 5)   // cinq secondes au moins pour changer d'avis
         while (fait < sur && !renonce) { etape = Etape.Travail("La télé enregistre les changements", "Redémarrage dans ${sur - fait} s. Retour pour annuler.", fait, sur); Thread.sleep(1000); fait++ }
         if (renonce) ecran(a, "Redémarrage annulé. Tu peux le faire plus tard.") else { runCatching { a.faire("reboot", 5000) }; Thread.sleep(20_000)
             // toujours là : la télé a refusé
