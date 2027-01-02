@@ -1,0 +1,534 @@
+eUITests.xctest (in target 'LucarneUITests' from project 'Lucarne')
+    cd /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app/PlugIns/LucarneUITests.xctest
+
+CodeSign /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app (in target 'LucarneUITests' from project 'Lucarne')
+    cd /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app
+/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app/PlugIns/LucarneUITests.xctest (in target 'LucarneUITests' from project 'Lucarne')
+    cd /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app/PlugIns/LucarneUITests.xctest
+
+Touch /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app/PlugIns/LucarneUITests.xctest (in target 'LucarneUITests' from project 'Lucarne')
+    cd /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV
+    /usr/bin/touch -c /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/LucarneUITests-Runner.app/PlugIns/LucarneUITests.xctest
+
+objc[16860]: Class GTMSessionFetcher is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba5f0) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e394b0). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMSessionCookieStorage is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba618) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e39500). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMUserAgentStringProvider is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba690) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e39578). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMStandardUserAgentProvider is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba6e0) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e395c8). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMSessionFetcherService is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba730) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e39640). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMSessionFetcherSessionDelegateDispatcher is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba758) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e39668). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[16860]: Class GTMSessionUploadFetcher is implemented in both /Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Build/Products/Debug-iphonesimulator/GoogleCast.framework/GoogleCast (0x1048ba7d0) and /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FA03D7B8-AA26-4738-8D30-991226AAB0AA/Lucarne.app/Lucarne.debug.dylib (0x105e396e0). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+2027-01-02 19:29:12.819219+0000 Lucarne[16860:52697] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:12.819774+0000 Lucarne[16860:52697] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:12.821688+00IOSurfaceClientSetSurfaceNotify failed e00002c7
+00 Lucarne[16860:52697] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:14.143380+0000 Lucarne[16860:52684] fopen failed for data file: errno = 2 (No such file or directory)
+2027-01-02 19:29:14.410024+0000 Lucarne[16860:52698] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:14.664578+0000 Lucarne[16860:52684] fopen failed for data file: errno = 2 (No such file or directory)
+2027-01-02 19:29:14.698650+0000 Lucarne[16860:52684] [error] building pipeline path_exterior-jfa6la8feba4 took 0.555640 seconds
+Test Suite 'All tests' started at 2027-01-02 19:29:19.707.
+Test Suite 'LucarneTests.xctest' started at 2027-01-02 19:29:19.708.
+Test Suite 'JumelageTests' started at 2027-01-02 19:29:19.708.
+Test Case '-[LucarneTests.JumelageTests testAvecGoogle]' started.
+Test Case '-[LucarneTests.JumelageTests testAvecGoogle]' passed (0.003 seconds).
+Test Case '-[LucarneTests.JumelageTests testCible]' started.
+2027-01-02 19:29:19.763770+0000 Lucarne[16860:51776] The filter 'CIPortraitEffectSpillCorrection' is not implemented in the bundle at /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/CoreImage/PortraitFilters.cifilter.
+Test Case '-[LucarneTests.JumelageTests testCible]' passed (0.089 seconds).
+Test Case '-[LucarneTests.JumelageTests testCoffret]' started.
+Test Case '-[LucarneTests.JumelageTests testCoffret]' passed (0.144 seconds).
+Test Case '-[LucarneTests.JumelageTests testGoogle]' started.
+Test Case '-[LucarneTests.JumelageTests testGoogle]' passed (0.025 seconds).
+Test Case '-[LucarneTests.JumelageTests testMessage]' started.
+Test Case '-[LucarneTests.JumelageTests testMessage]' passed (0.003 seconds).
+Test Case '-[LucarneTests.JumelageTests testNuage]' started.
+Test Case '-[LucarneTests.JumelageTests testNuage]' passed (0.003 seconds).
+Test Case '-[LucarneTests.JumelageTests testParLeReseau]' started.
+2027-01-02 19:29:19.985292+0000 Lucarne[16860:52698] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[LucarneTests.JumelageTests testParLeReseau]' passed (0.027 seconds).
+Test Case '-[LucarneTests.JumelageTests testVecteurs]' started.
+Test Case '-[LucarneTests.JumelageTests testVecteurs]' passed (0.803 seconds).
+Test Suite 'JumelageTests' passed at 2027-01-02 19:29:20.809.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.097 (1.101) seconds
+Test Suite 'LucarneTests' started at 2027-01-02 19:29:20.809.
+Test Case '-[LucarneTests.LucarneTests testAncienneListe]' started.
+Test Case '-[LucarneTests.LucarneTests testAncienneListe]' passed (0.040 seconds).
+Test Case '-[LucarneTests.LucarneTests testAutreFournisseur]' started.
+Test Case '-[LucarneTests.LucarneTests testAutreFournisseur]' passed (0.023 seconds).
+Test Case '-[LucarneTests.LucarneTests testBornes]' started.
+Test Case '-[LucarneTests.LucarneTests testBornes]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testBoutonsVolume]' started.
+Test Case '-[LucarneTests.LucarneTests testBoutonsVolume]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testChargerGrille]' started.
+2027-01-02 19:29:20.770596+0000 Lucarne[16860:52696] [Default] asyncCacheDirectoryRemove - failed to remove old cache dir /Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Data/Application/561C9E38-F163-4A06-BDF5-554A5EC893DC/Library/Caches/io.aura.lecteur/fsCachedData_remove.  Errno=[2: No such file or directory]
+2027-01-02 19:29:22.705784+0000 Lucarne[16860:52682] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:23.070160+0000 Lucarne[16860:52682] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C10] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:23.070577+0000 Lucarne[16860:52682] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C10] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:23.070664+0000 Lucarne[16860:52682] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C10] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2027-01-02 19:29:23.070718+0000 Lucarne[16860:52682] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C10] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+Test Case '-[LucarneTests.LucarneTests testChargerGrille]' passed (0.317 seconds).
+Test Case '-[LucarneTests.LucarneTests testCompteRefuse]' started.
+2027-01-02 19:29:23.096002+0000 Lucarne[16860:52685] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2027-01-02 19:29:23.394840+0000 Lucarne[16860:51776] [plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x11e055c80> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2027-01-02 19:29:24.151391+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:24.170416+0000 Lucarne[16860:53334] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:24.174740+0000 Lucarne[16860:53252] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:24.193310+0000 Lucarne[16860:52891] [connection] nw_socket_handle_socket_event [C11:2] Socket SO_ERROR [61: Connection refused]
+2027-01-02 19:29:24.193496+0000 Lucarne[16860:52891] [connection] nw_endpoint_flow_failed_with_error [C11 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 19:29:24.193608+0000 Lucarne[16860:52891] [Default] Connection 11: received failure notification
+2027-01-02 19:29:24.193655+0000 Lucarne[16860:52891] [Default] Connection 11: failed to connect 1:61, reason -1
+2027-01-02 19:29:24.193693+0000 Lucarne[16860:52891] [Default] Connection 11: encountered error(1:61)
+2027-01-02 19:29:24.193799+0000 Lucarne[16860:52891] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C11] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:24.193836+0000 Lucarne[16860:52891] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C11] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:24.194113+0000 Lucarne[16860:52891] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C11] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2027-01-02 19:29:24.194166+0000 Lucarne[16860:52891] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C11] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2027-01-02 19:29:24.194386+0000 Lucarne[16860:52891] [Default] Task <D9E933EE-B42D-4265-8F15-4298D9C3F129>.<1> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2027-01-02 19:29:24.194649+0000 Lucarne[16860:52891] [Default] Task <D9E933EE-B42D-4265-8F15-4298D9C3F129>.<1> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Connexion au serveur impossible." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x11e111860 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <D9E933EE-B42D-4265-8F15-4298D9C3F129>.<1>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <D9E933EE-B42D-4265-8F15-4298D9C3F129>.<1>"
+), NSLocalizedDescription=Connexion au serveur impossible., NSErrorFailingURLStringKey=http://127.0.0.1:9/1.m3u8, NSErrorFailingURLKey=http://127.0.0.1:9/1.m3u8, _kCFStreamErrorDomainKey=1}
+2027-01-02 19:29:24.195710+0000 Lucarne[16860:53306] [] HTTPRequest signalled err=-1004 at <>:1472
+2027-01-02 19:29:24.197969+0000 Lucarne[16860:53251] [] <<<< FigMediaServicesProcessDeathMonitoring >>>> signalled err=-12780 at <>:124
+2027-01-02 19:29:24.825026+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:24.828069+0000 Lucarne[16860:53252] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:24.830071+0000 Lucarne[16860:53334] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:24.835700+0000 Lucarne[16860:52891] [connection] nw_socket_handle_socket_event [C12:2] Socket SO_ERROR [61: Connection refused]
+2027-01-02 19:29:24.836121+0000 Lucarne[16860:52891] [connection] nw_endpoint_flow_failed_with_error [C12 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 19:29:24.836296+0000 Lucarne[16860:52891] [Default] Connection 12: received failure notification
+2027-01-02 19:29:24.836412+0000 Lucarne[16860:52891] [Default] Connection 12: failed to connect 1:61, reason -1
+2027-01-02 19:29:24.836519+0000 Lucarne[16860:52891] [Default] Connection 12: encountered error(1:61)
+2027-01-02 19:29:24.836855+0000 Lucarne[16860:52891] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C12] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:24.836936+0000 Lucarne[16860:52891] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C12] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:29:24.837166+0000 Lucarne[16860:52891] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C12] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2027-01-02 19:29:24.837214+0000 Lucarne[16860:52891] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C12] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2027-01-02 19:29:24.837493+0000 Lucarne[16860:52891] [Default] Task <DF2E831A-34E0-4026-AF86-9796BA89345A>.<2> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2027-01-02 19:29:24.838072+0000 Lucarne[16860:52891] [Default] Task <DF2E831A-34E0-4026-AF86-9796BA89345A>.<2> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Connexion au serveur impossible." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x11e1100c0 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <DF2E831A-34E0-4026-AF86-9796BA89345A>.<2>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <DF2E831A-34E0-4026-AF86-9796BA89345A>.<2>"
+), NSLocalizedDescription=Connexion au serveur impossible., NSErrorFailingURLStringKey=http://127.0.0.1:9/2.m3u8, NSErrorFailingURLKey=http://127.0.0.1:9/2.m3u8, _kCFStreamErrorDomainKey=1}
+2027-01-02 19:29:24.838653+0000 Lucarne[16860:52685] [] HTTPRequest signalled err=-1004 at <>:1472
+2027-01-02 19:29:24.839036+0000 Lucarne[16860:53251] [] <<<< FigMediaServicesProcessDeathMonitoring >>>> signalled err=-12780 at <>:124
+Test Case '-[LucarneTests.LucarneTests testCompteRefuse]' passed (1.864 seconds).
+Test Case '-[LucarneTests.LucarneTests testComptes]' started.
+Test Case '-[LucarneTests.LucarneTests testComptes]' passed (0.039 seconds).
+Test Case '-[LucarneTests.LucarneTests testDeconnexionEnLecture]' started.
+Test Case '-[LucarneTests.LucarneTests testDeconnexionEnLecture]' passed (0.025 seconds).
+Test Case '-[LucarneTests.LucarneTests testDemarrageDuDirect]' started.
+2027-01-02 19:29:25.002267+0000 Lucarne[16860:53306] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:29:25.009608+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.012265+0000 Lucarne[16860:53252] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:25.012976+0000 Lucarne[16860:53334] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:25.029757+0000 Lucarne[16860:53334] [] <<HLS-FASB>> signalled err=-15514 at <>:1053
+2027-01-02 19:29:25.032947+0000 Lucarne[16860:53252] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:29:25.201035+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.216780+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.315453+0000 Lucarne[16860:52889] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:29:25.524320+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1755  ReadPListFile: unable to open stream for LoudnessManager plist
+2027-01-02 19:29:25.525278+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1261  GetHardwarePlatformKey: cannot get acoustic ID
+2027-01-02 19:29:25.525893+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:25.526457+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:25.536111+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:25.536845+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:25.547022+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:25.571666+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.596308+0000 Lucarne[16860:52685] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:25.597116+0000 Lucarne[16860:52891] [] metricevent_subscriber signalled err=-19772 at <>:364
+2027-01-02 19:29:25.616989+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.617615+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.632842+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.632993+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.645509+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.645924+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:25.656552+0000 Lucarne[16860:52685] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:25.656702+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+DEPART soigné false liste 1-8 : prêt 0.6167821666666669, son seul 0, saut 0.0, images 102
+2027-01-02 19:29:30.135253+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:30.140608+0000 Lucarne[16860:53306] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:29:30.152045+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:30.155152+0000 Lucarne[16860:53433] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:30.156746+0000 Lucarne[16860:53334] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:30.168080+0000 Lucarne[16860:53334] [] <<HLS-FASB>> signalled err=-15514 at <>:1053
+2027-01-02 19:29:30.169388+0000 Lucarne[16860:53433] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:29:30.180887+0000 Lucarne[16860:52889] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:29:30.196388+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:30.273758+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:30.277754+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:30.277901+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:30.281270+0000 Lucarne[16860:52889] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:30.293769+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:30.313549+0000 Lucarne[16860:52889] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:30.314155+0000 Lucarne[16860:53319] [] metricevent_subscriber signalled err=-19772 at 2027-01-02 19:29:30.321879+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+<>:364
+2027-01-02 19:29:30.327302+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:30.333823+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:30.334075+0000 Lucarne[16860:52685] [] <<< timebase >>> signalled err=-12753 at <>:3981
+DEPART soigné false liste 0-6 : prêt 0.18158008333341513, son seul 0, saut 0.0, images 106
+2027-01-02 19:29:34.908374+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:34.913133+0000 Lucarne[16860:52698] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:29:34.935890+0000 Lucarne[16860:52891] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:34.941922+0000 Lucarne[16860:53252] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:34.944964+0000 Lucarne[16860:53433] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:34.982919+0000 Lucarne[16860:53252] [] <<HLS-FASB>> signalled err=-15514 at <>:1053
+2027-01-02 19:29:34.984763+0000 Lucarne[16860:53433] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:29:35.002893+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.014757+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.044184+0000 Lucarne[16860:53306] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:29:35.054949+0000 Lucarne[16860:53306] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:35.055162+0000 Lucarne[16860:53306] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:35.058326+0000 Lucarne[16860:53306] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:35.058403+0000 Lucarne[16860:53306] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:35.061118+0000 Lucarne[16860:53306] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:35.077292+0000 Lucarne[16860:52889] [AMCP]          HALC_ProxyIOContext.cpp:1075  HALC_ProxyIOContext::_StartIO(): Start failed - StartAndWaitForState returned error 89
+2027-01-02 19:29:35.101167+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.124226+0000 Lucarne[16860:53319] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:35.125557+0000 Lucarne[16860:53306] [] metricevent_subscriber signalled err=-19772 at <>:364
+2027-01-02 19:29:35.136228+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.143193+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.225848+0000 Lucarne[16860:53318] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.227121+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:35.227509+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:991
+2027-02027-01-02 19:29:35.226756+0000 Lucarne[16860:53318] [] <<< timebase >>> signalled err=-12753 at <>:3981
+1-02 19:29:35.230177+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:35.406854+0000 Lucarne[16860:53318] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.407093+0000 Lucarne[16860:53318] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:35.425086+0000 Lucarne[16860:53306] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:35.425290+0000 Lucarne[16860:53306] [] <<< timebase >>> signalled err=-12753 at <>:3981
+DEPART soigné true liste 1-8 : prêt 0.30172958333344013, son seul 0, saut 0.0, images 104
+2027-01-02 19:29:39.763533+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:39.768094+0000 Lucarne[16860:53319] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:29:39.780297+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:39.783482+0000 Lucarne[16860:54485] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:39.786405+0000 Lucarne[16860:53433] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:29:39.810560+0000 Lucarne[16860:53252] [] <<HLS-FASB>> signalled err=-15514 at <>:1053
+2027-01-02 19:29:39.813207+0000 Lucarne[16860:54485] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:29:39.847992+0000 Lucarne[16860:54832] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:29:39.865201+0000 Lucarne[16860:54832] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:39.866019+0000 Lucarne[16860:54832] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:39.874987+0000 Lucarne[16860:54832] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:39.875152+0000 Lucarne[16860:54832] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:39.880120+0000 Lucarne[16860:54832] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:39.900638+0000 Lucarne[16860:54832] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:39.961087+0000 Lucarne[16860:53319] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:39.961586+0000 Lucarne[16860:52891] [] metricevent_subscriber signalled err=-19772 at <>:364
+2027-01-02 19:29:40.065610+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:40.066450+0000 Lucarne[16860:53319] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:40.086742+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:40.086891+0000 Lucarne[16860:52889] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:29:40.194019+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+2027-01-02 19:29:40.194235+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:991
+2027-01-02 19:29:40.194735+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+DEPART soigné true liste 0-6 : prêt 0.42138691666662, son seul 0, saut 0.0, images 103
+2027-01-02 19:29:44.577666+0000 Lucarne[16860:53253] [] <<HLS-FASB>> signalled err=-15514 at <>:1042
+Test Case '-[LucarneTests.LucarneTests testDemarrageDuDirect]' passed (19.585 seconds).
+Test Case '-[LucarneTests.LucarneTests testDemarrageVLC]' started.
+2027-01-02 19:29:44.591916+0000 Lucarne[16860:52891] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:29:44.595296+0000 Lucarne[16860:51776] creating player instance using shared library
+2027-01-02 19:29:44.972362+0000 Lucarne[16860:54830] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:44.972542+0000 Lucarne[16860:54830] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:29:48.347878+0000 Lucarne[16860:55170] [] <<<< VT-DS >>>> signalled err=-12906 at <>:2627
+2027-01-02 19:29:48.348191+0000 Lucarne[16860:55170] [] <<<< VT-DS >>>> signalled err=-12906 at <>:2627
+2027-01-02 19:29:48.348383+0000 Lucarne[16860:55170] [] <<<< VT-DS >>>> signalled err=-12906 at <>:2627
+2027-01-02 19:29:48.769465+0000 Lucarne[16860:55263] [Assert] Modifying properties of a view's layer off the main thread is not allowed: view <VLCOpenGLES2VideoView: 0x11e1a5800> with no associated or ancestor view controller; backtrace: 
+(
+	0   UIKitCore                           0x0000000186abb1f4 -[UIView(UIKitManual) _raiseExceptionForBackgroundThreadLayerPropertyModification] + 652
+	1   UIKitCore                           0x0000000186abb5f8 -[UIView(UIKitManual) actionForLayer:forKey:] + 524
+	2   QuartzCore                          0x000000018cf9b7e8 -[CALayer actionForKey:] + 148
+	3   QuartzCore                          0x000000018cfa25e0 _ZN2CA5Layer12begin_changeEPNS_11TransactionEjP11objc_objectRS4_ + 204
+	4   QuartzCore                          0x000000018cf9a274 -[CALayer setContents:] + 124
+	5   QuartzCore                          0x000000018cefc520 -[CAEAGLLayer nativeWindow] + 444
+	6   OpenGLES                            0x00000001afa61228 -[EAGLContext renderbufferStorage:fromDrawable:] + 88
+	7   MobileVLCKit                        0x000000010e8be8ac -[VLCOpenGLES2VideoView doResetBuffers:] + 172
+	8   libsystem_pthread.dylib             0x0000000103505a34 thread_start + 8
+)
+DEPART VLC : prêt 7.017144958333347, images 3, contrôles muets 58
+Test Case '-[LucarneTests.LucarneTests testDemarrageVLC]' passed (7.658 seconds).
+Test Case '-[LucarneTests.LucarneTests testEchange]' started.
+Test Case '-[LucarneTests.LucarneTests testEchange]' passed (0.061 seconds).
+Test Case '-[LucarneTests.LucarneTests testEmpreinte]' started.
+Test Case '-[LucarneTests.LucarneTests testEmpreinte]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testEnregistrement]' started.
+/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Tests/LucarneTests.swift:377: error: -[LucarneTests.LucarneTests testEnregistrement] : XCTUnwrap failed: expected non-nil value of type "Telecharge"
+Test Case '-[LucarneTests.LucarneTests testEnregistrement]' failed (6.483 seconds).
+Test Case '-[LucarneTests.LucarneTests testEnregistreur]' started.
+2027-01-02 19:29:58.902202+0000 Lucarne[16860:54832] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[LucarneTests.LucarneTests testEnregistreur]' passed (0.197 seconds).
+Test Case '-[LucarneTests.LucarneTests testIdentite]' started.
+Test Case '-[LucarneTests.LucarneTests testIdentite]' passed (4.386 seconds).
+Test Case '-[LucarneTests.LucarneTests testLienTeleReseau]' started.
+2027-01-02 19:30:03.382410+0000 Lucarne[16860:54829] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:30:03.440250+0000 Lucarne[16860:54832] [connection] nw_socket_handle_socket_event [C84:1] Socket SO_ERROR [61: Connection refused]
+2027-01-02 19:30:03.440973+0000 Lucarne[16860:54832] [connection] nw_endpoint_flow_failed_with_error [C84 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Test Case '-[LucarneTests.LucarneTests testLienTeleReseau]' passed (0.065 seconds).
+Test Case '-[LucarneTests.LucarneTests testLienTele]' started.
+Test Case '-[LucarneTests.LucarneTests testLienTele]' passed (0.243 seconds).
+Test Case '-[LucarneTests.LucarneTests testMagasin]' started.
+Test Case '-[LucarneTests.LucarneTests testMagasin]' passed (0.075 seconds).
+Test Case '-[LucarneTests.LucarneTests testMemeServeur]' started.
+Test Case '-[LucarneTests.LucarneTests testMemeServeur]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testMemoireGuide]' started.
+GUIDE 60 Mo, +2 Mo en mémoire, 5.691597938537598 s
+Test Case '-[LucarneTests.LucarneTests testMemoireGuide]' passed (5.761 seconds).
+Test Case '-[LucarneTests.LucarneTests testMiseAJour]' started.
+Test Case '-[LucarneTests.LucarneTests testMiseAJour]' passed (0.033 seconds).
+Test Case '-[LucarneTests.LucarneTests testMkvEnMorceaux]' started.
+2027-01-02 19:30:09.564861+0000 Lucarne[16860:54829] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:30:09.571435+0000 Lucarne[16860:52684] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:30:10.588357+0000 Lucarne[16860:54829] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:30:10.592581+0000 Lucarne[16860:55764] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:10.595037+0000 Lucarne[16860:55759] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:10.663456+0000 Lucarne[16860:55765] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:30:11.120535+0000 Lucarne[16860:55770] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:30:11.137871+0000 Lucarne[16860:55770] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:11.138228+0000 Lucarne[16860:55770] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:11.144608+0000 Lucarne[16860:55770] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:11.145074+0000 Lucarne[16860:55770] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:11.155304+0000 Lucarne[16860:55770] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+MORCEAUX téléchargé : 1 nil, position 2.035358709, durée 14.021, sons ["Anglais", "Français", "Anglais"], image true
+2027-01-02 19:30:13.748325+0000 Lucarne[16860:55760] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:30:13.769933+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:13.770731+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:13.786944+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:13.787206+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:13.799051+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:14.990822+0000 Lucarne[16860:55769] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2027-01-02 19:30:15.949195+0000 Lucarne[16860:55770] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:30:15.952417+0000 Lucarne[16860:55764] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:15.953776+0000 Lucarne[16860:55759] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:16.000622+0000 Lucarne[16860:55768] [player] <<<< FigStreamPlayer >>>> signalled err=-12783 at <>:63418
+2027-01-02 19:30:16.447802+0000 Lucarne[16860:55769] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:30:16.470281+0000 Lucarne[16860:55769] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:16.470562+0000 Lucarne[16860:55769] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:16.477328+0000 Lucarne[16860:55769] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:16.477451+0000 Lucarne[16860:55769] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:16.481843+0000 Lucarne[16860:55769] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+MORCEAUX à distance : 1 nil, position 2.005429043, durée 14.021, sons ["Anglais", "Français", "Anglais"], image true
+2027-01-02 19:30:19.139431+0000 Lucarne[16860:55760] [] (Fig) signalled err=-12900 at <>:1242
+2027-01-02 19:30:19.149517+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:19.149640+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:19.155161+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:19.155271+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:19.160507+0000 Lucarne[16860:55760] [AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2027-01-02 19:30:20.495323+0000 Lucarne[16860:54832] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[LucarneTests.LucarneTests testMkvEnMorceaux]' passed (10.966 seconds).
+Test Case '-[LucarneTests.LucarneTests testOuvertureRapide]' started.
+Test Case '-[LucarneTests.LucarneTests testOuvertureRapide]' passed (1.137 seconds).
+Test Case '-[LucarneTests.LucarneTests testPatience]' started.
+2027-01-02 19:30:21.689760+0000 Lucarne[16860:54829] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:30:21.694337+0000 Lucarne[16860:55768] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:21.696429+0000 Lucarne[16860:55764] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:21.703656+0000 Lucarne[16860:54829] [connection] nw_socket_handle_socket_event [C151:2] Socket SO_ERROR [61: Connection refused]
+2027-01-02 19:30:21.704713+0000 Lucarne[16860:54829] [connection] nw_endpoint_flow_failed_with_error [C151 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 19:30:21.705121+0000 Lucarne[16860:54829] [Default] Connection 151: received failure notification
+2027-01-02 19:30:21.705208+0000 Lucarne[16860:54829] [Default] Connection 151: failed to connect 1:61, reason -1
+2027-01-02 19:30:21.742964+0000 Lucarne[16860:54829] [Default] Connection 151: encountered error(1:61)
+2027-01-02 19:30:21.743378+0000 Lucarne[16860:54829] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C151] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:30:21.743499+0000 Lucarne[16860:54829] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C151] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:30:21.743679+0000 Lucarne[16860:54829] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C151] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2027-01-02 19:30:21.743844+0000 Lucarne[16860:54829] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C151] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2027-01-02 19:30:21.914170+0000 Lucarne[16860:54829] [Default] Task <2127F80A-C54C-4D3E-9925-2E93F9AC3E21>.<54> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2027-01-02 19:30:21.915209+0000 Lucarne[16860:52684] [Default] Task <2127F80A-C54C-4D3E-9925-2E93F9AC3E21>.<54> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Connexion au serveur impossible." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x11e1112f0 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <2127F80A-C54C-4D3E-9925-2E93F9AC3E21>.<54>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <2127F80A-C54C-4D3E-9925-2E93F9AC3E21>.<54>"
+), NSLocalizedDescription=Connexion au serveur impossible., NSErrorFailingURLStringKey=http://127.0.0.1:9/1.m3u8, NSErrorFailingURLKey=http://127.0.0.1:9/1.m3u8, _kCFStreamErrorDomainKey=1}
+2027-01-02 19:30:21.950691+0000 Lucarne[16860:54829] [] HTTPRequest signalled err=-1004 at <>:1472
+2027-01-02 19:30:21.951975+0000 Lucarne[16860:55758] [] <<<< FigMediaServicesProcessDeathMonitoring >>>> signalled err=-12780 at <>:124
+2027-01-02 19:30:22.619164+0000 Lucarne[16860:54832] [] <<< timebase >>> signalled err=-12753 at <>:3981
+2027-01-02 19:30:22.623920+0000 Lucarne[16860:55764] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:22.626290+0000 Lucarne[16860:55768] [player] <<<< FigStreamPlayer >>>> signalled err=-12860 at <>:29920
+2027-01-02 19:30:22.632041+0000 Lucarne[16860:56345] [connection] nw_socket_handle_socket_event [C152:2] Socket SO_ERROR [61: Connection refused]
+2027-01-02 19:30:22.632495+0000 Lucarne[16860:56345] [connection] nw_endpoint_flow_failed_with_error [C152 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 19:30:22.632721+0000 Lucarne[16860:56345] [Default] Connection 152: received failure notification
+2027-01-02 19:30:22.632852+0000 Lucarne[16860:56345] [Default] Connection 152: failed to connect 1:61, reason -1
+2027-01-02 19:30:22.632947+0000 Lucarne[16860:56345] [Default] Connection 152: encounteredTest Case '-[LucarneTests.LucarneTests testPatience]' passed (1.055 seconds).
+ error(1:61)
+2027-01-02 19:30:22.741042+0000 Lucarne[16860:55757] [] <SEGPUMP> signalled err=-12785 at <>:36976
+2027-01-02 19:30:22.773576+0000 Lucarne[16860:55758] [player] <<<< FigStreamPlayer >>>> signalled err=-12785 at <>:14898
+2027-01-02 19:30:22.773748+0000 Lucarne[16860:55758] [] <<<< FigMediaServicesProcessDeathMonitoring >>>> signalled err=-12780 at <>:124
+2027-01-02 19:30:22.773871+0000 Lucarne[16860:56345] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C152] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:30:22.774018+0000 Lucarne[16860:56345] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C152] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2027-01-02 19:30:22.774356+0000 Lucarne[16860:56345] [connection] nw_connection_copy_connected_local_endpoint_block_Test Case '-[LucarneTests.LucarneTests testPlage]' started.
+invoke [C152] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2027-01-02 19:30:22.961560+0000 Lucarne[16860:56345] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C152] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2027-01-02 19:30:22.963230+0000 Lucarne[16860:56345] [Default] Task <BA8BE622-3D8F-4963-AC49-E15B1B6209D3>.<55> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+Test Case '-[LucarneTests.LucarneTests testPlage]' passed (0.191 seconds).
+Test Case '-[LucarneTests.LucarneTests testPreparation]' started.
+Test Case '-[LucarneTests.LucarneTests testPreparation]' passed (0.068 seconds).
+Test Case '-[LucarneTests.LucarneTests testRangees]' started.
+Test Case '-[LucarneTests.LucarneTests testRangees]' passed (0.003 seconds).
+Test Case '-[LucarneTests.LucarneTests testRelaisFichier]' started.
+2027-01-02 19:30:23.620927+0000 Lucarne[16860:56345] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[LucarneTests.LucarneTests testRelaisFichier]' passed (0.737 seconds).
+Test Case '-[LucarneTests.LucarneTests testRelais]' started.
+2027-01-02 19:30:23.778990+0000 Lucarne[16860:55769] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[LucarneTests.LucarneTests testRelais]' passed (2.595 seconds).
+Test Case '-[LucarneTests.LucarneTests testRetraitsGoogle]' started.
+Test Case '-[LucarneTests.LucarneTests testRetraitsGoogle]' passed (0.061 seconds).
+Test Case '-[LucarneTests.LucarneTests testRogner]' started.
+Test Case '-[LucarneTests.LucarneTests testRogner]' passed (0.017 seconds).
+Test Case '-[LucarneTests.LucarneTests testRythme]' started.
+Test Case '-[LucarneTests.LucarneTests testRythme]' passed (0.015 seconds).
+Test Case '-[LucarneTests.LucarneTests testSansImages]' started.
+Test Case '-[LucarneTests.LucarneTests testSansImages]' passed (0.002 seconds).
+Test Case '-[LucarneTests.LucarneTests testSauvegardeScellee]' started.
+Test Case '-[LucarneTests.LucarneTests testSauvegardeScellee]' passed (1.632 seconds).
+Test Case '-[LucarneTests.LucarneTests testSauvegarde]' started.
+Test Case '-[LucarneTests.LucarneTests testSauvegarde]' passed (0.063 seconds).
+Test Case '-[LucarneTests.LucarneTests testSilence]' started.
+Test Case '-[LucarneTests.LucarneTests testSilence]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testSiriEtChat]' started.
+Test Case '-[LucarneTests.LucarneTests testSiriEtChat]' passed (0.006 seconds).
+Test Case '-[LucarneTests.LucarneTests testSonDolbyPourLaTele]' started.
+DOLBY 0 : gauche seule 0.24738763 / 0.0, centre 0.17496175 / 0.17496175, arrivée 2.958 s, creux 0.17280568, durée 13.993333333333334
+DOLBY 1 : gauche seule 0.24738806 / 7.011128e-07, centre 0.17496194 / 0.17496195, arrivée 2.958 s, creux 0.17280532, durée 13.993333333333334
+Test Case '-[LucarneTests.LucarneTests testSonDolbyPourLaTele]' passed (2.775 seconds).
+Test Case '-[LucarneTests.LucarneTests testTaillesAffiches]' started.
+Test Case '-[LucarneTests.LucarneTests testTaillesAffiches]' passed (0.001 seconds).
+Test Case '-[LucarneTests.LucarneTests testTelechargementsParCompte]' started.
+Test Case '-[LucarneTests.LucarneTests testTelechargementsParCompte]' passed (0.013 seconds).
+Test Case '-[LucarneTests.LucarneTests testTelechargementsQuiChangentDeMain]' started.
+2027-01-02 19:30:31.093533+0000 Lucarne[16860:52684] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+CHANGE ouverte : fini  bascule à 16190, 3.2510889768600464 s
+2027-01-02 19:30:36.974667+0000 Lucarne[16860:52684] [connection] nw_socket_handle_socket_event [C176:1] Socket SO_ERROR [54: Connection reset by peer]
+2027-01-02 19:30:36.975401+0000 Lucarne[16860:52684] [connection] nw_protocol_socket_reset_linger [C176:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE reglage : fini  bascule à 16190, 1.3588080406188965 s
+2027-01-02 19:30:38.386078+0000 Lucarne[16860:52684] [connection] nw_socket_handle_socket_event [C180:1] Socket SO_ERROR [54: Connection reset by peer]
+2027-01-02 19:30:38.386288+0000 Lucarne[16860:52684] [connection] nw_protocol_socket_reset_linger [C180:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE fermee : fini  bascule à 1421938, 5.657681941986084 s
+2027-01-02 19:30:46.044710+0000 Lucarne[16860:55771] [connection] nw_socket_handle_socket_event [C187:1] Socket SO_ERROR [54: Connection reset by peer]
+2027-01-02 19:30:46.052182+0000 Lucarne[16860:55771] [connection] nw_protocol_socket_reset_linger [C187:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE allerRetour : fini  bascule à 16190, 2.1928210258483887 s
+2027-01-02 19:30:48.673603+0000 Lucarne[16860:55769] [connection] nw_socket_handle_socket_event [C191:1] Socket SO_ERROR [54: Connection reset by peer]
+2027-01-02 19:30:48.675567+0000 Lucarne[16860:55769] [connection] nw_protocol_socket_reset_linger [C191:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE lecture : fini  bascule à 2097151, 1.0797390937805176 s
+Test Case '-[LucarneTests.LucarneTests testTelechargementsQuiChangentDeMain]' passed (19.356 seconds).
+Test Case '-[LucarneTests.LucarneTests testTelechargement]' started.
+Test Case '-[LucarneTests.LucarneTests testTelechargement]' passed (0.797 seconds).
+Test Case '-[LucarneTests.LucarneTests testVus]' started.
+Test Case '-[LucarneTests.LucarneTests testVus]' passed (0.027 seconds).
+Test Case '-[LucarneTests.LucarneTests testWidgets]' started.
+Test Case '-[LucarneTests.LucarneTests testWidgets]' passed (0.012 seconds).
+Test Suite 'LucarneTests' failed at 2027-01-02 19:30:51.166.
+	 Executed 44 tests, with 1 failure (0 unexpected) in 88.389 (90.357) seconds
+Test Suite 'ModeleTests' started at 2027-01-02 19:30:51.168.
+Test Case '-[LucarneTests.ModeleTests testAdresses]' started.
+Test Case '-[LucarneTests.ModeleTests testAdresses]' passed (0.004 seconds).
+Test Case '-[LucarneTests.ModeleTests testChainesTolerantes]' started.
+Test Case '-[LucarneTests.ModeleTests testChainesTolerantes]' passed (0.010 seconds).
+Test Case '-[LucarneTests.ModeleTests testCompteEtPersonnes]' started.
+Test Case '-[LucarneTests.ModeleTests testCompteEtPersonnes]' passed (0.008 seconds).
+Test Case '-[LucarneTests.ModeleTests testDatesXmltv]' started.
+Test Case '-[LucarneTests.ModeleTests testDatesXmltv]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testDiffere]' started.
+Test Case '-[LucarneTests.ModeleTests testDiffere]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testEchangeAuraTV]' started.
+Test Case '-[LucarneTests.ModeleTests testEchangeAuraTV]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testFiches]' started.
+Test Case '-[LucarneTests.ModeleTests testFiches]' passed (0.003 seconds).
+Test Case '-[LucarneTests.ModeleTests testFilmsEtSeries]' started.
+Test Case '-[LucarneTests.ModeleTests testFilmsEtSeries]' passed (0.007 seconds).
+Test Case '-[LucarneTests.ModeleTests testFiltres]' started.
+Test Case '-[LucarneTests.ModeleTests testFiltres]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testGenerique]' started.
+Test Case '-[LucarneTests.ModeleTests testGenerique]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testGrilleParMorceaux]' started.
+Test Case '-[LucarneTests.ModeleTests testGrilleParMorceaux]' passed (0.044 seconds).
+Test Case '-[LucarneTests.ModeleTests testGuide]' started.
+Test Case '-[LucarneTests.ModeleTests testGuide]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testGuideLocal]' started.
+Test Case '-[LucarneTests.ModeleTests testGuideLocal]' passed (0.012 seconds).
+Test Case '-[LucarneTests.ModeleTests testInfos]' started.
+Test Case '-[LucarneTests.ModeleTests testInfos]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testLibelles]' started.
+Test Case '-[LucarneTests.ModeleTests testLibelles]' passed (0.005 seconds).
+Test Case '-[LucarneTests.ModeleTests testManifeste]' started.
+Test Case '-[LucarneTests.ModeleTests testManifeste]' passed (0.184 seconds).
+Test Case '-[LucarneTests.ModeleTests testNoms]' started.
+Test Case '-[LucarneTests.ModeleTests testNoms]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testOpenSubtitles]' started.
+Test Case '-[LucarneTests.ModeleTests testOpenSubtitles]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testPlanTele]' started.
+Test Case '-[LucarneTests.ModeleTests testPlanTele]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testQualiteAutomatique]' started.
+Test Case '-[LucarneTests.ModeleTests testQualiteAutomatique]' passed (0.000 seconds).
+Test Case '-[LucarneTests.ModeleTests testRecherche]' started.
+Test Case '-[LucarneTests.ModeleTests testRecherche]' passed (0.005 seconds).
+Test Case '-[LucarneTests.ModeleTests testRegroupement]' started.
+Test Case '-[LucarneTests.ModeleTests testRegroupement]' passed (0.002 seconds).
+Test Case '-[LucarneTests.ModeleTests testReplaySurUneSeuleQualite]' started.
+Test Case '-[LucarneTests.ModeleTests testReplaySurUneSeuleQualite]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testSaisieDuCompte]' started.
+Test Case '-[LucarneTests.ModeleTests testSaisieDuCompte]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testSoiree]' started.
+Test Case '-[LucarneTests.ModeleTests testSoiree]' passed (0.004 seconds).
+Test Case '-[LucarneTests.ModeleTests testSport]' started.
+Test Case '-[LucarneTests.ModeleTests testSport]' passed (0.004 seconds).
+Test Case '-[LucarneTests.ModeleTests testSrt]' started.
+Test Case '-[LucarneTests.ModeleTests testSrt]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testTmdb]' started.
+Test Case '-[LucarneTests.ModeleTests testTmdb]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testTri]' started.
+Test Case '-[LucarneTests.ModeleTests testTri]' passed (0.001 seconds).
+Test Case '-[LucarneTests.ModeleTests testVersions]' started.
+Test Case '-[LucarneTests.ModeleTests testVersions]' passed (0.004 seconds).
+Test Case '-[LucarneTests.ModeleTests testVitrine]' started.
+Test Case '-[LucarneTests.ModeleTests testVitrine]' passed (0.027 seconds).
+Test Case '-[LucarneTests.ModeleTests testVolume]' started.
+Volume : préparation 0.6976579427719116 s, recherche 0.16358602046966553 s
+Test Case '-[LucarneTests.ModeleTests testVolume]' passed (0.947 seconds).
+Test Suite 'ModeleTests' passed at 2027-01-02 19:30:52.483.
+	 Executed 32 tests, with 0 failures (0 unexpected) in 1.292 (1.315) seconds
+Test Suite 'NouveautesTests' started at 2027-01-02 19:30:52.483.
+Test Case '-[LucarneTests.NouveautesTests testCatalogueEnfant]' started.
+Test Case '-[LucarneTests.NouveautesTests testCatalogueEnfant]' passed (0.009 seconds).
+Test Case '-[LucarneTests.NouveautesTests testCategoriesEnfant]' started.
+Test Case '-[LucarneTests.NouveautesTests testCategoriesEnfant]' passed (0.001 seconds).
+Test Case '-[LucarneTests.NouveautesTests testCodeParental]' started.
+Test Case '-[LucarneTests.NouveautesTests testCodeParental]' passed (0.376 seconds).
+Test Case '-[LucarneTests.NouveautesTests testListeCompte]' started.
+Test Case '-[LucarneTests.NouveautesTests testListeCompte]' passed (0.003 seconds).
+Test Case '-[LucarneTests.NouveautesTests testListeGenres]' started.
+Test Case '-[LucarneTests.NouveautesTests testListeGenres]' passed (0.005 seconds).
+Test Case '-[LucarneTests.NouveautesTests testListeRediffusion]' started.
+Test Case '-[LucarneTests.NouveautesTests testListeRediffusion]' passed (0.004 seconds).
+Test Case '-[LucarneTests.NouveautesTests testListeVirgule]' started.
+Test Case '-[LucarneTests.NouveautesTests testListeVirgule]' passed (0.002 seconds).
+Test Case '-[LucarneTests.NouveautesTests testListeVolume]' started.
+LISTE 100 000 titres : 1.3335679769515991
+Test Case '-[LucarneTests.NouveautesTests testListeVolume]' passed (1.435 seconds).
+Test Case '-[LucarneTests.NouveautesTests testPersonnes]' started.
+Test Case '-[LucarneTests.NouveautesTests testPersonnes]' passed (0.022 seconds).
+Test Case '-[LucarneTests.NouveautesTests testRayonDoublon]' started.
+Test Case '-[LucarneTests.NouveautesTests testRayonDoublon]' passed (0.003 seconds).
+Test Case '-[LucarneTests.NouveautesTests testSauvegardePersonnes]' started.
+Test Case '-[LucarneTests.NouveautesTests testSauvegardePersonnes]' passed (0.043 seconds).
+Test Case '-[LucarneTests.NouveautesTests testTrakt]' started.
+Test Case '-[LucarneTests.NouveautesTests testTrakt]' passed (0.002 seconds).
+Test Case '-[LucarneTests.NouveautesTests testTwitch]' started.
+Test Case '-[LucarneTests.NouveautesTests testTwitch]' passed (3.052 seconds).
+Test Case '-[LucarneTests.NouveautesTests testVuesDuDirect]' started.
+Test Case '-[LucarneTests.NouveautesTests testVuesDuDirect]' passed (0.002 seconds).
+Test Suite 'NouveautesTests' passed at 2027-01-02 19:30:57.449.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 4.959 (4.966) seconds
+Test Suite 'LucarneTests.xctest' failed at 2027-01-02 19:30:57.449.
+	 Executed 98 tests, with 1 failure (0 unexpected) in 95.738 (97.741) seconds
+Test Suite 'All tests' failed at 2027-01-02 19:30:57.450.
+	 Executed 98 tests, with 1 failure (0 unexpected) in 95.738 (97.743) seconds
+2027-01-02 19:31:44.608 xcodebuild[8481:28895] [MT] IDETestOperationsObserverDebug: 355.063 elapsed -- Testing started completed.
+2027-01-02 19:31:44.609 xcodebuild[8481:28895] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 19:31:44.609 xcodebuild[8481:28895] [MT] IDETestOperationsObserverDebug: 355.063 sec, +355.063 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/build-sim/Logs/Test/Test-Lucarne-2027.01.02_19-23-58-+0000.xcresult
+
+Failing tests:
+	LucarneTests.testEnregistrement()
+
+** TEST FAILED **
+
+Testing started
