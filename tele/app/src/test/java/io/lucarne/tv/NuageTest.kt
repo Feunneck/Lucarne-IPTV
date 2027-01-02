@@ -1,0 +1,54 @@
+package io.lucarne.tv
+
+import io.lucarne.tv.data.*
+import okhttp3.Request
+import okio.Buffer
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Le fichier gardé chez Google, et la conversation avec lui. Mêmes règles que sur iPhone. */
+class NuageTest {
+    private fun r(vararg p: Pair<String, Pair<Int, Int>>) = JSONObject(p.associate { (k, x) -> k to mapOf("p" to x.first, "t" to x.second) }).toString()
+    private fun pos(m: Map<String, Any>, k: String) = JSONObject(m["continue"] as String).optJSONObject(k)?.getInt("p")
+
+    @Test fun fusion() {
+        val avant = mapOf("fav_vod" to setOf("1", "2", "3"), "continue" to r("a" to (1 to 10), "b" to (1 to 10)))
+        val m = Nuage.fusionner(mapOf("fav_vod" to setOf("1", "2", "4"), "continue" to r("a" to (5 to 30), "c" to (1 to 20)), "langue" to "fr"), mapOf("fav_vod" to setOf("2", "3", "5"), "continue" to r("a" to (3 to 20), "b" to (1 to 10))), avant)
+        assertEquals(setOf("2", "4", "5"), m["fav_vod"]); assertEquals(5, pos(m, "a")); assertNull("retirée ici", pos(m, "b")); assertEquals(1, pos(m, "c")); assertNull(m["langue"])
+        // première rencontre : rien ne se perd
+        assertEquals(setOf("1", "2"), Nuage.fusionner(mapOf("fav_vod" to setOf("1")), mapOf("fav_vod" to setOf("2")), null)["fav_vod"])
+        // retirée ici puis relancée là-bas : elle revient
+        assertEquals(9, pos(Nuage.fusionner(mapOf("continue" to "{}"), mapOf("continue" to r("b" to (9 to 99))), avant), "b"))
+    }
+    @Test fun trancher() { fun h(s: String) = PhoneProtocol.hash(s)
+        assertEquals("neuf", Nuage.trancher("vieux", "neuf", h("vieux"))); assertEquals("neuf", Nuage.trancher("neuf", "vieux", h("vieux"))); assertNull(Nuage.trancher(null, "x", h("x"))); assertNull(Nuage.trancher("x", null, h("x")))
+        assertEquals("x", Nuage.trancher(null, "x", null)); assertEquals("x", Nuage.trancher("x", null, null)); assertEquals("ici", Nuage.trancher("ici", "la", null)) }
+    @Test fun allerRetour() {
+        val x = Account("http://tv.exemple.fr:8080", "Demo", "é+/", "Salon"); val l = M3u.compte("https://exemple.fr/l.m3u", "https://exemple.fr/g.xml", "Liste"); val m = Nuage.marque(x, "~lea")
+        val c = Nuage.Contenu(listOf(x, l), mapOf("tmdb" to "k"), mapOf(m to mapOf("fav_live" to setOf("9", "1"), "continue" to r("a" to (1 to 2)))), listOf(Personne("ab", "Léa", 2, true)))
+        val t = Nuage.ecrire(c); val d = Nuage.lire(t)!!; assertTrue(Nuage.pareil(t, Nuage.ecrire(d))); assertEquals(x, d.comptes[0]); assertEquals(l, d.comptes[1]); assertEquals(setOf("1", "9"), d.valeurs[m]!!["fav_live"]); assertTrue(d.personnes[0].enfant)
+        // ces empreintes sont les mêmes dans l'appli iPhone
+        assertEquals(Nuage.marque(Account("http://TV.exemple.fr", "demo", "")), Nuage.marque(x)); assertEquals("6beddb04a0430576", Nuage.marque(x)); assertEquals("37ec6243ea80b117", Nuage.marque(l)); assertNull(Nuage.lire("{}")); assertNull(Nuage.lire("oups")) }
+
+    @Test fun conversation() {
+        val p = Memoire(); var fichier: String? = null; var version = 0; var refuse = false; val vus = ArrayList<String>()
+        val g = Google(p, "id", "secret") { q: Request -> val u = q.url.toString(); vus += q.method + " " + u.substringBefore('?'); val corps = q.body?.let { Buffer().also(it::writeTo).readUtf8() }.orEmpty()
+            when { u.endsWith("device/code") -> 200 to """{"device_code":"d","user_code":"ABCD-EFGH","verification_url":"https://www.google.com/device","interval":1,"expires_in":60}"""
+                u.endsWith("/token") && "device_code=d" in corps -> if (version++ == 0) 428 to """{"error":"authorization_pending"}""" else 200 to """{"access_token":"a1","refresh_token":"r1","expires_in":3600,"scope":"${if (refuse) "openid" else "openid https://www.googleapis.com/auth/drive.appdata"}"}"""
+                u.endsWith("/token") -> 200 to """{"access_token":"a2","expires_in":3600}"""; u.endsWith("revoke") -> 200 to ""
+                q.header("Authorization") == "Bearer a1" -> 401 to ""
+                "/upload/" in u -> { fichier = if (q.method == "PATCH") corps else corps.substringAfterLast("\r\n\r\n").substringBefore("\r\n--"); 200 to "{}" }
+                "alt=media" in u -> 200 to fichier!!; q.method == "DELETE" -> { fichier = null; 204 to "" }
+                else -> 200 to if (fichier == null) """{"files":[]}""" else """{"files":[{"id":"f","headRevisionId":"1"}]}""" } }
+        val c = g.demanderCode()!!; assertEquals(Google.Reponse.ATTENTE, g.verifier(c)); assertEquals(Google.Reponse.RELIE, g.verifier(c)); assertTrue(g.relie)
+        assertNull("jeton périmé, renouvelé tout seul", g.lire()); g.ecrire(null, "un"); assertEquals("un", g.lire()!!.third); g.ecrire("f", "deux"); assertEquals("deux", g.lire()!!.third); g.effacer(); assertNull(g.lire())
+        g.oublier(); assertFalse(g.relie); refuse = true; assertEquals("sans la case cochée", Google.Reponse.REFUS, g.verifier(c)); assertFalse(g.relie)
+    }
+    private class Memoire : android.content.SharedPreferences { val m = HashMap<String, Any?>()
+        override fun getAll() = m; override fun getString(k: String, d: String?) = m[k] as String? ?: d; @Suppress("UNCHECKED_CAST") override fun getStringSet(k: String, d: MutableSet<String>?) = m[k] as MutableSet<String>? ?: d
+        override fun getInt(k: String, d: Int) = d; override fun getLong(k: String, d: Long) = d; override fun getFloat(k: String, d: Float) = d; override fun getBoolean(k: String, d: Boolean) = d; override fun contains(k: String) = k in m
+        override fun registerOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}; override fun unregisterOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun edit() = object : android.content.SharedPreferences.Editor { override fun putString(k: String, v: String?) = apply { m[k] = v }; override fun putStringSet(k: String, v: MutableSet<String>?) = apply { m[k] = v }; override fun putInt(k: String, v: Int) = apply { m[k] = v }
+            override fun putLong(k: String, v: Long) = apply { m[k] = v }; override fun putFloat(k: String, v: Float) = apply { m[k] = v }; override fun putBoolean(k: String, v: Boolean) = apply { m[k] = v }; override fun remove(k: String) = apply { m.remove(k) }; override fun clear() = apply { m.clear() }; override fun commit() = true; override fun apply() {} } }
+}

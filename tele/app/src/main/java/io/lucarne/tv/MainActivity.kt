@@ -37,13 +37,14 @@ class MainActivity : ComponentActivity() {
         // films, séries, chaînes : mise à jour silencieuse à chaque retour, puis toutes les 5 min tant que l'appli reste affichée
         // (une TV reste des heures au premier plan) ; la vérification légère ne télécharge rien si rien n'a changé
         catalogLoop?.cancel()
-        catalogLoop = app.scope.launch { while (true) { app.repo.refreshIfStale(); kotlinx.coroutines.delay(5 * 60_000L) } }
+        catalogLoop = app.scope.launch { launch { while (true) { app.google.synchroniser(); kotlinx.coroutines.delay(10 * 60_000L) } }; while (true) { app.repo.refreshIfStale(); kotlinx.coroutines.delay(5 * 60_000L) } }
     }
     override fun onPause() {
         io.lucarne.tv.data.ReminderBus.appInFront = false
         catalogLoop?.cancel(); catalogLoop = null
         val app = application as LucarneApp
         app.phone.stop()
+        app.scope.launch { app.google.synchroniser() }   // ce qui vient d'être regardé part tout de suite
         super.onPause()
     }
 

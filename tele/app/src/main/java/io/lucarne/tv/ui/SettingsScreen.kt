@@ -82,6 +82,9 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
     if (sending) SendPrefsDialog(repo.prefs) { sending = false }
     if (receiving) ReceivePrefsDialog(repo.prefs, onDone = { receiving = false; backupNote = it }) { receiving = false }
     var backups by remember { mutableStateOf(backup.list()) }
+    val googleApp = ctx.applicationContext as? io.lucarne.tv.LucarneApp; var google by remember { mutableStateOf(false) }
+    val googleEtat = if (googleApp?.google?.google?.possible == true) googleApp.google.etat.collectAsState().value else null
+    if (google) GoogleDialog(googleApp?.google, null, { google = false }) { google = false }
     val phone = remember { (ctx.applicationContext as? io.lucarne.tv.LucarneApp)?.phone ?: io.lucarne.tv.data.PhoneLink(ctx, repo.prefs) }
     val phoneState by phone.state.collectAsState()
     var pairing by remember { mutableStateOf(false) }
@@ -183,6 +186,13 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
                 }
             }
             item { ListRow("+ Ajouter un compte", secondary = "Serveur Xtream ou liste M3U") { avecCode(onAddProfile) } }
+            googleEtat?.let { g ->
+                item { Spacer(Modifier.height(14.dp)); SetTitle("Compte Google", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+                if (!g.relie) item { ListRow("Relier mon compte Google", secondary = "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils") { avecCode { google = true } } }
+                else { item { ListRow(g.adresse ?: "Compte Google relié", secondary = GoogleModele.detail(g) + "  ·  OK : mettre à jour") { googleApp?.scope?.launch { googleApp.google.synchroniser() } } }
+                    item { ListRow("Ne plus relier", secondary = "Cet appareil garde tout, mais ne suit plus les autres") { avecCode { rowsMenu(MenuSpec("Ne plus relier Google", "Cet appareil garde ce qu'il a.", listOf(MenuAction("Ne plus relier cet appareil") { googleApp?.scope?.launch { googleApp.google.oublier(false) } },
+                        MenuAction("Ne plus relier, et effacer ce que Google garde") { googleApp?.scope?.launch { googleApp.google.oublier(true) } }, MenuAction("Annuler") {}))) } } } }
+            }
 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Profils : qui regarde", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             items(personnes, key = { "qui:" + it.id }) { p ->

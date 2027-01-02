@@ -350,3 +350,8 @@ suspend fun rememberedLiveId(repo: Repository, catalog: Repository.Catalog, g: L
     val q = runCatching { repo.prefs.quality("live", g.key) }.getOrNull()
     return q?.let { liveOptions(catalog, g.variants).firstOrNull { o -> o.named(q) }?.id } ?: g.primary.id
 }
+
+/** La page de secours du QR code : un seul formulaire pour un compte Xtream comme pour une liste M3U. */
+fun champsConnexion() = listOf(io.lucarne.tv.data.SaisieTel.Champ("lien", "Adresse du serveur, ou lien M3U"), io.lucarne.tv.data.SaisieTel.Champ("user", "Nom d'utilisateur", facultatif = true),
+    io.lucarne.tv.data.SaisieTel.Champ("pass", "Mot de passe", secret = true, facultatif = true), io.lucarne.tv.data.SaisieTel.Champ("guide", "Adresse du guide XMLTV (M3U, facultatif)", facultatif = true))
+fun compteSaisi(v: Map<String, String>, nom: String): Pair<Account?, String?> = compteDepuis(v["user"].isNullOrBlank() && v["pass"].isNullOrBlank(), v["lien"].orEmpty(), v["guide"].orEmpty(), v["user"].orEmpty(), v["pass"].orEmpty(), nom)

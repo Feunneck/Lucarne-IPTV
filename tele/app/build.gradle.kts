@@ -24,6 +24,7 @@ android {
         buildConfigField("String", "FOOTBALLDATA_KEY", key("footballDataKey"))
         buildConfigField("String", "APISPORTS_KEY", key("apiSportsKey"))
         buildConfigField("String", "TWITCH_CLIENT_ID", key("twitchClientId"))
+        buildConfigField("String", "GOOGLE_ID", key("googleId")); buildConfigField("String", "GOOGLE_SECRET", key("googleSecret"))
     }
 
     // Une version par famille de boîtiers ; ce qui change entre les deux est dans data/Boitier.kt.

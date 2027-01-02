@@ -16,6 +16,7 @@ class LucarneApp(racine: File, cache: File, videos: File) : Context() {
     val recordings = Enregistrements(File(videos, "Lucarne"), File(filesDir, "enregistrements.json"))
     val updates by lazy { Updates(this) }
     val phone by lazy { PhoneLink(this, prefs) }
+    val google by lazy { SynchroGoogle(this, prefs) }
     val joueur by lazy { Joueur(this) }
 
     @Volatile var rappels: List<Reminder> = emptyList(); private set

@@ -65,6 +65,8 @@ class PhoneLink(private val ctx: Context, private val prefs: Prefs) {
     /** Affiche un code pendant cinq minutes ; cinq erreurs l'annulent. */
     fun openPairing(): String { val p = PhoneProtocol.Pairing((1000 + SecureRandom().nextInt(9000)).toString(), System.currentTimeMillis() + 5 * 60_000); pairing = p; start(); _state.value = _state.value.copy(justPaired = null); return p.code }
     fun closePairing() { pairing = null }
+    /** Relié d'office après « Se connecter avec mon iPhone » : l'iPhone apporte la clé. Rend le nom de cet appareil pour lui. */
+    fun adopter(cle: String, nom: String): String { val n = nom.filter { it.isLetterOrDigit() || it in " -'’()." }.take(40).ifBlank { "iPhone" }; synchronized(lock) { save((entries.filter { it.key != cle } + Entry(cle, n, 0)).takeLast(8), just = n) }; start(); return me() }
 
     fun start() {
         // un téléphone sort de la maison : il ne s'annonce sur le réseau que s'il a un iPhone relié, ou un code à l'écran
