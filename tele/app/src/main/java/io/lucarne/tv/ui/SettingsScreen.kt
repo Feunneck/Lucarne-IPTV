@@ -132,7 +132,7 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
     LaunchedEffect(backFromHelp) { if (backFromHelp) { cat = 6; kotlinx.coroutines.delay(120); runCatching { helpReq.requestFocus() }.onFailure { runCatching { catReqs[6].requestFocus() } }; backFromHelp = false } }
 
     LaunchedEffect(cat) { listState.scrollToItem(0) }
-    val cats = listOf("Compte", "Lecture", "Accueil", "Affichage", "Contenus", "Sauvegarde", "Aide")
+    val cats = listOf("Profil et serveurs", "Lecture", "Accueil", "Affichage", "Contenus", "Sauvegarde", "Aide")
     // Droite depuis le rail : toujours la catégorie courante (sinon le focus tombait sur la ligne la plus proche, ex. « Se déconnecter »)
     val backNavS = LocalBackNav.current
     val catSafe = remember { SafeFocus() }
@@ -166,7 +166,7 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             if (cat == 0) item { ListRow("État du service", secondary = "Internet, serveur du fournisseur, abonnement, connexions en cours",
                 modifier = Modifier.focusRequester(statusReq)) { status = true } }
             if (cat == 0) {
-            item { Spacer(Modifier.height(10.dp)); SetTitle("Compte actif", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            item { Spacer(Modifier.height(10.dp)); SetTitle("Serveur en service", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             item { Info("Profil", account?.label?.let(::id) ?: "—") }
             item { Info("Serveur", account?.host?.let(::host) ?: "—") }
             item { ListRow(if (reveal) "Masquer l'identifiant et le serveur" else "Afficher l'identifiant et le serveur", secondary = "Le mot de passe n'est jamais affiché") { reveal = !reveal } }
@@ -175,17 +175,17 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
             item { Info("Connexions", "${u?.activeConnections ?: "?"} / ${u?.maxConnections ?: "?"}") }
             item { Info("Catalogue", "${fmtCount(catalog.liveGroups.size)} chaînes · ${fmtCount(catalog.vodGroups.size)} films · ${fmtCount(catalog.seriesGroups.size)} séries") }
 
-            item { Spacer(Modifier.height(14.dp)); SetTitle("Comptes", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
+            item { Spacer(Modifier.height(14.dp)); SetTitle("Mes serveurs IPTV", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
             items(accounts, key = { it.key }) { a ->
                 val active = a.key == account?.key
                 // suppression en deux temps (un appui long par mégarde ne doit pas effacer un profil) : 2e appui long dans les 5 s
                 val sure = delAsk == a.key
-                ListRow((if (active) "● " else "") + id(a.label), secondary = if (sure) "Appui long encore pour SUPPRIMER ce compte" else "${host(a.host)}  ·  appui long : supprimer", selected = active,
+                ListRow((if (active) "● " else "") + id(a.label), secondary = if (sure) "Appui long encore pour SUPPRIMER ce serveur" else "${host(a.host)}  ·  appui long : supprimer", selected = active,
                     onLongClick = { if (sure) { delAsk = null; scope.launch { repo.prefs.removeAccount(a); if (active) onSwitchProfile() } } else delAsk = a.key }) {
                     if (!active) scope.launch { repo.prefs.switchAccount(a); onSwitchProfile() }
                 }
             }
-            item { ListRow("+ Ajouter un compte", secondary = "Serveur Xtream ou liste M3U") { avecCode(onAddProfile) } }
+            item { ListRow("+ Ajouter un serveur", secondary = "Xtream ou M3U, autant que tu veux") { avecCode(onAddProfile) } }
             googleEtat?.let { g ->
                 item { Spacer(Modifier.height(14.dp)); SetTitle("Compte Google", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }
                 if (!g.relie) item { ListRow("Relier mon compte Google", secondary = "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils") { avecCode { google = true } } }
@@ -205,7 +205,7 @@ fun SettingsScreen(repo: Repository, catalog: Repository.Catalog, onAddProfile: 
                         if (p.id.isNotEmpty()) MenuAction("Supprimer ce profil", "Ses favoris et ses reprises sont effacés") { avecCode { scope.launch { repo.prefs.retirerPersonne(p.id); if (ici) onSwitchProfile() } } } else null), back = req))
                 }
             }
-            if (personnes.size < io.lucarne.tv.data.Personne.MAX) item { ListRow("+ Ajouter un profil", secondary = "Chacun ses favoris et ses reprises, sur le même compte") { avecCode { fiche = null to true } } }
+            if (personnes.size < io.lucarne.tv.data.Personne.MAX) item { ListRow("+ Ajouter un profil", secondary = "Chacun ses favoris et ses reprises, sur les mêmes serveurs") { avecCode { fiche = null to true } } }
             if (personnes.size > 1) item { ListRow("Changer de profil", secondary = "Ouvre « Qui regarde ? »") { onQuiRegarde() } }
 
             item { Spacer(Modifier.height(14.dp)); SetTitle("Mes rappels", Modifier.padding(start = 14.dp)); Spacer(Modifier.height(6.dp)) }

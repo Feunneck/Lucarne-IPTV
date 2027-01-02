@@ -228,6 +228,8 @@ class Prefs(private val ctx: Context, private val ds: DataStore<Preferences> = c
     val personnes: Flow<List<Personne>> = lu { Personne.lire(it[PERSONNES]) }
     val personne: Flow<Personne> = lu { p -> Personne.active(Personne.lire(p[PERSONNES]), p[PERSONNE]) }
     /** Ajoute ou modifie ; le principal (identifiant vide) existe toujours. */
+    suspend fun moi(): Personne? = Personne.moi(personnes.first())
+    suspend fun nommer(nom: String, couleur: Int) { val n = nom.trim().take(24); if (n.isNotEmpty()) garderPersonne(personnes.first().first { it.id.isEmpty() }.copy(nom = n, couleur = couleur.coerceIn(0, Personne.TEINTES.size - 1))) }
     suspend fun garderPersonne(x: Personne) = ds.edit { p -> val l = Personne.lire(p[PERSONNES]); p[PERSONNES] = Personne.ecrire(if (l.any { it.id == x.id }) l.map { if (it.id == x.id) x else it } else l + x) }.let { }
     suspend fun choisirPersonne(id: String) = changer { p ->
         if (Personne.lire(p[PERSONNES]).any { it.id == id } && p[PERSONNE].orEmpty() != id) { separer(p); p[PERSONNE] = id; actif(p)?.takeIf { !Demo.isDemo(it) }?.let { a -> activer(p, a.copy(pass = Secret.open(p[K.PASS]).orEmpty(), name = p[K.NAME].orEmpty())) } }

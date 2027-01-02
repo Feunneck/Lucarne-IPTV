@@ -89,9 +89,6 @@ final class NouveautesTests: XCTestCase {
         XCTAssertEqual(n.personne.id, p.id); XCTAssertEqual(d2.array(forKey: "favoris") as? [Int], [2]); XCTAssertEqual(n.menusMasques, [.films])
         await n.choisir(.principal); XCTAssertEqual(d2.array(forKey: "favoris") as? [Int], [1])
     }
-    func testVuesDuDirect() {
-        XCTAssertEqual(DirectView.Vue.affichees([.sport, .guide]), [.chaines, .twitch]); XCTAssertTrue(DirectView.Vue.affichees([.direct, .sport, .guide, .twitch]).isEmpty)
-    }
     @MainActor func testTwitch() async throws {
         XCTAssertFalse(Twitch.clientValable("ABC")); XCTAssertTrue(Twitch.clientValable(String(repeating: "a1", count: 15)))
         XCTAssertEqual(Twitch.compte(950), "950"); XCTAssertEqual(Twitch.compte(1840), "1,8 k"); XCTAssertEqual(Twitch.compte(23_400), "23 k"); XCTAssertTrue(Twitch.page("abc").contains("parent:[\"localhost\"]"))

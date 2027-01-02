@@ -180,7 +180,7 @@ final class SourceM3U: Source, @unchecked Sendable {
         let d: Data, r: URLResponse
         do { (d, r) = try await Self.session.data(from: u) } catch is CancellationError { throw CancellationError() } catch let e as URLError where e.code == .cancelled { throw CancellationError() } catch { throw ErreurLucarne.reseau(error.localizedDescription) }
         let code = (r as? HTTPURLResponse)?.statusCode ?? 200
-        if code == 401 || code == 403 { throw ErreurLucarne.identifiants }
+        if code == 401 || code == 403 { throw ErreurLucarne.refus(code) }
         guard (200..<300).contains(code) else { throw ErreurLucarne.serveur(code) }
         return d
     }
@@ -192,7 +192,7 @@ final class SourceM3U: Source, @unchecked Sendable {
         var debut = Data()
         do {
             let (octets, r) = try await Self.session.bytes(from: u); let code = (r as? HTTPURLResponse)?.statusCode ?? 200
-            if code == 401 || code == 403 { throw ErreurLucarne.identifiants }; guard (200..<300).contains(code) else { throw ErreurLucarne.serveur(code) }
+            if code == 401 || code == 403 { throw ErreurLucarne.refus(code) }; guard (200..<300).contains(code) else { throw ErreurLucarne.serveur(code) }
             for try await o in octets { debut.append(o); if debut.count >= 4096 { break } }
         } catch let e as ErreurLucarne { throw e } catch is CancellationError { throw CancellationError() } catch { throw ErreurLucarne.reseau(error.localizedDescription) }
         let t = String(decoding: debut, as: UTF8.self)

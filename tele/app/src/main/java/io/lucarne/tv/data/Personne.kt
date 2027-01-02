@@ -8,6 +8,9 @@ data class Personne(val id: String, val nom: String, val couleur: Int = 0, val e
     companion object {
         val PRINCIPAL = Personne("", "Moi")
         const val MAX = 6
+        /** Le profil principal, dès qu'on lui a donné un prénom. */
+        fun moi(l: List<Personne>) = l.firstOrNull { it.id.isEmpty() && it.nom != PRINCIPAL.nom }
+        fun moi(o: org.json.JSONObject?): Personne? { val n = o?.optString("nom").orEmpty().trim().take(24); return if (n.isEmpty()) null else Personne("", n, o!!.optInt("couleur").coerceIn(0, TEINTES.size - 1)) }
         /** Teintes des pastilles : paille, volet, brique, ciel, mauve, sable. */
         val TEINTES = listOf(0xFFF8D987, 0xFF8FC2AB, 0xFFEB9A5E, 0xFF8FB8DE, 0xFFC4A6E0, 0xFFD9C3A0)
         fun lire(s: String?): List<Personne> = runCatching { Json.parseToJsonElement(s!!).jsonArray.map { it.jsonObject }.map { o -> Personne(o["id"]!!.jsonPrimitive.content, o["nom"]!!.jsonPrimitive.content, o["couleur"]?.jsonPrimitive?.intOrNull ?: 0, o["enfant"]?.jsonPrimitive?.booleanOrNull == true) } }

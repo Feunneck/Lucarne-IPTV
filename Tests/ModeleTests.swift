@@ -168,6 +168,9 @@ final class ModeleTests: XCTestCase {
         for (h, oui) in [("192.168.1.20", true), ("10.0.0.4", true), ("172.20.1.1", true), ("127.0.0.1", true), ("::1", true), ("fe80::1%en0", true), ("::ffff:192.168.0.3", true), ("8.8.8.8", false), ("172.32.0.1", false), ("100.64.0.2", false), ("2a01:cb00::1", false), ("192.168.1", false), ("", false)] { XCTAssertEqual(Voisinage.admet(h), oui, h) }
     }
     func testCompteEtPersonnes() throws {
+        // Un VPN ou le relais iCloud refusé ne doit jamais passer pour un simple mauvais mot de passe.
+        XCTAssertTrue(ErreurLucarne.refus(403).localizedDescription.contains("VPN")); XCTAssertNotEqual(ErreurLucarne.refus(403), .identifiants)
+        XCTAssertTrue(ErreurLucarne.serveur(520).localizedDescription.contains("en panne"))
         XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .identifiants) }
         XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurLucarne, .compteInactif("Expired")); XCTAssertTrue($0.localizedDescription.contains("terme")) }
         let f = Tmdb.fiche(json(#"{"recommendations":{"results":[{"id":7},{"id":7},{"id":9,"media_type":"tv"}]}}"#), serie: true); XCTAssertEqual(f.proches, [Tmdb.Ref(serie: true, id: 7), Tmdb.Ref(serie: true, id: 9)])

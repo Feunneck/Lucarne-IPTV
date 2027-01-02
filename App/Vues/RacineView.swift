@@ -55,6 +55,8 @@ struct RacineView: View {
             // Appli quittée : une nouvelle vidéo ne peut pas s'ouvrir dans la fenêtre flottante.
             if m.suivant != nil, magasin.enchainer, !lecteur.suiteAnnulee, !lecteur.pip.actif || UIApplication.shared.applicationState == .active { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m, reduit: true) } else { lecteur.arreter() }
         }
+        .task(id: magasin.erreur) { await magasin.relancerApresPanne() }
+        .task(id: Reseau.partage.passages) { await magasin.cheminChange() }
         .sensoryFeedback(.selection, trigger: navigation.onglet)
     }
 }

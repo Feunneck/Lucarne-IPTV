@@ -84,6 +84,10 @@ class SynchroTest {
         // levé exprès, là où un code parental veille : cela suit
         runBlocking { a.prefs.garderPersonne(a.prefs.personnes.first().first { it.nom == "Tom" }.copy(enfant = false)) }; a.passer(); b.passer(); a.passer(); assertFalse(enfant(a)); assertFalse(enfant(b)) }
 
+    /** Le prénom du profil suit : un appareil neuf le reçoit, et le dernier changement gagne. */
+    @Test fun prenom() { val d = Drive(); val a = Appareil(d); a.compte(un); runBlocking { a.prefs.nommer("Camille", 3) }; a.passer(); assertFalse("Camille" in d.fichier!!); val b = Appareil(d); assertNull(runBlocking { b.suivi.recuperer {} }); assertEquals("Camille", runBlocking { b.prefs.moi() }!!.nom); b.passer()
+        runBlocking { b.prefs.nommer("Cam", 4) }; b.passer(); a.passer(); for (x in listOf(a, b)) assertEquals(Personne("", "Cam", 4), runBlocking { x.prefs.moi() }); val n = d.ecrits; repeat(3) { a.passer(); b.passer() }; assertEquals(n, d.ecrits) }
+
     @Test fun vieuxMotDePasse() { val d = Drive(); val a = Appareil(d); a.compte(un.copy(pass = "bon")); a.passer(); val b = Appareil(d); b.compte(un.copy(pass = "perime")); b.passer(); a.passer(); for (x in listOf(a, b)) assertEquals("bon", runBlocking { x.prefs.account.first()!!.pass }) }
 
     /** Deux écritures au même instant : Google garde la dernière, l'autre ne doit pas se croire retirée. */

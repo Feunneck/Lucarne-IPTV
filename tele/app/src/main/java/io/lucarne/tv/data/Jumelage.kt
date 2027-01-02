@@ -19,7 +19,7 @@ object Jumelage {
     @Volatile var nom: String? = null
     val appareil get() = (nom?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Lucarne").take(40)
     class Recu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Any>, val lien: Pair<String, String>?, val google: Google.Acces? = null,
-        /** Le compte auquel les favoris et les reprises appartiennent ; chez un autre fournisseur, les numéros désignent d'autres titres. */ val marque: String? = null)
+        /** Le compte auquel les favoris et les reprises appartiennent ; chez un autre fournisseur, les numéros désignent d'autres titres. */ val marque: String? = null, /** Le prénom du profil, pour un appareil neuf. */ val moi: Personne? = null)
 
     fun cle(): ByteArray = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
     fun texte(k: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(k)
@@ -33,7 +33,7 @@ object Jumelage {
         val c = o.optJSONArray("comptes") ?: JSONArray(); val k = o.optJSONObject("cles") ?: JSONObject(); val l = o.optJSONObject("lien")
         Recu((0 until minOf(c.length(), 20)).mapNotNull { compte(c.getJSONObject(it)) }, k.keys().asSequence().associateWith { k.getString(it).trim() }.filterValues { it.isNotEmpty() },
             o.optJSONObject("valeurs")?.let { PrefsCodec.decode(it.toString()) }.orEmpty().filterKeys { it in PhoneProtocol.SHARED },
-            l?.let { it.getString("cle") to it.getString("nom") }?.takeIf { Regex("[0-9a-f]{48}").matches(it.first) }, o.optJSONObject("google")?.let(Google.Acces::lire), o.optString("marque").ifBlank { null })
+            l?.let { it.getString("cle") to it.getString("nom") }?.takeIf { Regex("[0-9a-f]{48}").matches(it.first) }, o.optJSONObject("google")?.let(Google.Acces::lire), o.optString("marque").ifBlank { null }, Personne.moi(o.optJSONObject("moi")))
     }.getOrNull()?.takeIf { it.comptes.isNotEmpty() || it.cles.isNotEmpty() || it.valeurs.isNotEmpty() || it.lien != null }
     fun objet(a: Account): JSONObject = if (M3u.est(a)) JSONObject().put("nom", a.name).put("liste", M3u.liste(a)).put("guide", M3u.guide(a)) else JSONObject().put("nom", a.name).put("serveur", a.host).put("utilisateur", a.user).put("motDePasse", a.pass)
     fun compte(o: JSONObject): Account? { val nom = o.optString("nom").trim().take(40)
@@ -53,7 +53,7 @@ object Jumelage {
             try { essayer(a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return e.message ?: "Ton serveur ne répond pas depuis cet appareil." }
             r.comptes.drop(1).reversed().forEach { prefs.saveAccount(it) }; prefs.saveAccount(a)
         }
-        poserCles(ctx, r.cles)
+        r.moi?.let { if (prefs.moi() == null) prefs.nommer(it.nom, it.couleur) }; poserCles(ctx, r.cles)
         if (r.valeurs.isNotEmpty() && !prefs.inDemo() && (r.marque == null || prefs.account.first()?.let { Nuage.marque(it) } == r.marque)) { val ici = prefs.exportValues(); prefs.importValues(melanger(ici, r.valeurs)) }
         return null
     }

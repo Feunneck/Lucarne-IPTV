@@ -374,7 +374,7 @@ class XtreamClient(internal val account: Account) {
             status.isNullOrBlank() || status.equals("active", true) || status == "?" -> null
             else -> "Ton abonnement n'est pas actif (${when (status.lowercase()) { "expired" -> "expiré"; "banned" -> "bloqué"; "disabled" -> "désactivé"; else -> status }})"
         }
-        fun httpError(code: Int) = if (code == 401 || code == 403) "Identifiants refusés par le serveur" else "Erreur serveur HTTP $code"
+        fun httpError(code: Int) = if (code == 401 || code == 403) "Ton fournisseur refuse la connexion (erreur $code). Si tu utilises un VPN, coupe-le. Sinon, vérifie ton nom d'utilisateur et ton mot de passe." else if (code >= 500) "Le serveur de ton fournisseur est en panne (erreur $code). Réessaie dans quelques minutes." else "Erreur serveur HTTP $code"
         fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
         fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.trim()?.nombre()?.toInt() }
         fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.trim()?.nombre()?.toLong() }

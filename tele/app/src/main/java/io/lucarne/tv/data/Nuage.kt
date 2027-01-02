@@ -85,7 +85,8 @@ class Google(private val p: SharedPreferences, private val id: String = BuildCon
 object Nuage {
     class Contenu(val comptes: List<Account>, val cles: Map<String, String>, val valeurs: Map<String, Map<String, Any>>, val personnes: List<Personne> = emptyList(),
         /** Écrits par une autre version, illisibles ici : gardés tels quels, jamais pris pour des retraits. */ val autres: List<JSONObject> = emptyList(),
-        /** Combien de fois chaque appareil a écrit : s'il manque une écriture, une autre l'a recouverte. */ val appareils: Map<String, Int> = emptyMap())
+        /** Combien de fois chaque appareil a écrit : s'il manque une écriture, une autre l'a recouverte. */ val appareils: Map<String, Int> = emptyMap(),
+        /** Le profil principal, dès qu'il a un prénom. */ val moi: Personne? = null)
     /** Sous quel nom ranger ce que l'on regarde avec ce compte ; n'en dit rien. La même personne se reconnaît à son prénom. */
     fun marque(a: Account, personne: String = ""): String { val x = if (M3u.est(a)) "m3u|" + M3u.liste(a) else "xtream|" + (M3u.hote(a.host) ?: a.host).lowercase() + "|" + a.user.lowercase()
         return PhoneProtocol.hash(x).take(16) + personne }
@@ -93,8 +94,8 @@ object Nuage {
     fun lire(t: String): Contenu? = runCatching { val o = JSONObject(t); require(o.getString("format") == "lucarne-nuage" && o.getInt("version") == 1); val c = o.optJSONArray("comptes") ?: JSONArray(); val k = o.optJSONObject("cles") ?: JSONObject(); val v = o.optJSONObject("valeurs") ?: JSONObject()
         val lus = (0 until c.length()).map { c.getJSONObject(it) }.map { it to Jumelage.compte(it) }; val e = o.optJSONObject("appareils") ?: JSONObject()
         Contenu(lus.mapNotNull { it.second }, k.keys().asSequence().associateWith { k.getString(it) }, v.keys().asSequence().associateWith { m -> PrefsCodec.decode(v.getJSONObject(m).toString()).orEmpty().filterKeys { it in PhoneProtocol.SHARED } },
-            (o.optJSONArray("personnes") ?: JSONArray()).let { l -> (0 until l.length()).map { l.getJSONObject(it) }.map { x -> Personne("", x.getString("nom").trim().take(24), x.optInt("couleur").coerceIn(0, Personne.TEINTES.size - 1), x.optBoolean("enfant")) } }.filter { it.nom.isNotEmpty() }, lus.filter { it.second == null }.map { it.first }, e.keys().asSequence().associateWith { e.getInt(it) }) }.getOrNull()
-    fun ecrire(c: Contenu): String = ranger(JSONObject().put("format", "lucarne-nuage").put("version", 1).put("comptes", JSONArray(c.comptes.map(Jumelage::objet) + c.autres)).put("appareils", JSONObject(c.appareils)).put("cles", JSONObject(c.cles))
+            (o.optJSONArray("personnes") ?: JSONArray()).let { l -> (0 until l.length()).map { l.getJSONObject(it) }.map { x -> Personne("", x.getString("nom").trim().take(24), x.optInt("couleur").coerceIn(0, Personne.TEINTES.size - 1), x.optBoolean("enfant")) } }.filter { it.nom.isNotEmpty() }, lus.filter { it.second == null }.map { it.first }, e.keys().asSequence().associateWith { e.getInt(it) }, Personne.moi(o.optJSONObject("moi"))) }.getOrNull()
+    fun ecrire(c: Contenu): String = ranger(JSONObject().put("format", "lucarne-nuage").put("version", 1).put("comptes", JSONArray(c.comptes.map(Jumelage::objet) + c.autres)).put("appareils", JSONObject(c.appareils)).apply { c.moi?.let { put("moi", JSONObject().put("nom", it.nom).put("couleur", it.couleur)) } }.put("cles", JSONObject(c.cles))
         .put("personnes", JSONArray(c.personnes.map { JSONObject().put("nom", it.nom).put("couleur", it.couleur).put("enfant", it.enfant) }))
         // toujours dans le même ordre : un fichier identique n'est pas renvoyé
         .put("valeurs", JSONObject(c.valeurs.mapValues { (_, v) -> JSONObject(PrefsCodec.encode(v.mapValues { (_, x) -> if (x is Set<*>) textes(x).toSortedSet() else x }, 0)) })))
@@ -160,7 +161,7 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
     suspend fun recuperer(essayer: suspend (Account) -> Unit): String? = withContext(Dispatchers.IO) { tour.withLock {
         val c = lireClair()?.third?.let { Nuage.lire(it) ?: throw java.io.IOException(ILLISIBLE) }
         if (c == null || c.comptes.isEmpty()) return@withLock "vide"
-        val a = Nuage.dernier(c)!!; Jumelage.poser(ctx, prefs, Jumelage.Recu(listOf(a) + (c.comptes - a), c.cles, c.valeurs[Nuage.marque(a)].orEmpty(), null), essayer)
+        val a = Nuage.dernier(c)!!; Jumelage.poser(ctx, prefs, Jumelage.Recu(listOf(a) + (c.comptes - a), c.cles, c.valeurs[Nuage.marque(a)].orEmpty(), null, moi = c.moi), essayer)
     } }
 
     /** Rend vrai si tout est à jour des deux côtés. */
@@ -212,7 +213,12 @@ class SynchroGoogle(private val ctx: Context, private val prefs: Prefs, val goog
             neuf["p:$x"] = h(v); p }
         (moi - noms.toSet()).values.forEach { prefs.retirerPersonne(it.id) }
 
-        fun contenu(r: Int) = Nuage.ecrire(Nuage.Contenu(comptes, cles, la?.valeurs.orEmpty() + (m to tout), personnes, la?.autres.orEmpty(), la?.appareils.orEmpty() + if (r > 0) mapOf(google.lien to r) else emptyMap()))
+        // le prénom et la couleur du profil principal
+        fun trait(p: Personne) = "${p.couleur}|${p.nom}"
+        val mien = prefs.moi(); val sien = la?.moi; val w = Nuage.trancher(mien?.let(::trait), sien?.let(::trait), su("moi"), ::h); val fin = if (sien != null && trait(sien) == w) sien else mien ?: sien
+        if (fin != null) { if (mien?.let(::trait) != trait(fin)) prefs.nommer(fin.nom, fin.couleur); neuf["moi"] = h(trait(fin)) }
+
+        fun contenu(r: Int) = Nuage.ecrire(Nuage.Contenu(comptes, cles, la?.valeurs.orEmpty() + (m to tout), personnes, la?.autres.orEmpty(), la?.appareils.orEmpty() + if (r > 0) mapOf(google.lien to r) else emptyMap(), fin))
         var tour = rang; if (f == null || !Nuage.pareil(contenu(rang), f.third)) { tour++ // quelqu'un d'autre a écrit entre-temps : on reprend depuis ce qu'il a mis
             if (google.lire()?.second != f?.second) return false; google.ecrire(f?.first, Coffret.fermer(contenu(tour), google.coffret ?: throw CodeVoulu())) }
         // pendant un film, ce qui vient d'ailleurs n'est pas encore ici : le noter ferait croire à un retrait

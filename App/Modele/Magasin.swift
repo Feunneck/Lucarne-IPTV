@@ -218,6 +218,21 @@ final class Magasin {
         await actualiserGuide()
     }
     @ObservationIgnored private var compteEnPanne = false
+    /// Une panne du serveur ou un VPN oublié : cela passe sans que l'utilisateur ait à y penser.
+    @ObservationIgnored private var passagere = false
+    @ObservationIgnored private var relances = 0
+    /// Après une panne : on réessaie de plus en plus rarement, puis on attend un geste.
+    func relancerApresPanne() async {
+        guard erreur != nil, passagere, relances < 6 else { return }
+        relances += 1; try? await Task.sleep(for: .seconds([20, 60, 180, 300, 600, 900][relances - 1]))
+        if !Task.isCancelled, erreur != nil { await Task { await actualiser() }.value }
+    }
+    /// Le VPN vient d'être coupé, ou le Wi-Fi a changé : l'erreur d'avant ne vaut plus rien.
+    func cheminChange() async {
+        guard erreur != nil else { return }
+        try? await Task.sleep(for: .seconds(2)); relances = 0
+        if !Task.isCancelled, erreur != nil { await Task { await actualiser() }.value }
+    }
     /// Un abonnement terminé doit se voir dès l'accueil, même quand les listes viennent du cache.
     private func relireCompte() async {
         guard let source else { return }
@@ -440,7 +455,10 @@ final class Magasin {
         await preparer()
         guard compte == abonnement else { return }
         // Certains abonnements n'ont que le direct : l'absence de films n'est pas une panne.
-        if let e = premiere, !(e is CancellationError) { erreur = e.localizedDescription }
+        if let e = premiere, !(e is CancellationError) {
+            erreur = e.localizedDescription
+            passagere = switch e as? ErreurLucarne { case .identifiants?, .compteInactif?: false; default: true }
+        } else { compteEnPanne = false; relances = 0 }
         manques = trous
         if rates < 3 {
             // S'il manque quelque chose, on réessaie dans une demi-heure plutôt que dans six.

@@ -32,27 +32,39 @@ fun Connexion(prefs: Prefs, repo: Repository, ajout: Boolean, onCancel: () -> Un
     var nom by rememberSaveable { mutableStateOf("") }; var hote by rememberSaveable { mutableStateOf("") }; var user by rememberSaveable { mutableStateOf("") }; var mdp by remember { mutableStateOf("") }
     var guide by rememberSaveable { mutableStateOf("") }; var occupe by remember { mutableStateOf(false) }; var erreur by remember { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope()
     var m3u by rememberSaveable { mutableStateOf(false) }; var tel by remember { mutableStateOf(false) }; var goo by remember { mutableStateOf(false) }; var mot by rememberSaveable { mutableStateOf<String?>(null) }; val ctx = LocalContext.current; BackHandler(tel || goo) { tel = false; goo = false }
+    var serveur by rememberSaveable { mutableStateOf(ajout) }; var prenom by rememberSaveable { mutableStateOf("") }; var couleur by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(Unit) { if (!ajout) prefs.moi()?.let { prenom = it.nom; couleur = it.couleur; serveur = true } }
     fun entrer(c: Account) { occupe = true; scope.launch { runCatching { repo.testAccount(c) }.onSuccess { prefs.saveAccount(c); onDone() }.onFailure { erreur = it.message ?: "Connexion impossible" }; occupe = false } }
     fun lire(v: String) { val l = LoginLink.read(v); if (l == null) hote = v.trim() else { hote = l.first; user = l.second; mdp = l.third; m3u = false } }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 460.dp).padding(vertical = 34.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LucarneMark(Modifier.align(Alignment.CenterHorizontally), size = 104.dp)
-            Texte(if (ajout) "Nouveau compte" else "Lucarne", Modifier.fillMaxWidth(), taille = 40, titre = true, centre = true)
-            Texte("Tes chaînes, tes films et tes séries, avec l'abonnement que tu as déjà.", Modifier.fillMaxWidth().padding(bottom = 10.dp), taille = 15, couleur = Brume, lignes = 3, centre = true)
+            Texte(if (ajout) "Nouveau serveur" else "Lucarne", Modifier.fillMaxWidth(), taille = 40, titre = true, centre = true)
+            Texte(if (!serveur) "Crée ton profil. Tu y rangeras tes serveurs IPTV, tes favoris et tes reprises." else if (ajout) "Il rejoint ceux que tu as déjà." else "Bonjour $prenom. Ajoute ton serveur IPTV, tu pourras en mettre d'autres dans les réglages.", Modifier.fillMaxWidth().padding(bottom = 10.dp), taille = 15, couleur = Brume, lignes = 3, centre = true)
             if (tel) { CodeIphone(prefs, repo, (ctx.applicationContext as? LucarneApp)?.phone, { tel = false }, { c -> tel = false; entrer(c) }) { tel = false; onDone() }; return@Column }
             val app = ctx.applicationContext as? LucarneApp
-            if (goo) { CodeGoogle(app?.google, { repo.testAccount(it) }, { goo = false }) { pret -> goo = false; if (pret) onDone() else mot = GoogleModele.VIDE }; return@Column }
+            if (goo) { CodeGoogle(app?.google, { repo.testAccount(it) }, { goo = false }) { pret -> goo = false; if (pret) onDone() else { mot = GoogleModele.VIDE; scope.launch { prefs.moi()?.let { prenom = it.nom; couleur = it.couleur; serveur = true } } } }; return@Column }
             mot?.let { Texte(it, Modifier.fillMaxWidth(), taille = 15, couleur = Paille, lignes = 5, centre = true) }
+            // D'abord son profil, puis les serveurs qu'on y range.
+            if (!serveur) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { PastillePersonne(Personne("", prenom, couleur), 52.dp); Box(Modifier.weight(1f)) { Champ(prenom, { prenom = it.take(24) }, "Ton prénom") } }
+                ChoixTeinte(couleur, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp), 32) { couleur = it }
+                Bouton("Créer mon profil", Modifier.fillMaxWidth(), true, actif = prenom.isNotBlank()) { scope.launch { prefs.nommer(prenom, couleur); serveur = true } }
+                Texte("J'ai déjà un profil", Modifier.fillMaxWidth().padding(top = 12.dp), taille = 14, couleur = Brume, centre = true)
+                Bouton("Le retrouver avec mon iPhone", Modifier.fillMaxWidth(), actif = !occupe) { tel = true }
+                if (UiMode.preview || app?.google?.google?.possible == true) Bouton("Le retrouver avec Google", Modifier.fillMaxWidth(), actif = !occupe) { goo = true }
+                Bouton("Essayer la démo", Modifier.fillMaxWidth(), actif = !occupe) { occupe = true; scope.launch { prefs.enterDemo(); onDone() } }
+                return@Column
+            }
             Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(15.dp)).padding(4.dp)) { for ((i, x) in listOf("Compte Xtream", "Lien M3U").withIndex()) { val oui = m3u == (i == 1)
                 Box(Modifier.weight(1f).heightIn(min = 44.dp).touche(x) { m3u = i == 1; erreur = null }.background(if (oui) LucarneColors.Shutter else Color.Transparent, RoundedCornerShape(12.dp)), Alignment.Center) { Texte(x, taille = 15, gras = FontWeight.SemiBold, couleur = if (oui) Craie else Brume) } } }
             Champ(hote, { v -> if (v.length - hote.length > 8) lire(v) else hote = v.trim() }, if (m3u) "Lien M3U" else "Adresse du serveur, ou lien complet", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri))
             if (m3u) Champ(guide, { guide = it.trim() }, "Adresse du guide XMLTV (facultatif)", clavier = KeyboardOptions(keyboardType = KeyboardType.Uri)) else { Champ(user, { user = it.trim() }, "Nom d'utilisateur"); Champ(mdp, { mdp = it.trim() }, "Mot de passe", secret = true, clavier = KeyboardOptions(keyboardType = KeyboardType.Password)) }
-            Champ(nom, { nom = it }, "Nom du compte (facultatif)")
+            Champ(nom, { nom = it }, "Nom du serveur (facultatif)")
             erreur?.let { Texte(it, taille = 14, couleur = LucarneColors.Danger, lignes = 4) }
-            Bouton(if (occupe) "Connexion…" else "Se connecter", Modifier.fillMaxWidth(), true, actif = !occupe) { val (c, e) = compteDepuis(m3u, hote, guide, user, mdp, nom); erreur = e; c?.let(::entrer) }
-            Bouton("Se connecter avec mon iPhone", Modifier.fillMaxWidth(), actif = !occupe) { tel = true }
-            if (UiMode.preview || app?.google?.google?.possible == true) Bouton("Se connecter avec Google", Modifier.fillMaxWidth(), actif = !occupe) { goo = true }
-            if (ajout) Bouton("Annuler", Modifier.fillMaxWidth(), onClick = onCancel) else Bouton("Essayer la démo", Modifier.fillMaxWidth(), actif = !occupe) { occupe = true; scope.launch { prefs.enterDemo(); onDone() } }
+            Bouton(if (occupe) "Connexion…" else "Ajouter ce serveur", Modifier.fillMaxWidth(), true, actif = !occupe) { val (c, e) = compteDepuis(m3u, hote, guide, user, mdp, nom); erreur = e; c?.let(::entrer) }
+            if (!ajout) Bouton("Avec mon iPhone", Modifier.fillMaxWidth(), actif = !occupe) { tel = true }
+            if (ajout) Bouton("Annuler", Modifier.fillMaxWidth(), onClick = onCancel) else Bouton("Modifier mon profil", Modifier.fillMaxWidth(), actif = !occupe) { serveur = false }
         }
     }
 }
@@ -69,7 +81,7 @@ private fun CodeGoogle(suivi: SynchroGoogle?, essayer: (suspend (Account) -> Uni
         else if (m.aNoter != null) { val n = m.aNoter.orEmpty(); Texte("Voici ton code Lucarne. Note-le : il ouvre tes affaires sur chaque nouvel appareil.", taille = 14, couleur = Brume, lignes = 3, centre = true); Texte(Coffret.lisible(n), taille = 28, gras = FontWeight.Bold, couleur = Paille, centre = true)
             Texte("Tout est chiffré avec lui : ni Google, ni personne d'autre ne peut lire ton fichier. Tu le retrouveras dans les réglages de tes appareils connectés.", taille = 13, couleur = Brume, lignes = 4, centre = true)
             Bouton("Copier le code", Modifier.fillMaxWidth()) { presse.setText(androidx.compose.ui.text.AnnotatedString(Coffret.lisible(n))) }; Bouton("C'est noté", Modifier.fillMaxWidth(), true) { m.note() }; return@Column }
-        else if (m.aTaper && perdu) { Texte("Sans ce code, personne ne peut ouvrir ce que Google garde. Recommencer efface ce fichier : tu rempliras ton compte une nouvelle fois, et tu auras un nouveau code. Tes appareils déjà connectés gardent leurs affaires, et te demanderont le nouveau code.", taille = 14, couleur = Brume, lignes = 7, centre = true)
+        else if (m.aTaper && perdu) { Texte("Sans ce code, personne ne peut ouvrir ce que Google garde. Recommencer efface ce fichier : tu rempliras ton serveur une nouvelle fois, et tu auras un nouveau code. Tes appareils déjà connectés gardent leurs affaires, et te demanderont le nouveau code.", taille = 14, couleur = Brume, lignes = 7, centre = true)
             Bouton("Garder le code", Modifier.fillMaxWidth(), true) { perdu = false }; Bouton("Effacer et recommencer", Modifier.fillMaxWidth()) { perdu = false; m.perdu() }; return@Column }
         else if (m.aTaper) { Texte("Tape ton code Lucarne. Il est dans les réglages de tes appareils déjà connectés, à « Compte Google ».", taille = 14, couleur = Brume, lignes = 3, centre = true); Champ(saisie, { saisie = it.uppercase() }, "Code Lucarne, 12 caractères")
             if (m.faux) Texte("Ce n'est pas le bon code.", taille = 14, couleur = LucarneColors.Danger); Bouton(if (m.occupe) "Vérification…" else "Valider", Modifier.fillMaxWidth(), true, actif = !m.occupe) { m.taper(saisie) }; Bouton("Code perdu", Modifier.fillMaxWidth()) { perdu = true } }
@@ -148,7 +160,7 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
         item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Rond("Retour", onClick = { if (page.isEmpty()) retour() else page = "" }) { Dessin(Signe.RETOUR, Craie, 17.dp) }; Texte(page.ifEmpty { "Réglages" }, Modifier.padding(start = 14.dp), taille = 28, titre = true) } }
         if (page.isEmpty()) {
             groupe("Toi") {
-                Ligne("Comptes et profils", listOfNotNull(compte?.label, moi.nom.takeIf { personnes.size > 1 }).joinToString(" · ").ifEmpty { null }, chevron = true) { page = "Comptes et profils" }
+                Ligne("Profils et serveurs", listOfNotNull(compte?.label, moi.nom.takeIf { personnes.size > 1 }).joinToString(" · ").ifEmpty { null }, chevron = true) { page = "Profils et serveurs" }
                 Ligne("Appareils", "Télécommande de la télé, iPhone relié", chevron = true) { page = "Appareils" }
                 Ligne("Programmes", "Enregistrements prévus et rappels", chevron = true) { page = "Programmes" }
             }
@@ -164,10 +176,10 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
                 Ligne("Aide", "État du service, mises à jour", chevron = true) { page = "Aide" }
             }
         }
-        if (page == "Comptes et profils") groupe("Profils : qui regarde") {
+        if (page == "Profils et serveurs") groupe("Profils : qui regarde") {
             for (x in personnes) Row(verticalAlignment = Alignment.CenterVertically) { PastillePersonne(x, 36.dp, Modifier.padding(start = 16.dp)); Ligne(x.nom, if (x.id == moi.id) "En ce moment" + if (x.enfant) " · enfant" else "" else if (x.enfant) "Enfant : catégories jeunesse seulement" else "Ses favoris, ses reprises, ses menus") {
                 feuille.spec = MenuSpec(x.nom, null, listOfNotNull(if (x.id != moi.id) MenuAction("Passer sur ce profil") { passer(x) } else null, MenuAction("Modifier") { avecCode { fiche = x } }, if (x.id.isNotEmpty()) MenuAction("Supprimer ce profil", "Ses favoris et ses reprises sont effacés") { avecCode { scope.launch { p.retirerPersonne(x.id); if (x.id == moi.id) onChange() } } } else null)) } }
-            if (personnes.size < Personne.MAX) Ligne("Ajouter un profil", "Chacun ses favoris et ses reprises, sur le même compte", chevron = true) { avecCode { creer = true } }
+            if (personnes.size < Personne.MAX) Ligne("Ajouter un profil", "Chacun ses favoris et ses reprises, sur les mêmes serveurs", chevron = true) { avecCode { creer = true } }
         }
         if (page == "Programmes") groupe("Enregistrements prévus") {
             val l = if (apercu) emptyList() else remember { Programmes.liste(ctx) }.collectAsState().value
@@ -182,13 +194,13 @@ fun Reglages(app: LucarneApp?, repo: Repository, catalog: Repository.Catalog, re
             val t = remember { TwitchModele.de(ctx) }; Ligne("Compte Twitch", if (t.nom != null) "Relié : ${t.nom}" else "Chaînes suivies, directs et tchat, dans l'onglet Direct", chevron = true) { if (t.nom != null) feuille.spec = MenuSpec("Twitch", t.nom, listOf(MenuAction("Ne plus relier ce compte") { scope.launch { t.oublier() } })) else { if (Menu.TWITCH in masques) Menu.cacher(ctx, Menu.TWITCH, false); io.lucarne.tv.Onglets.demande.value = 1 to 3; retour() } }
         }
         if (page == "Services") groupe("Trakt") { ReglageTrakt(app) }
-        if (page == "Comptes et profils") groupe("Compte") {
-            for (c in comptes) Ligne(c.label, if (c.key == compte?.key) listOfNotNull("Actif", infos?.expDate?.let { "jusqu'au ${dateFr(it)}" }, infos?.maxConnections?.let { "$it connexion" + if (it == "1") "" else "s" }).joinToString(" · ") else "Appuie pour passer sur ce compte") {
-                feuille.spec = MenuSpec(c.label, maskHost(c.host), listOfNotNull(if (c.key != compte?.key) MenuAction("Utiliser ce compte") { scope.launch { p.switchAccount(c); onChange() } } else null, MenuAction("Retirer ce compte", "Ses favoris et ses reprises sont gardés") { scope.launch { p.removeAccount(c); if (c.key == compte?.key) { if (comptes.size > 1) onChange() else onSortie() } } })) }
-            Ligne("Ajouter un compte", "Serveur Xtream ou liste M3U", chevron = true) { avecCode(onAjout) }
+        if (page == "Profils et serveurs") groupe("Mes serveurs IPTV") {
+            for (c in comptes) Ligne(c.label, if (c.key == compte?.key) listOfNotNull("Actif", infos?.expDate?.let { "jusqu'au ${dateFr(it)}" }, infos?.maxConnections?.let { "$it connexion" + if (it == "1") "" else "s" }).joinToString(" · ") else "Appuie pour y passer, ou le retirer") {
+                feuille.spec = MenuSpec(c.label, maskHost(c.host), listOfNotNull(if (c.key != compte?.key) MenuAction("Utiliser ce serveur") { scope.launch { p.switchAccount(c); onChange() } } else null, MenuAction("Retirer ce serveur", "Ses favoris et ses reprises sont gardés") { scope.launch { p.removeAccount(c); if (c.key == compte?.key) { if (comptes.size > 1) onChange() else onSortie() } } })) }
+            Ligne("Ajouter un serveur", "Xtream ou M3U, autant que tu veux", chevron = true) { avecCode(onAjout) }
             Ligne(if (charge) "Actualisation…" else "Actualiser le catalogue", "${catalog.liveGroups.size} chaînes · ${catalog.vodGroups.size} films · ${catalog.seriesGroups.size} séries") { repo.reloadAsync() }
         }
-        if (page == "Comptes et profils" && app?.google?.google?.possible == true) groupe("Compte Google") { val g = app.google.etat.collectAsState().value; var ouvert by remember { mutableStateOf(false) }
+        if (page == "Profils et serveurs" && app?.google?.google?.possible == true) groupe("Compte Google") { val g = app.google.etat.collectAsState().value; var ouvert by remember { mutableStateOf(false) }
             if (ouvert) CodeGoogle(app.google, null, { ouvert = false }) { ouvert = false }
             else if (!g.relie) Ligne("Relier mon compte Google", "Tes comptes, tes clés, tes favoris et tes reprises te suivent sur tous tes appareils", chevron = true) { avecCode { ouvert = true } }
             else { Ligne(g.adresse ?: "Compte Google relié", GoogleModele.detail(g) + if (g.code) " Touche pour taper le code" else " · Touche pour mettre à jour") { if (g.code) avecCode { ouvert = true } else app.scope.launch { app.google.synchroniser() } }

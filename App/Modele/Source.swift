@@ -4,13 +4,14 @@ import FoundationNetworking
 #endif
 
 enum ErreurLucarne: LocalizedError, Equatable {
-    case identifiants, compteInactif(String), serveur(Int), reponse, reseau(String)
+    case identifiants, compteInactif(String), refus(Int), serveur(Int), reponse, reseau(String)
 
     var errorDescription: String? {
         switch self {
         case .identifiants: "Le serveur refuse ces identifiants. Vérifie le nom d'utilisateur et le mot de passe."
         case .compteInactif(let etat): etat.lowercased() == "expired" ? "Ton abonnement est arrivé à son terme." : "Ton fournisseur a désactivé ce compte (état : \(etat))."
-        case .serveur(let code): "Le serveur répond avec l'erreur \(code)."
+        case .refus(let code): "Ton fournisseur refuse la connexion (erreur \(code)). Si un VPN ou le relais privé iCloud est actif, coupe-le. Sinon, vérifie ton nom d'utilisateur et ton mot de passe."
+        case .serveur(let code): code >= 500 ? "Le serveur de ton fournisseur est en panne (erreur \(code)). Ta connexion n'y est pour rien, Lucarne réessaie toute seule." : "Le serveur répond avec l'erreur \(code)."
         case .reponse: "Cette adresse ne répond ni comme un serveur Xtream, ni comme une liste M3U. Vérifie-la."
         case .reseau(let detail): "Serveur injoignable. \(detail)"
         }
@@ -64,7 +65,7 @@ struct SourceXtream: Source {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 40
         c.httpMaximumConnectionsPerHost = 4
-        c.httpAdditionalHeaders = ["User-Agent": "Lucarne/1.0 (iPhone)"]
+        c.httpAdditionalHeaders = ["User-Agent": "VLC/3.0.20 LibVLC/3.0.20"]
         return URLSession(configuration: c)
     }()
 
@@ -90,7 +91,7 @@ struct SourceXtream: Source {
         catch let e as URLError where e.code == .cancelled { throw CancellationError() }
         catch { throw ErreurLucarne.reseau(error.localizedDescription) }
         let code = (reponse as? HTTPURLResponse)?.statusCode ?? 200
-        if code == 401 || code == 403 { throw ErreurLucarne.identifiants }
+        if code == 401 || code == 403 { throw ErreurLucarne.refus(code) }
         guard (200..<300).contains(code) else { throw ErreurLucarne.serveur(code) }
         guard let json = try? JSONSerialization.jsonObject(with: donnees, options: .fragmentsAllowed) else { throw ErreurLucarne.reponse }
         return json
