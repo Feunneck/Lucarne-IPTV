@@ -83,7 +83,8 @@ class AccueilActivity : ComponentActivity() {
             }
         }
     }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME) || page != Page.ACCUEIL) { page = Page.ACCUEIL; menuDe = null; choisirPrise = false; volet = false; dormir = false; enMain = null; retour++ } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); if (i.hasCategory(Intent.CATEGORY_HOME) || page != Page.ACCUEIL) { if (page == Page.MENAGE) chef.renoncer(); page = Page.ACCUEIL; menuDe = null; choisirPrise = false; volet = false; dormir = false; enMain = null; retour++ } }
+    override fun onStop() { super.onStop(); if (page == Page.MENAGE) chef.renoncer() }
     override fun onResume() { super.onResume(); A11yTrim.refresh(this) }
     override fun onTrimMemory(n: Int) { super.onTrimMemory(n); if (n >= TRIM_MEMORY_BACKGROUND) coil.Coil.imageLoader(this).memoryCache?.clear() }
 
@@ -149,15 +150,15 @@ class AccueilActivity : ComponentActivity() {
             Page.VEILLE -> { BackHandler { page = Page.ACCUEIL }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.touche({ page = Page.ACCUEIL })) { AndroidView({ VueVeille(it) }) } }
         }
         if (page == Page.MENAGE) { val e = chef.etape
-            PageMenage(e, chef::cochee, remember(e) { m.coupees }, remember(e) { gardeActive() || accueilParDefaut() }, remember(e) { Settings.Secure.getString(contentResolver, "screensaver_components").orEmpty().startsWith("$packageName/") }, GestesMenage({ page = Page.ACCUEIL; revenues = m.revenues }, { chef.voir(true) },
+            PageMenage(e, chef::cochee, remember(e) { m.coupees }, remember(e) { gardeActive() }, remember(e) { Settings.Secure.getString(contentResolver, "screensaver_components").orEmpty().startsWith("$packageName/") }, GestesMenage({ chef.renoncer(); page = Page.ACCUEIL; revenues = m.revenues }, { chef.voir(true) },
                 { if (!ouvrir(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))) ouvrir(Intent(Settings.ACTION_SETTINGS)) }, { if (!ouvrir(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))) { dire("Fais d'abord l'étape 1."); ouvrir(Intent(Settings.ACTION_SETTINGS)) } },
-                chef::couper, chef::cocher, chef::remettre, chef::animations, chef::filtre, chef::accueil, chef::veille, chef::caches, chef::redemarrer, chef::cocherTout, chef::retenir), toutes.associate { it.paquet to it.nom }) }
+                chef::couper, chef::cocher, chef::remettre, chef::animations, chef::filtre, chef::accueil, chef::veille, chef::caches, chef::redemarrer, chef::cocherTout, chef::retenir), toutes.associate { it.paquet to it.nom }, remember(e) { chef.aRedemarrer }) }
         if (choisirPrise) Choix("Sources", prises.map { p -> Ligne(p.nom, p.detail) { choisirPrise = false; if (!ouvrir(p.intent)) dire("${p.nom} ne s'ouvre pas.") } }) { choisirPrise = false }
         if (volet) { fun va(f: () -> Unit): () -> Unit = { volet = false; f() }
             Volet(listOfNotNull(
                 parution?.let { n -> Ligne("Mettre à jour le menu", pose?.let { "$it %" } ?: "Version ${n.nom}") { poser { Installe.poserMenu(applicationContext, n, it) } } },
                 Ligne("Ménage", if (revenues > 0) "À refaire" else "Pubs, mesures, inutiles", ok = va { page = Page.MENAGE; chef.voir(true) }),
-                if (Minuterie.possible) Ligne("Éteindre dans…", if (Minuterie.fin != 0L) "${Minuterie.reste()} min" else "", ok = va { if (Minuterie.prete) dormir = true else dire("Active d'abord « Bouton Accueil » dans Ménage : c'est lui qui peut éteindre la télé.") }) else null,
+                if (Minuterie.possible) Ligne("Éteindre dans…", if (Minuterie.fin != 0L) "${Minuterie.reste()} min" else "", ok = va { if (Minuterie.prete) dormir = true else dire(if (gardeActive()) "Le menu démarre encore, réessaie dans un instant." else "Active d'abord « Bouton Accueil » dans Ménage : c'est lui qui peut éteindre la télé.") }) else null,
                 Ligne("Écran de veille", ok = va { page = Page.VEILLE }),
                 Ligne("Réseau", reseau(), ok = va { if (!ouvrir(Intent(Settings.ACTION_WIFI_SETTINGS))) ouvrir(Intent(Settings.ACTION_SETTINGS)) }),
                 Ligne("Réglages de la télé", ok = va { ouvrir(Intent(Settings.ACTION_SETTINGS)) }),

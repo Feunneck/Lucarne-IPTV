@@ -4,20 +4,20 @@ permissions: {contents: read}
 jobs:
   tele:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - name: APK
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"; cd tele; chmod +x gradlew; ./gradlew --no-daemon :menu:assembleRelease; cp menu/build/outputs/apk/release/*.apk ../menu.apk
       - name: Émulateur
-        timeout-minutes: 38
+        timeout-minutes: 45
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           export ANDROID_AVD_HOME=$HOME/avd; mkdir -p $HOME/avd photos; S=$ANDROID_HOME; export PATH=$S/cmdline-tools/latest/bin:$S/platform-tools:$S/emulator:$PATH; I="system-images;android-34;android-tv;x86"; yes 2>/dev/null | timeout 400 sdkmanager --install "$I" emulator platform-tools > /dev/null
           echo no | avdmanager create avd -n a -k "$I" -d tv_1080p --force; (setsid nohup emulator -avd a -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -memory 3072 < /dev/null > emu.log 2>&1 &); sleep 20; tail -3 emu.log
-          timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 20; bash .github/essai-menu.sh || true
-          adb logcat -d | grep -E "AndroidRuntime|FATAL" | head -40 || true
+          timeout 200 adb wait-for-device; timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 20; R=0; bash .github/essai-menu.sh || R=$?
+          adb logcat -d | grep -E "AndroidRuntime|FATAL" | head -40 || true; exit $R
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with: {name: photos, path: photos/, retention-days: 2}

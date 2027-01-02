@@ -39,11 +39,16 @@ object Minuterie {
     private val noir = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = arreter() }
 
     val prete get() = service != null
-    fun brancher(s: AccessibilityService) { service = s; runCatching { s.registerReceiver(noir, IntentFilter(Intent.ACTION_SCREEN_OFF)) } }
+    fun brancher(s: AccessibilityService) { service = s; runCatching { s.registerReceiver(noir, IntentFilter(Intent.ACTION_SCREEN_OFF)) }; reprendre(s) }
+    /** Le menu s'est mis à jour, ou Android l'a relancé : la minuterie en cours continue, sauf si la télé a redémarré entre-temps. */
+    private fun carnet(c: Context) = c.getSharedPreferences("minuterie", Context.MODE_PRIVATE)
+    private fun demarrage(c: Context) = android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+    private fun reprendre(c: Context) { val f = carnet(c).getLong("fin", 0); val reste = f - SystemClock.elapsedRealtime(); if (fin == 0L && reste in 1..121 * 60_000L && carnet(c).getInt("demarrage", -2) == demarrage(c)) armer(reste) }
     fun debrancher(s: AccessibilityService) { if (service !== s) return; arreter(); runCatching { s.unregisterReceiver(noir) }; service = null }
 
-    fun regler(minutes: Int) { arreter(); val ms = minutes * 60_000L; fin = SystemClock.elapsedRealtime() + ms; main.postDelayed(previent, ms - 60_000); main.postDelayed(eteint, ms) }
-    fun arreter() { main.removeCallbacks(previent); main.removeCallbacks(eteint); fin = 0; cacher() }
+    fun regler(minutes: Int) { arreter(); armer(minutes * 60_000L); service?.let { carnet(it).edit().putLong("fin", fin).putInt("demarrage", demarrage(it)).apply() } }
+    private fun armer(ms: Long) { fin = SystemClock.elapsedRealtime() + ms; main.postDelayed(previent, ms - 60_000); main.postDelayed(eteint, ms) }
+    fun arreter() { main.removeCallbacks(previent); main.removeCallbacks(eteint); if (fin != 0L) service?.let { carnet(it).edit().clear().apply() }; fin = 0; cacher() }
     fun reste(t: Long = SystemClock.elapsedRealtime()) = if (fin == 0L) 0 else ((fin - t + 59_999) / 60_000).toInt().coerceAtLeast(1)
     private fun cacher() { mot?.let { v -> runCatching { service?.getSystemService(WindowManager::class.java)?.removeView(v) } }; mot = null }
 
@@ -54,8 +59,10 @@ object Minuterie {
         fun bouton(t: String, ok: () -> Unit) = texte(t, 26, R.font.inter_semibold).apply {
             isFocusable = true; isClickable = true; setPadding(n(28), n(18), n(28), n(18)); background = fond(0xFF2C3D37.toInt(), 14)
             setOnFocusChangeListener { _, f -> background = fond(if (f) 0xFFF8D987.toInt() else 0xFF2C3D37.toInt(), 14); setTextColor(if (f) 0xFF0F1A17.toInt() else 0xFFF3EFE6.toInt()) }; setOnClickListener { ok() } }
+        val debut = SystemClock.elapsedRealtime()
         val rester = bouton("Encore 15 minutes") { regler(16) }
-        val v = object : LinearLayout(s) { override fun dispatchKeyEvent(k: KeyEvent): Boolean { if (k.keyCode == KeyEvent.KEYCODE_BACK) { if (k.action == KeyEvent.ACTION_UP) cacher(); return true }; return super.dispatchKeyEvent(k) } }.apply {
+        val v = object : LinearLayout(s) { override fun dispatchKeyEvent(k: KeyEvent): Boolean { if (SystemClock.elapsedRealtime() - debut < 700) return true   // un appui destiné au film
+            if (k.keyCode == KeyEvent.KEYCODE_BACK) { if (k.action == KeyEvent.ACTION_UP) cacher(); return true }; return super.dispatchKeyEvent(k) } }.apply {
             orientation = LinearLayout.VERTICAL; background = fond(0xF216241F.toInt(), 24); setPadding(n(40), n(34), n(40), n(36))
             addView(texte("La télé s'éteint dans une minute", 32, R.font.young_serif))
             addView(LinearLayout(s).apply { setPadding(0, n(26), 0, 0); addView(rester); addView(View(s), LinearLayout.LayoutParams(n(16), 1)); addView(bouton("Éteindre maintenant") { main.removeCallbacks(eteint); eteint.run() }) }) }

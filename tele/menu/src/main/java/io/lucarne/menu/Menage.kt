@@ -7,7 +7,7 @@ class Inutile(val paquet: String, val nom: String, val detail: String, val genre
 enum class Genre(val code: String, val titre: String) { MESURE("T", "Mesures et télémétrie"), PUB("P", "Pubs et suggestions"), DEMO("D", "Démos de magasin"), SERVICE("S", "Services annexes"), CHOIX("C", "À toi de voir") }
 
 /** Ce que la télé a répondu : ce qui est là, ce qui est déjà coupé, et la mémoire que chacun occupe. Tailles en Mo. */
-class Bilan(val la: List<Inutile>, val coupes: Set<String> = emptySet(), val proteges: Set<String> = emptySet(), val memoire: Map<String, Int> = emptyMap(), val libre: Int = 0, val total: Int = 0,
+data class Bilan(val la: List<Inutile>, val coupes: Set<String> = emptySet(), val proteges: Set<String> = emptySet(), val memoire: Map<String, Int> = emptyMap(), val libre: Int = 0, val total: Int = 0,
     val place: Int = 0, val rapide: Boolean = false, val dns: String? = null, val miennes: Set<String> = emptySet(), val retenues: Set<String> = emptySet())
 
 /**
@@ -56,7 +56,7 @@ object Menage {
         val dort = a.faire("settings get secure screensaver_components")
         if (l.any { dort.startsWith(it.paquet + "/") }) veille(a)   // l'écran de veille actif fait partie du lot
         l.forEachIndexed { i, x ->
-            suivi(i, x); val f = "/data/local/tmp/lucarne_${x.paquet}"
+            suivi(i, x); val f = "/data/local/tmp/lucarne_${x.paquet}_${System.nanoTime()}"   // un témoin par coupure : recouper la même appli dans la minute ne mélange pas les filets
             a.faire("rm -f $f; setsid sh -c 'sleep 60; [ -f $f ] || pm enable --user 0 ${x.paquet}; rm -f $f' >/dev/null 2>&1 </dev/null &")
             val ok = "new state: disabled" in a.faire("pm disable-user --user 0 ${x.paquet}")
             // Réponse confirmée avant d'ôter le filet ; une coupure enregistrée tout de suite, pour pouvoir la défaire même si la suite échoue.
@@ -65,7 +65,7 @@ object Menage {
         }
         return faites
     }
-    fun remettre(a: Adb, l: Collection<String>, suivi: (Int, String) -> Unit = { _, _ -> }) = l.filter(PAQUET::matches).forEachIndexed { i, p -> suivi(i, p); a.faire("pm enable --user 0 $p") }
+    fun remettre(a: Adb, l: Collection<String>, suivi: (Int, String) -> Unit = { _, _ -> }, fait: (String) -> Unit = {}) = l.filter(PAQUET::matches).forEachIndexed { i, p -> suivi(i, p); if ("new state" in a.faire("pm enable --user 0 $p")) fait(p) }
 
     /** Le bouton Accueil ouvre ce menu : même effet que l'interrupteur des réglages d'accessibilité, sans toucher aux services déjà actifs. */
     fun accueil(a: Adb) {
@@ -76,7 +76,7 @@ object Menage {
     fun animations(a: Adb, rapides: Boolean) = a.faire("for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global \$k ${if (rapides) "0.5" else "1.0"}; done")
     fun filtre(a: Adb, actif: Boolean) = a.faire(if (actif) "settings put global private_dns_specifier $FILTRE; settings put global private_dns_mode hostname" else "settings put global private_dns_mode opportunistic; settings delete global private_dns_specifier")
     /** Une appli qu'on garde peut s'arrêter dès qu'elle quitte l'écran : elle s'ouvre toujours, mais ne travaille plus derrière. */
-    fun retenir(a: Adb, p: String, oui: Boolean) { if (PAQUET.matches(p)) a.faire("cmd appops set --user 0 $p RUN_ANY_IN_BACKGROUND ${if (oui) "ignore" else "allow"}; cmd appops write-settings") }
+    fun retenir(a: Adb, p: String, oui: Boolean): Boolean { if (!PAQUET.matches(p)) return false; a.faire("cmd appops set --user 0 $p RUN_ANY_IN_BACKGROUND ${if (oui) "ignore" else "allow"}; cmd appops write-settings"); return p in paquets(a.faire("cmd appops query-op --user 0 RUN_ANY_IN_BACKGROUND ignore")) }
     fun coupees(a: Adb) = paquets(a.faire("pm list packages -d --user 0")) to paquets(a.faire("pm list packages -s --user 0"))
     /** Android écrit ses changements avec retard ; redémarrer trop tôt les perd. Une TCL a demandé près de 90 secondes. */
     fun patience(marque: String) = if ("tcl" in marque.lowercase()) 90 else 25

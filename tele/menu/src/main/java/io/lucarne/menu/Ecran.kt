@@ -45,7 +45,9 @@ sealed class Suivis { object ARelier : Suivis(); object Chargement : Suivis(); c
 
 /** Où on en était : la carte choisie et le défilement des rangées, gardés pendant qu'une autre page s'affiche. */
 class Souvenir {
-    var cle: String? = null
+    var cle: String? = null; var retour = 0
+    /** Une touche a déjà servi : on ne déplace plus le choix tout seul. */
+    var touche = false
     val films = LazyListState(); val applis = LazyListState(); val directs = LazyListState()
     private val portes = HashMap<String, FocusRequester>()
     fun porte(cle: String) = portes.getOrPut(cle) { FocusRequester() }
@@ -80,11 +82,13 @@ fun EcranAccueil(e: Etat, a: Actions, premier: FocusRequester = remember { Focus
     val twitchY = if (e.montrerFilms) H.TWITCH else H.FILMS
     // La carte choisie a disparu (direct terminé, rangée remplacée) : la télécommande ne doit jamais rester muette.
     LaunchedEffect(tenu, e.films == null, e.suivis, e.applis.isEmpty(), e.montrerFilms) { if (!tenu) { delay(120); if (!(souvenir.cle?.let { souvenir.porte(it).poser(2) } ?: false)) premier.poser() } }
-    LaunchedEffect(retour) { if (retour > 0) { souvenir.films.scrollToItem(0); souvenir.applis.scrollToItem(0); souvenir.directs.scrollToItem(0); premier.poser() } }
+    // À l'ouverture, Android choisit la première icône venue avant que les applis soient lues : le choix revient à la première appli.
+    LaunchedEffect(e.applis.isEmpty()) { if (!souvenir.touche && e.applis.isNotEmpty()) { delay(150); premier.poser() } }
+    LaunchedEffect(retour) { if (retour != souvenir.retour) { souvenir.retour = retour; souvenir.films.scrollToItem(0); souvenir.applis.scrollToItem(0); souvenir.directs.scrollToItem(0); premier.poser() } }
     LaunchedEffect(e.enMain, e.applis) { val i = e.applis.indexOfFirst { it.paquet == e.enMain }; if (i >= 0 && e.applis.size > 5) souvenir.applis.animateScrollToItem((i - 2).coerceAtLeast(0)) }
     val bords = remember(d) { with(d) { Bords(96.px.toPx(), 120.px.toPx()) } }
     val monte by animateFloatAsState(when (etage) { 0 -> 0f; 1 -> if (e.montrerFilms) 640f else 300f; else -> if (e.montrerFilms) 720f else 300f }, tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "étage")
-    Box(Modifier.fillMaxSize().onFocusChanged { tenu = it.hasFocus }.background(Teinte.Nuit)) {
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { souvenir.touche = true; false }.onFocusChanged { tenu = it.hasFocus }.background(Teinte.Nuit)) {
         if (!e.sobre) Crossfade(e.ciel, animationSpec = tween(1400), label = "ciel") { Image(painterResource(it.plein), null, Modifier.fillMaxSize().graphicsLayer { translationY = -monte * 0.12f * density / 2f; scaleX = 1.02f; scaleY = 1.02f }, contentScale = ContentScale.FillBounds) }
         Box(Modifier.fillMaxSize().background(remember { Brush.verticalGradient(0f to Color(0x730F1A17), 0.28f to Color(0x000F1A17), 0.5f to Color(0x260F1A17), 0.78f to Color(0xD90F1A17), 1f to Color(0xF50F1A17)) }))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = (monte / 560f).coerceIn(0f, 1f) * 0.86f }.background(Teinte.Nuit))
@@ -113,8 +117,10 @@ fun EcranAccueil(e: Etat, a: Actions, premier: FocusRequester = remember { Focus
                 }
                 LazyRow(Modifier.offset(y = H.APPLIS.px).fillMaxWidth().height(188.px).onFocusChanged { if (it.hasFocus) etage = 0 }
                     .onPreviewKeyEvent { ev -> if (e.enMain == null) false else { val k = ev.nativeKeyEvent; val bas = k.action == android.view.KeyEvent.ACTION_DOWN
-                        when (k.keyCode) { android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (bas) a.deplacer(-1); android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (bas) a.deplacer(1)
-                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> if (!bas) a.lacher() }; true } }
+                        // le reste passe : le système change lui-même les boutons d'une manette en OK et Retour
+                        when (k.keyCode) { android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {}; android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (bas) a.deplacer(-1); android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (bas) a.deplacer(1)
+                            android.view.KeyEvent.KEYCODE_BACK, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> if (!bas) a.lacher()
+                            else -> return@onPreviewKeyEvent false }; true } }
                     .focusRestorer(), souvenir.applis, contentPadding = PaddingValues(start = 96.px, end = 96.px, top = 24.px, bottom = 24.px), horizontalArrangement = Arrangement.spacedBy(24.px)) {
                     // jusqu'à cinq, les tuiles se partagent la largeur ; au-delà, la rangée défile
                     val l = if (e.applis.size in 1..4) (1728 - 140 - 24 * e.applis.size) / e.applis.size else 293
